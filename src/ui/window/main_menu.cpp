@@ -234,6 +234,18 @@ on_menu_repositories(GSimpleAction *, GVariant *, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
+// Discard prepared offline updates.
+// -----------------------------------------------------------------------------
+static void
+on_menu_discard_prepared_updates(GSimpleAction *, GVariant *, gpointer user_data)
+{
+  auto *data = static_cast<MainMenuActionData *>(user_data);
+  if (data) {
+    pending_transaction_discard_prepared_updates(data->widgets);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Show the read-only DNF5 command reference.
 // -----------------------------------------------------------------------------
 static void
@@ -448,46 +460,24 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
         delete static_cast<MainMenuActionData *>(p);
       });
 
-  GActionEntry entries[16] = {};
-  entries[0].name = "quit";
-  entries[0].activate = on_menu_quit;
-  entries[1].name = "clear-list";
-  entries[1].activate = on_menu_clear_list;
-  entries[2].name = "clear-cache";
-  entries[2].activate = on_menu_clear_cache;
-  entries[3].name = "show-history";
-  entries[3].state = "true";
-  entries[3].change_state = on_menu_show_history_changed;
-  entries[4].name = "show-info";
-  entries[4].state = "true";
-  entries[4].change_state = on_menu_show_info_changed;
-  entries[5].name = "about";
-  entries[5].activate = on_menu_about;
-  entries[6].name = "restore-default-columns";
-  entries[6].activate = on_menu_restore_default_columns;
-  entries[7].name = "export-package-list";
-  entries[7].activate = on_menu_export_package_list;
-  entries[8].name = "transaction-history";
-  entries[8].activate = on_menu_transaction_history;
-  entries[9].name = "apply-transactions";
-  entries[9].activate = on_menu_apply_transactions;
-  entries[10].name = "repositories";
-  entries[10].activate = on_menu_repositories;
-  entries[11].name = "discard-prepared-updates";
-  entries[11].activate = +[](GSimpleAction *, GVariant *, gpointer user_data) {
-    auto *data = static_cast<MainMenuActionData *>(user_data);
-    if (data) {
-      pending_transaction_discard_prepared_updates(data->widgets);
-    }
+  static const GActionEntry entries[] = {
+    { "quit", on_menu_quit, nullptr, nullptr, nullptr, {} },
+    { "clear-list", on_menu_clear_list, nullptr, nullptr, nullptr, {} },
+    { "clear-cache", on_menu_clear_cache, nullptr, nullptr, nullptr, {} },
+    { "show-history", nullptr, nullptr, "true", on_menu_show_history_changed, {} },
+    { "show-info", nullptr, nullptr, "true", on_menu_show_info_changed, {} },
+    { "about", on_menu_about, nullptr, nullptr, nullptr, {} },
+    { "restore-default-columns", on_menu_restore_default_columns, nullptr, nullptr, nullptr, {} },
+    { "export-package-list", on_menu_export_package_list, nullptr, nullptr, nullptr, {} },
+    { "transaction-history", on_menu_transaction_history, nullptr, nullptr, nullptr, {} },
+    { "apply-transactions", on_menu_apply_transactions, nullptr, nullptr, nullptr, {} },
+    { "repositories", on_menu_repositories, nullptr, nullptr, nullptr, {} },
+    { "discard-prepared-updates", on_menu_discard_prepared_updates, nullptr, nullptr, nullptr, {} },
+    { "list-unneeded", on_menu_list_unneeded, nullptr, nullptr, nullptr, {} },
+    { "clear-search-history", on_menu_clear_search_history, nullptr, nullptr, nullptr, {} },
+    { "resource-monitor", on_menu_resource_monitor, nullptr, nullptr, nullptr, {} },
+    { "dnf5-command-reference", on_menu_dnf5_command_reference, nullptr, nullptr, nullptr, {} },
   };
-  entries[12].name = "list-unneeded";
-  entries[12].activate = on_menu_list_unneeded;
-  entries[13].name = "clear-search-history";
-  entries[13].activate = on_menu_clear_search_history;
-  entries[14].name = "resource-monitor";
-  entries[14].activate = on_menu_resource_monitor;
-  entries[15].name = "dnf5-command-reference";
-  entries[15].activate = on_menu_dnf5_command_reference;
 
   GSimpleActionGroup *actions = g_simple_action_group_new();
   g_action_map_add_action_entries(G_ACTION_MAP(actions), entries, G_N_ELEMENTS(entries), data);
