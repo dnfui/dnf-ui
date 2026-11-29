@@ -32,5 +32,5 @@ jobs:
               dnf -y install ShellCheck
 
               find docker packaging test utils -name "*.sh" -print0 |
-                xargs -0 shellcheck --severity=warning
+                xargs -0 shellcheck --severity=warning hooks/pre-commit
             '
