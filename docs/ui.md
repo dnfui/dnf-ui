@@ -309,7 +309,8 @@ It is responsible for:
 
 Ctrl+Enter starts the same pending-transaction preview as the Apply button.
 
-The pending action data model is this header:
+The `PendingAction` type is defined in [src/transaction/pending_action.hpp](../src/transaction/pending_action.hpp).
+The UI stores the marked actions in
 [src/ui/transaction/pending_transaction_state.hpp](../src/ui/transaction/pending_transaction_state.hpp).
 Conversion from pending actions to a shared `TransactionRequest` lives in
 [src/ui/transaction/pending_transaction_request.cpp](../src/ui/transaction/pending_transaction_request.cpp).

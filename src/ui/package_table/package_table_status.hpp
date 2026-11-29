@@ -7,9 +7,9 @@
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"
+#include "transaction/pending_action.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
-#include "ui/transaction/pending_transaction_state.hpp"
 
 #include <gtk/gtk.h>
 #include <optional>
