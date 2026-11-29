@@ -9,6 +9,7 @@ appstream
 catch-devel
 dbus-daemon
 desktop-file-utils
+dnf5daemon-server
 gcc-c++
 gettext
 git
