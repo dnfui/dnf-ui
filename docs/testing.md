@@ -42,7 +42,8 @@ The `dnfui-tests` executable covers:
 The tests also cover GTask completion and task lifetime after window destruction.
 The window-destruction test requires a GTK display.
 
-The separate `dnfui-color-scheme-tests` executable checks theme behavior.
+The separate `dnfui-color-scheme-tests` executable checks theme behavior and skips its test when GTK cannot
+open a display.
 
 Signing-key dialog tests cover key details without a GTK display and rejection when the task was already
 cancelled. The existing dialog tests that open GTK windows require a display.
@@ -59,6 +60,14 @@ Run the native test suite:
 
 ```sh
 make test
+```
+
+After `make test`, you can run the color scheme tests under a virtual display and require GTK to open it,
+as CI does. On Fedora, `xvfb-run` needs `xorg-x11-server-Xvfb` and `xorg-x11-xauth`.
+
+```sh
+DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
+  meson test -C build/debug dnfui-color-scheme-tests --print-errorlogs
 ```
 
 Run the offline cached metadata smoke tests separately:
