@@ -34,17 +34,11 @@ dnfui_tests = executable(
     'unit/test_repository_apply_feedback.cpp',
     'unit/test_repository_apply_model.cpp',
     'unit/test_repository_apply_operation.cpp',
-  ) + backend_sources + files(
+  ) + backend_sources + daemon_client_sources + repository_client_sources + files(
     '../src/i18n.cpp',
     '../src/config.cpp',
     '../src/ui/diagnostics/process_resources.cpp',
     '../src/ui/diagnostics/system_info.cpp',
-    '../src/dnf5daemon_client/transaction_service_client_dbus.cpp',
-    '../src/dnf5daemon_client/transaction_service_client_offline.cpp',
-    '../src/dnf5daemon_client/transaction_service_client_parser.cpp',
-    '../src/dnf5daemon_client/transaction_service_client.cpp',
-    '../src/dnf5daemon_client/transaction_service_client_wait.cpp',
-    '../src/dnf5daemon_client/repository_service_client.cpp',
     '../src/ui/common/ui_helpers.cpp',
     '../src/ui/common/widgets.cpp',
     '../src/ui/history/transaction_history_filters.cpp',
