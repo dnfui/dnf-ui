@@ -14,6 +14,7 @@ dnfui_tests = executable(
     'unit/test_process_resources.cpp',
     'unit/test_system_info.cpp',
     'unit/test_widget_tasks.cpp',
+    'unit/test_ui_helpers.cpp',
     'unit/test_dnf5daemon_client.cpp',
     'unit/test_offline.cpp',
     'unit/test_offline_transaction.cpp',

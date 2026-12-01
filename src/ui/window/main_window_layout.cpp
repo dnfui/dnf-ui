@@ -132,6 +132,19 @@ append_button_group_separator(GtkWidget *box)
 }
 
 // -----------------------------------------------------------------------------
+// Create the search history heading for an empty list or its first row.
+// -----------------------------------------------------------------------------
+static GtkWidget *
+create_history_heading()
+{
+  GtkWidget *label = gtk_label_new(_("Search History"));
+  gtk_label_set_xalign(GTK_LABEL(label), 0.0);
+  gtk_widget_set_valign(label, GTK_ALIGN_START);
+  gtk_widget_add_css_class(label, "history-heading");
+  return label;
+}
+
+// -----------------------------------------------------------------------------
 // Build all GTK widgets and main application layout.
 // -----------------------------------------------------------------------------
 void
@@ -160,20 +173,33 @@ main_window_build_layout(AppWidgets *ui)
   gtk_widget_set_hexpand(vbox_history, TRUE);
   gtk_widget_add_css_class(vbox_history, "history-sidebar");
   gtk_paned_set_start_child(GTK_PANED(outer_paned), vbox_history);
+  gtk_paned_set_shrink_start_child(GTK_PANED(outer_paned), FALSE);
   ui->vbox_history = vbox_history;
 
-  GtkWidget *history_label = gtk_label_new(_("Search History"));
-  gtk_label_set_xalign(GTK_LABEL(history_label), 0.0);
-  gtk_widget_add_css_class(history_label, "history-heading");
-  gtk_box_append(GTK_BOX(vbox_history), history_label);
-
   GtkWidget *scrolled_history = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled_history), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(scrolled_history), FALSE);
   gtk_widget_set_vexpand(scrolled_history, TRUE);
   gtk_widget_set_hexpand(scrolled_history, TRUE);
   gtk_box_append(GTK_BOX(vbox_history), scrolled_history);
 
   GtkWidget *history_list = gtk_list_box_new();
   gtk_widget_add_css_class(history_list, "history-list");
+
+  // Keep the heading inside the list so GTK can manage keyboard scrolling.
+  gtk_list_box_set_placeholder(GTK_LIST_BOX(history_list), create_history_heading());
+  gtk_list_box_set_header_func(
+      GTK_LIST_BOX(history_list),
+      +[](GtkListBoxRow *row, GtkListBoxRow *before, gpointer) {
+        if (before) {
+          gtk_list_box_row_set_header(row, nullptr);
+        } else if (!gtk_list_box_row_get_header(row)) {
+          gtk_list_box_row_set_header(row, create_history_heading());
+        }
+      },
+      nullptr,
+      nullptr);
+
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_history), history_list);
   ui->history_list = history_list;
 
@@ -233,7 +259,13 @@ main_window_build_layout(AppWidgets *ui)
   gtk_box_append(GTK_BOX(hbox_search), options_button);
   ui->options_button = options_button;
 
-  GtkWidget *latest_checkbox = gtk_check_button_new_with_label(_("Latest only"));
+  GtkWidget *latest_checkbox = gtk_check_button_new();
+  GtkWidget *latest_label = gtk_label_new(_("Latest only"));
+  gtk_label_set_wrap(GTK_LABEL(latest_label), TRUE);
+  gtk_label_set_xalign(GTK_LABEL(latest_label), 0.0f);
+  gtk_check_button_set_child(GTK_CHECK_BUTTON(latest_checkbox), latest_label);
+  gtk_accessible_update_relation(
+      GTK_ACCESSIBLE(latest_checkbox), GTK_ACCESSIBLE_RELATION_LABELLED_BY, latest_label, nullptr, -1);
   gtk_check_button_set_active(GTK_CHECK_BUTTON(latest_checkbox), TRUE);
   gtk_box_append(GTK_BOX(hbox_search), latest_checkbox);
   ui->latest_checkbox = latest_checkbox;
@@ -244,86 +276,79 @@ main_window_build_layout(AppWidgets *ui)
   ui->spinner = spinner;
 
   // Package query buttons.
-  GtkWidget *hbox_buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
-  gtk_widget_add_css_class(hbox_buttons, "control-row");
-  gtk_box_append(GTK_BOX(controls_box), hbox_buttons);
+  GtkWidget *query_buttons = ui_helpers_create_button_flow();
+  gtk_box_append(GTK_BOX(controls_box), query_buttons);
 
   GtkWidget *list_button = ui_helpers_create_icon_button_with_fallback(
       "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
   gtk_widget_add_css_class(list_button, "flat");
   gtk_widget_set_tooltip_text(list_button, _("Show installed packages."));
-  gtk_box_append(GTK_BOX(hbox_buttons), list_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_button);
   ui->list_button = list_button;
 
   GtkWidget *list_packages_button = ui_helpers_create_icon_button_with_fallback(
       "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
   gtk_widget_add_css_class(list_packages_button, "flat");
   gtk_widget_set_tooltip_text(list_packages_button, _("Browse packages in enabled repositories."));
-  gtk_box_append(GTK_BOX(hbox_buttons), list_packages_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_packages_button);
   ui->list_packages_button = list_packages_button;
 
   GtkWidget *list_upgradeable_button = ui_helpers_create_icon_button_with_fallback(
       "software-update-available-symbolic", "view-list-symbolic", _("List Upgradable"));
   gtk_widget_add_css_class(list_upgradeable_button, "flat");
   gtk_widget_set_tooltip_text(list_upgradeable_button, _("Show packages with available updates."));
-  gtk_box_append(GTK_BOX(hbox_buttons), list_upgradeable_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_upgradeable_button);
   ui->list_upgradeable_button = list_upgradeable_button;
-
-  append_button_group_separator(hbox_buttons);
 
   GtkWidget *upgrade_all_button = ui_helpers_create_icon_button_with_fallback(
       "software-update-available-symbolic", "view-refresh-symbolic", _("Upgrade All"));
   gtk_widget_set_tooltip_text(upgrade_all_button, _("Preview all available package upgrades."));
-  gtk_box_append(GTK_BOX(hbox_buttons), upgrade_all_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), upgrade_all_button);
   ui->upgrade_all_button = upgrade_all_button;
 
   // Starts repository refresh on a background task.
-  append_button_group_separator(hbox_buttons);
   GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh Repositories"));
   gtk_widget_add_css_class(refresh_button, "flat");
   gtk_widget_set_tooltip_text(refresh_button, _("Refresh package data from enabled repositories."));
-  gtk_box_append(GTK_BOX(hbox_buttons), refresh_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), refresh_button);
   ui->refresh_button = refresh_button;
 
-  // Transaction buttons row for marking and applying package actions.
-  GtkWidget *hbox_tx_buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
-  gtk_widget_add_css_class(hbox_tx_buttons, "control-row");
-  gtk_box_append(GTK_BOX(controls_box), hbox_tx_buttons);
+  // Transaction buttons for marking and applying package actions.
+  GtkWidget *transaction_buttons = ui_helpers_create_button_flow();
+  gtk_box_append(GTK_BOX(controls_box), transaction_buttons);
 
   GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
   gtk_widget_set_tooltip_text(install_button, _("Add the selected package to pending changes."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), install_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), install_button);
   ui->install_button = install_button;
 
   GtkWidget *reinstall_button = ui_helpers_create_icon_button_with_fallback(
       "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
   gtk_widget_set_tooltip_text(reinstall_button, _("Reinstall the selected installed package."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), reinstall_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), reinstall_button);
   ui->reinstall_button = reinstall_button;
 
   GtkWidget *remove_button = ui_helpers_create_icon_button("user-trash-symbolic", _("Mark for Removal"));
   gtk_widget_set_tooltip_text(remove_button, _("Mark the selected installed package for removal."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), remove_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), remove_button);
   ui->remove_button = remove_button;
 
   GtkWidget *mark_listed_upgrades_button = ui_helpers_create_icon_button_with_fallback(
       "software-update-available-symbolic", "object-select-symbolic", _("Mark Listed Upgrades"));
   gtk_widget_set_tooltip_text(mark_listed_upgrades_button,
                               _("Add valid upgrade candidates from the current list to pending changes."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), mark_listed_upgrades_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), mark_listed_upgrades_button);
   ui->mark_listed_upgrades_button = mark_listed_upgrades_button;
-
-  append_button_group_separator(hbox_tx_buttons);
 
   GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply Transactions"));
   gtk_widget_add_css_class(apply_button, "suggested-action");
   gtk_widget_set_tooltip_text(apply_button, _("Review and apply pending package changes."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), apply_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), apply_button);
   ui->apply_button = apply_button;
 
   GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear Transactions"));
   gtk_widget_set_tooltip_text(clear_pending_button, _("Clear all pending package changes."));
-  gtk_box_append(GTK_BOX(hbox_tx_buttons), clear_pending_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), clear_pending_button);
   ui->clear_pending_button = clear_pending_button;
 
   // Persistent cue for a ready offline transaction. The ordinary status label
@@ -424,7 +449,8 @@ main_window_build_layout(AppWidgets *ui)
   GtkWidget *details_switcher = gtk_stack_switcher_new();
   gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(details_switcher), GTK_STACK(details_stack));
   gtk_widget_add_css_class(details_switcher, "details-switcher");
-  gtk_box_append(GTK_BOX(details_panel), details_switcher);
+
+  gtk_box_append(GTK_BOX(details_panel), ui_helpers_create_horizontal_scroller(details_switcher));
   gtk_box_append(GTK_BOX(details_panel), details_stack);
 
   // Package description tab.

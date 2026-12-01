@@ -52,6 +52,68 @@ ui_helpers_icon_name_with_fallback(const char *icon_name, const char *fallback_i
 }
 
 // -----------------------------------------------------------------------------
+// Create a toolbar that wraps whole buttons onto new rows.
+// -----------------------------------------------------------------------------
+GtkWidget *
+ui_helpers_create_button_flow()
+{
+  GtkWidget *flow = gtk_flow_box_new();
+  gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow), GTK_SELECTION_NONE);
+  gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(flow), FALSE);
+  gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(flow), 1);
+  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(flow), 6);
+  gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(flow), 7);
+  gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(flow), 5);
+  gtk_widget_set_halign(flow, GTK_ALIGN_START);
+  gtk_widget_set_focusable(flow, FALSE);
+  gtk_widget_add_css_class(flow, "button-flow");
+  return flow;
+}
+
+// -----------------------------------------------------------------------------
+// Keep the button at its natural size and let it receive keyboard focus directly.
+// -----------------------------------------------------------------------------
+void
+ui_helpers_append_flow_button(GtkFlowBox *flow, GtkWidget *button)
+{
+  gtk_widget_set_halign(button, GTK_ALIGN_START);
+  gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+
+  GtkWidget *child = gtk_flow_box_child_new();
+  gtk_widget_set_focusable(child, FALSE);
+  gtk_flow_box_child_set_child(GTK_FLOW_BOX_CHILD(child), button);
+  // Let flow box keyboard navigation skip disabled buttons.
+  g_object_bind_property(button, "sensitive", child, "sensitive", G_BINDING_SYNC_CREATE);
+  gtk_flow_box_append(flow, child);
+}
+
+// -----------------------------------------------------------------------------
+// Give the scrollbar its own row so it cannot clip the scrolled content.
+// -----------------------------------------------------------------------------
+GtkWidget *
+ui_helpers_create_horizontal_scroller(GtkWidget *child)
+{
+  GtkWidget *scroller = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
+  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroller), TRUE);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), child);
+
+  GtkAdjustment *adjustment = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroller));
+  GtkWidget *scrollbar = gtk_scrollbar_new(GTK_ORIENTATION_HORIZONTAL, adjustment);
+  gtk_widget_set_visible(scrollbar, FALSE);
+  auto update_scrollbar = +[](GtkAdjustment *adjustment, GtkWidget *scrollbar) {
+    double content_width = gtk_adjustment_get_upper(adjustment) - gtk_adjustment_get_lower(adjustment);
+    gtk_widget_set_visible(scrollbar, content_width > gtk_adjustment_get_page_size(adjustment));
+  };
+  g_signal_connect_object(adjustment, "changed", G_CALLBACK(update_scrollbar), scrollbar, G_CONNECT_DEFAULT);
+
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_box_append(GTK_BOX(box), scroller);
+  gtk_box_append(GTK_BOX(box), scrollbar);
+  return box;
+}
+
+// -----------------------------------------------------------------------------
 // Create a button containing an icon and label.
 // -----------------------------------------------------------------------------
 GtkWidget *

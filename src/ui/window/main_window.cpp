@@ -353,6 +353,7 @@ setup_css(MainWindowUiState *widgets)
                                     ".control-row { "
                                     "  border-spacing: 7px; "
                                     "} "
+                                    ".button-flow > flowboxchild { padding: 0; } "
                                     ".button-group-separator { "
                                     "  background-color: @borders; "
                                     "} "

@@ -316,11 +316,9 @@ package_query_clear_search_history(MainWindowUiState *widgets)
     return;
   }
 
-  GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(widgets->query.history_list));
-  while (child) {
-    GtkWidget *next = gtk_widget_get_next_sibling(child);
-    gtk_list_box_remove(widgets->query.history_list, child);
-    child = next;
+  // Remove search rows without removing the heading or placeholder.
+  while (GtkListBoxRow *row = gtk_list_box_get_row_at_index(widgets->query.history_list, 0)) {
+    gtk_list_box_remove(widgets->query.history_list, GTK_WIDGET(row));
   }
 }
 

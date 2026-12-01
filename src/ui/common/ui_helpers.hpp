@@ -11,6 +11,18 @@
 #include <gtk/gtk.h>
 
 // -----------------------------------------------------------------------------
+// Create a toolbar that wraps whole buttons onto new rows.
+// -----------------------------------------------------------------------------
+GtkWidget *ui_helpers_create_button_flow();
+// -----------------------------------------------------------------------------
+// Append a button without stretching it or adding a focus stop.
+// -----------------------------------------------------------------------------
+void ui_helpers_append_flow_button(GtkFlowBox *flow, GtkWidget *button);
+// -----------------------------------------------------------------------------
+// Create a horizontal scroller with a separate scrollbar shown as needed.
+// -----------------------------------------------------------------------------
+GtkWidget *ui_helpers_create_horizontal_scroller(GtkWidget *child);
+// -----------------------------------------------------------------------------
 // Create a button with an icon and text label.
 // -----------------------------------------------------------------------------
 GtkWidget *ui_helpers_create_icon_button(const char *icon_name, const char *label);
