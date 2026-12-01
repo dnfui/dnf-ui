@@ -1,5 +1,5 @@
 Name:           dnf-ui
-Version:        0.8.8
+Version:        0.8.9
 Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
@@ -56,6 +56,13 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Tue Dec 01 2026 ErikMN <dnfui@proton.me> - 0.8.9-1
+- Fix window resizing and maximizing on small displays
+- Wrap action buttons and let package details tabs scroll on narrow windows
+- Keep keyboard focus in the results area after clearing the package list
+- Open the DNF5 Command Reference without highlighting the first command
+- Reduce package list memory use by loading installation repository information only in package details
+
 * Thu Nov 26 2026 ErikMN <dnfui@proton.me> - 0.8.8-1
 - Use less memory when loading and displaying large package lists
 - Release cached repository data after using Clear List
