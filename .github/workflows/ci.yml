@@ -47,6 +47,7 @@ jobs:
                 glib2-devel \
                 gtk4-devel \
                 libdnf5-devel \
+                libglvnd-gles \
                 meson \
                 ninja-build \
                 xorg-x11-server-Xvfb \
