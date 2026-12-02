@@ -12,6 +12,7 @@
 #include "i18n.hpp"
 #include "ui/window/main_menu.hpp"
 #include "ui/common/ui_helpers.hpp"
+#include "ui/common/widgets_internal.hpp"
 
 // -----------------------------------------------------------------------------
 // Create selectable read-only text view inside a scrolled window.
@@ -206,16 +207,15 @@ main_window_build_layout(AppWidgets *ui)
   // Search controls.
   GtkWidget *hbox_search = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
   gtk_widget_add_css_class(hbox_search, "control-row");
-  gtk_box_append(GTK_BOX(controls_box), hbox_search);
 
   GtkWidget *entry = gtk_entry_new();
   gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Search packages..."));
   gtk_entry_set_icon_tooltip_text(GTK_ENTRY(entry), GTK_ENTRY_ICON_SECONDARY, _("Clear search text"));
+  gtk_editable_set_width_chars(GTK_EDITABLE(entry), 24);
   gtk_widget_set_hexpand(entry, TRUE);
-  gtk_box_append(GTK_BOX(hbox_search), entry);
   ui->entry = entry;
 
-  GtkWidget *search_button = ui_helpers_create_icon_button("edit-find-symbolic", _("Search"));
+  GtkWidget *search_button = ui_helpers_create_icon_button("edit-find-symbolic", _("Search"), _("Stop"));
   gtk_box_append(GTK_BOX(hbox_search), search_button);
   ui->search_button = search_button;
 
@@ -270,10 +270,10 @@ main_window_build_layout(AppWidgets *ui)
   gtk_box_append(GTK_BOX(hbox_search), latest_checkbox);
   ui->latest_checkbox = latest_checkbox;
 
-  GtkWidget *spinner = gtk_spinner_new();
-  gtk_widget_set_visible(spinner, FALSE);
-  gtk_box_append(GTK_BOX(hbox_search), spinner);
-  ui->spinner = spinner;
+  // Keep the spinner's space reserved so starting a task does not move the search controls.
+  gtk_box_append(GTK_BOX(hbox_search), widgets_create_spinner_slot(&ui->spinner));
+
+  gtk_box_append(GTK_BOX(controls_box), ui_helpers_create_search_row(entry, hbox_search));
 
   // Package query buttons.
   GtkWidget *query_buttons = ui_helpers_create_button_flow();

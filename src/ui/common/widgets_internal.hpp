@@ -24,6 +24,10 @@ widgets_task_new_for_main_window_ui_state(MainWindowUiState *widgets, GCancellab
 // -----------------------------------------------------------------------------
 bool widgets_task_should_skip_completion(GTask *task, MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
+// Create a slot that reserves space for the spinner while it is hidden.
+// -----------------------------------------------------------------------------
+GtkWidget *widgets_create_spinner_slot(GtkWidget **spinner);
+// -----------------------------------------------------------------------------
 // Increment the active task count for a spinner.
 // -----------------------------------------------------------------------------
 void widgets_spinner_acquire(GtkSpinner *spinner);

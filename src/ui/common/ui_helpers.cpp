@@ -7,6 +7,8 @@
 
 #include "i18n.hpp"
 
+#include <algorithm>
+
 namespace {
 
 constexpr const char *ICON_BUTTON_IMAGE_KEY = "dnfui-icon-button-image";
@@ -49,6 +51,175 @@ ui_helpers_icon_name_with_fallback(const char *icon_name, const char *fallback_i
   }
 
   return icon_name;
+}
+
+namespace {
+
+constexpr int SEARCH_ROW_SPACING = 7;
+
+struct DnfuiSearchRow {
+  GtkWidget parent_instance;
+};
+
+struct DnfuiSearchRowClass {
+  GtkWidgetClass parent_class;
+};
+
+G_DEFINE_TYPE(DnfuiSearchRow, dnfui_search_row, GTK_TYPE_WIDGET)
+
+struct SearchRowWidths {
+  int entry_minimum;
+  int entry_natural;
+  int controls_minimum;
+  int controls_natural;
+};
+
+// -----------------------------------------------------------------------------
+// Use the entry's requested width and the actual translated control widths.
+// -----------------------------------------------------------------------------
+static SearchRowWidths
+search_row_measure_widths(GtkWidget *entry, GtkWidget *controls)
+{
+  SearchRowWidths widths {};
+  gtk_widget_measure(
+      entry, GTK_ORIENTATION_HORIZONTAL, -1, &widths.entry_minimum, &widths.entry_natural, nullptr, nullptr);
+  gtk_widget_measure(
+      controls, GTK_ORIENTATION_HORIZONTAL, -1, &widths.controls_minimum, &widths.controls_natural, nullptr, nullptr);
+  return widths;
+}
+
+static bool
+search_row_is_stacked(const SearchRowWidths &widths, int width)
+{
+  return width < widths.entry_minimum + SEARCH_ROW_SPACING + widths.controls_natural;
+}
+
+static GtkSizeRequestMode
+search_row_get_request_mode(GtkWidget *)
+{
+  return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+// -----------------------------------------------------------------------------
+// Request enough height for either one row or two rows at the available width.
+// -----------------------------------------------------------------------------
+static void
+search_row_measure(GtkWidget *widget,
+                   GtkOrientation orientation,
+                   int for_size,
+                   int *minimum,
+                   int *natural,
+                   int *minimum_baseline,
+                   int *natural_baseline)
+{
+  GtkWidget *entry = gtk_widget_get_first_child(widget);
+  GtkWidget *controls = gtk_widget_get_last_child(widget);
+  SearchRowWidths widths = search_row_measure_widths(entry, controls);
+
+  *minimum_baseline = -1;
+  *natural_baseline = -1;
+
+  if (orientation == GTK_ORIENTATION_HORIZONTAL) {
+    *minimum = std::max(widths.entry_minimum, widths.controls_minimum);
+    *natural = widths.entry_natural + SEARCH_ROW_SPACING + widths.controls_natural;
+    return;
+  }
+
+  int width = for_size;
+  if (width < 0) {
+    width = std::max(widths.entry_minimum, widths.controls_minimum);
+  }
+
+  bool stacked = search_row_is_stacked(widths, width);
+  int entry_width = stacked ? width : width - SEARCH_ROW_SPACING - widths.controls_natural;
+  int controls_width = stacked ? width : widths.controls_natural;
+
+  int entry_minimum = 0;
+  int entry_natural = 0;
+  int controls_minimum = 0;
+  int controls_natural = 0;
+  gtk_widget_measure(entry, GTK_ORIENTATION_VERTICAL, entry_width, &entry_minimum, &entry_natural, nullptr, nullptr);
+  gtk_widget_measure(
+      controls, GTK_ORIENTATION_VERTICAL, controls_width, &controls_minimum, &controls_natural, nullptr, nullptr);
+
+  if (stacked) {
+    *minimum = entry_minimum + SEARCH_ROW_SPACING + controls_minimum;
+    *natural = entry_natural + SEARCH_ROW_SPACING + controls_natural;
+  } else {
+    *minimum = std::max(entry_minimum, controls_minimum);
+    *natural = std::max(entry_natural, controls_natural);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Keep both widgets parented while changing their positions during layout.
+// -----------------------------------------------------------------------------
+static void
+search_row_size_allocate(GtkWidget *widget, int width, int height, int)
+{
+  GtkWidget *entry = gtk_widget_get_first_child(widget);
+  GtkWidget *controls = gtk_widget_get_last_child(widget);
+  SearchRowWidths widths = search_row_measure_widths(entry, controls);
+
+  GtkAllocation entry_allocation {};
+  GtkAllocation controls_allocation {};
+  if (search_row_is_stacked(widths, width)) {
+    int entry_height = 0;
+    gtk_widget_measure(entry, GTK_ORIENTATION_VERTICAL, width, &entry_height, nullptr, nullptr, nullptr);
+    entry_allocation = { 0, 0, width, entry_height };
+    controls_allocation = {
+      0, entry_height + SEARCH_ROW_SPACING, width, std::max(0, height - entry_height - SEARCH_ROW_SPACING)
+    };
+  } else {
+    int entry_width = width - SEARCH_ROW_SPACING - widths.controls_natural;
+    bool rtl = gtk_widget_get_direction(widget) == GTK_TEXT_DIR_RTL;
+    entry_allocation = { rtl ? widths.controls_natural + SEARCH_ROW_SPACING : 0, 0, entry_width, height };
+    controls_allocation = { rtl ? 0 : entry_width + SEARCH_ROW_SPACING, 0, widths.controls_natural, height };
+  }
+
+  gtk_widget_size_allocate(entry, &entry_allocation, -1);
+  gtk_widget_size_allocate(controls, &controls_allocation, -1);
+}
+
+static void
+search_row_dispose(GObject *object)
+{
+  GtkWidget *widget = GTK_WIDGET(object);
+  while (GtkWidget *child = gtk_widget_get_first_child(widget)) {
+    gtk_widget_unparent(child);
+  }
+  G_OBJECT_CLASS(dnfui_search_row_parent_class)->dispose(object);
+}
+
+static void
+dnfui_search_row_class_init(DnfuiSearchRowClass *klass)
+{
+  G_OBJECT_CLASS(klass)->dispose = search_row_dispose;
+  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(klass);
+  widget_class->get_request_mode = search_row_get_request_mode;
+  widget_class->measure = search_row_measure;
+  widget_class->size_allocate = search_row_size_allocate;
+  gtk_widget_class_set_accessible_role(widget_class, GTK_ACCESSIBLE_ROLE_GROUP);
+}
+
+static void
+dnfui_search_row_init(DnfuiSearchRow *row)
+{
+  gtk_widget_set_focusable(GTK_WIDGET(row), FALSE);
+}
+
+} // namespace
+
+// -----------------------------------------------------------------------------
+// Place the entry above the controls when both no longer fit on one row.
+// -----------------------------------------------------------------------------
+GtkWidget *
+ui_helpers_create_search_row(GtkWidget *entry, GtkWidget *controls)
+{
+  GtkWidget *row = GTK_WIDGET(g_object_new(dnfui_search_row_get_type(), nullptr));
+  gtk_widget_set_parent(entry, row);
+  gtk_widget_set_parent(controls, row);
+  return row;
 }
 
 // -----------------------------------------------------------------------------
@@ -117,10 +288,28 @@ ui_helpers_create_horizontal_scroller(GtkWidget *child)
 // Create a button containing an icon and label.
 // -----------------------------------------------------------------------------
 GtkWidget *
-ui_helpers_create_icon_button(const char *icon_name, const char *label)
+ui_helpers_create_icon_button(const char *icon_name, const char *label, const char *alternate_label)
 {
   GtkWidget *button = gtk_button_new();
   ui_helpers_set_icon_button(GTK_BUTTON(button), icon_name, label);
+
+  if (alternate_label) {
+    // Reserve room for both labels, including changes to fonts and themes.
+    GtkWidget *box = gtk_button_get_child(GTK_BUTTON(button));
+    GtkWidget *label_widget = GTK_WIDGET(g_object_get_data(G_OBJECT(button), ICON_BUTTON_LABEL_KEY));
+    GtkWidget *stack = gtk_stack_new();
+    gtk_stack_set_hhomogeneous(GTK_STACK(stack), TRUE);
+    gtk_widget_set_valign(stack, GTK_ALIGN_CENTER);
+
+    g_object_ref(label_widget);
+    gtk_box_remove(GTK_BOX(box), label_widget);
+    gtk_stack_add_child(GTK_STACK(stack), label_widget);
+    g_object_unref(label_widget);
+    gtk_stack_add_child(GTK_STACK(stack), gtk_label_new(label));
+    gtk_stack_add_child(GTK_STACK(stack), gtk_label_new(alternate_label));
+    gtk_stack_set_visible_child(GTK_STACK(stack), label_widget);
+    gtk_box_append(GTK_BOX(box), stack);
+  }
 
   return button;
 }

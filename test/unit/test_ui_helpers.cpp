@@ -2,10 +2,12 @@
 // test_ui_helpers.cpp
 // Shared UI helper tests
 // -----------------------------------------------------------------------------
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_gtk_utils.hpp"
 #include "ui/common/ui_helpers.hpp"
+#include "ui/common/widgets_internal.hpp"
 
 // -----------------------------------------------------------------------------
 // A narrow toolbar needs more rows without changing the buttons' natural sizes.
@@ -138,4 +140,124 @@ TEST_CASE("Horizontal scrolling keeps detail tabs fully visible", "[gtk]")
 
   g_object_unref(box);
   g_object_unref(stack);
+}
+
+// -----------------------------------------------------------------------------
+// Keep the entry usable without moving or recreating it when the layout changes.
+// -----------------------------------------------------------------------------
+TEST_CASE("Search entry moves to its own row at narrow widths", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for search row tests.");
+  }
+
+  GtkWidget *entry = gtk_entry_new();
+  gtk_editable_set_width_chars(GTK_EDITABLE(entry), 24);
+  gtk_editable_set_text(GTK_EDITABLE(entry), "kernel-devel");
+  GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 7);
+  gtk_box_append(GTK_BOX(controls), gtk_button_new_with_label("Rechercher"));
+  gtk_box_append(GTK_BOX(controls), gtk_button_new_with_label("Options de recherche"));
+
+  GtkWidget *row = ui_helpers_create_search_row(entry, controls);
+  g_object_ref_sink(row);
+
+  int minimum = 0;
+  int natural = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nullptr, nullptr);
+  CHECK(minimum < natural);
+
+  int wide_height = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_VERTICAL, natural, &wide_height, nullptr, nullptr, nullptr);
+  gtk_widget_allocate(row, natural, wide_height, -1, nullptr);
+  graphene_rect_t entry_bounds {};
+  graphene_rect_t controls_bounds {};
+  REQUIRE(gtk_widget_compute_bounds(entry, row, &entry_bounds));
+  REQUIRE(gtk_widget_compute_bounds(controls, row, &controls_bounds));
+  CHECK(entry_bounds.origin.y == Catch::Approx(controls_bounds.origin.y));
+  CHECK(entry_bounds.origin.x + entry_bounds.size.width < controls_bounds.origin.x);
+
+  int narrow_height = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_VERTICAL, minimum, &narrow_height, nullptr, nullptr, nullptr);
+  CHECK(narrow_height > wide_height);
+
+  int unconstrained_height = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_VERTICAL, -1, &unconstrained_height, nullptr, nullptr, nullptr);
+  CHECK(unconstrained_height == narrow_height);
+
+  gtk_widget_allocate(row, minimum, narrow_height, -1, nullptr);
+  REQUIRE(gtk_widget_compute_bounds(entry, row, &entry_bounds));
+  REQUIRE(gtk_widget_compute_bounds(controls, row, &controls_bounds));
+  CHECK(entry_bounds.size.width == Catch::Approx(minimum));
+  CHECK(entry_bounds.origin.y + entry_bounds.size.height < controls_bounds.origin.y);
+  CHECK(gtk_widget_get_parent(entry) == row);
+  CHECK(std::string(gtk_editable_get_text(GTK_EDITABLE(entry))) == "kernel-devel");
+
+  gtk_widget_allocate(row, natural, wide_height, -1, nullptr);
+  REQUIRE(gtk_widget_compute_bounds(entry, row, &entry_bounds));
+  REQUIRE(gtk_widget_compute_bounds(controls, row, &controls_bounds));
+  CHECK(entry_bounds.origin.y == Catch::Approx(controls_bounds.origin.y));
+
+  g_object_unref(row);
+}
+
+// -----------------------------------------------------------------------------
+// Starting or stopping a search must not change the layout at the wrap threshold.
+// -----------------------------------------------------------------------------
+TEST_CASE("Search row width stays stable while searching", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for search row tests.");
+  }
+
+  GtkWidget *entry = gtk_entry_new();
+  gtk_editable_set_width_chars(GTK_EDITABLE(entry), 24);
+  GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 7);
+  GtkWidget *button = ui_helpers_create_icon_button("edit-find-symbolic", "Rechercher", "Arrêt");
+  GtkWidget *spinner = nullptr;
+  gtk_box_append(GTK_BOX(controls), button);
+  gtk_box_append(GTK_BOX(controls), widgets_create_spinner_slot(&spinner));
+  CHECK_FALSE(gtk_widget_get_child_visible(spinner));
+
+  GtkWidget *row = ui_helpers_create_search_row(entry, controls);
+  g_object_ref_sink(row);
+
+  int entry_minimum = 0;
+  int entry_natural = 0;
+  gtk_widget_measure(entry, GTK_ORIENTATION_HORIZONTAL, -1, &entry_minimum, &entry_natural, nullptr, nullptr);
+  int natural = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &natural, nullptr, nullptr);
+  int width = natural - entry_natural + entry_minimum;
+  int height = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_VERTICAL, width, &height, nullptr, nullptr, nullptr);
+  gtk_widget_allocate(row, width, height, -1, nullptr);
+  graphene_rect_t original {};
+  REQUIRE(gtk_widget_compute_bounds(button, row, &original));
+
+  ui_helpers_set_icon_button(GTK_BUTTON(button), "process-stop-symbolic", "Arrêt");
+  widgets_spinner_acquire(GTK_SPINNER(spinner));
+
+  int active_natural = 0;
+  int active_height = 0;
+  gtk_widget_measure(row, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &active_natural, nullptr, nullptr);
+  gtk_widget_measure(row, GTK_ORIENTATION_VERTICAL, width, &active_height, nullptr, nullptr, nullptr);
+  CHECK(active_natural == natural);
+  CHECK(active_height == height);
+  gtk_widget_allocate(row, width, height, -1, nullptr);
+
+  graphene_rect_t active {};
+  REQUIRE(gtk_widget_compute_bounds(button, row, &active));
+  CHECK(active.origin.x == Catch::Approx(original.origin.x));
+  CHECK(active.origin.y == Catch::Approx(original.origin.y));
+  CHECK(active.size.width == Catch::Approx(original.size.width));
+  CHECK(gtk_spinner_get_spinning(GTK_SPINNER(spinner)));
+  CHECK(gtk_widget_get_child_visible(spinner));
+
+  widgets_spinner_release(GTK_SPINNER(spinner));
+  ui_helpers_set_icon_button(GTK_BUTTON(button), "edit-find-symbolic", "Rechercher");
+  CHECK_FALSE(gtk_spinner_get_spinning(GTK_SPINNER(spinner)));
+  CHECK_FALSE(gtk_widget_get_child_visible(spinner));
+  gtk_widget_measure(row, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &active_natural, nullptr, nullptr);
+  CHECK(active_natural == natural);
+
+  g_object_unref(row);
 }

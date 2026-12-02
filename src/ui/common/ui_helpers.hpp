@@ -11,6 +11,10 @@
 #include <gtk/gtk.h>
 
 // -----------------------------------------------------------------------------
+// Place the entry above the controls when both no longer fit on one row.
+// -----------------------------------------------------------------------------
+GtkWidget *ui_helpers_create_search_row(GtkWidget *entry, GtkWidget *controls);
+// -----------------------------------------------------------------------------
 // Create a toolbar that wraps whole buttons onto new rows.
 // -----------------------------------------------------------------------------
 GtkWidget *ui_helpers_create_button_flow();
@@ -25,7 +29,8 @@ GtkWidget *ui_helpers_create_horizontal_scroller(GtkWidget *child);
 // -----------------------------------------------------------------------------
 // Create a button with an icon and text label.
 // -----------------------------------------------------------------------------
-GtkWidget *ui_helpers_create_icon_button(const char *icon_name, const char *label);
+GtkWidget *
+ui_helpers_create_icon_button(const char *icon_name, const char *label, const char *alternate_label = nullptr);
 // -----------------------------------------------------------------------------
 // Create a button with an icon fallback for themes that miss the preferred icon.
 // -----------------------------------------------------------------------------

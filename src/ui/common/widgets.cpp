@@ -12,6 +12,7 @@
 namespace {
 
 constexpr const char *kTaskMainWindowUiStateHoldKey = "dnfui-task-main-window-ui-state-hold";
+constexpr const char *kSpinnerIdlePage = "idle";
 
 // -----------------------------------------------------------------------------
 // Keep the shared widget state alive while a task can still use it.
@@ -84,6 +85,19 @@ widgets_task_should_skip_completion(GTask *task, MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Create a slot that reserves space for the spinner while it is hidden.
+// -----------------------------------------------------------------------------
+GtkWidget *
+widgets_create_spinner_slot(GtkWidget **spinner)
+{
+  GtkWidget *slot = gtk_stack_new();
+  gtk_stack_add_named(GTK_STACK(slot), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0), kSpinnerIdlePage);
+  *spinner = gtk_spinner_new();
+  gtk_stack_add_child(GTK_STACK(slot), *spinner);
+  return slot;
+}
+
+// -----------------------------------------------------------------------------
 // Show the spinner for one active task.
 // -----------------------------------------------------------------------------
 void
@@ -99,8 +113,9 @@ widgets_spinner_acquire(GtkSpinner *spinner)
   g_object_set_qdata(G_OBJECT(spinner), q, GINT_TO_POINTER(count));
 
   if (count == 1) {
-    gtk_widget_set_visible(GTK_WIDGET(spinner), TRUE);
     gtk_spinner_start(spinner);
+    GtkWidget *widget = GTK_WIDGET(spinner);
+    gtk_stack_set_visible_child(GTK_STACK(gtk_widget_get_parent(widget)), widget);
   }
 }
 
@@ -123,7 +138,8 @@ widgets_spinner_release(GtkSpinner *spinner)
 
   if (count == 0) {
     gtk_spinner_stop(spinner);
-    gtk_widget_set_visible(GTK_WIDGET(spinner), FALSE);
+    GtkWidget *slot = gtk_widget_get_parent(GTK_WIDGET(spinner));
+    gtk_stack_set_visible_child_name(GTK_STACK(slot), kSpinnerIdlePage);
     g_object_set_qdata(G_OBJECT(spinner), q, nullptr);
   }
 }
