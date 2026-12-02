@@ -22,11 +22,18 @@
 #include <string>
 #include <set>
 
+enum class HistoryPanelMode {
+  AUTOMATIC,
+  HIDDEN,
+  SHOWN_WHILE_NARROW,
+};
+
 struct MainMenuActionData {
   MainWindowUiState *widgets = nullptr;
   GtkWidget *window = nullptr;
   GtkWidget *history_panel = nullptr;
   GtkWidget *info_panel = nullptr;
+  HistoryPanelMode history_panel_mode = HistoryPanelMode::AUTOMATIC;
 };
 
 // -----------------------------------------------------------------------------
@@ -306,19 +313,71 @@ on_menu_about(GSimpleAction *, GVariant *, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
+// Hide the history panel on narrow windows unless the user opens it.
+// -----------------------------------------------------------------------------
+static void
+update_history_panel_visibility(GtkWidget *window, int width)
+{
+  constexpr int MIN_HISTORY_WINDOW_WIDTH = 1000;
+
+  auto *data = static_cast<MainMenuActionData *>(g_object_get_data(G_OBJECT(window), "dnfui-menu-action-data"));
+  auto *actions = G_ACTION_MAP(g_object_get_data(G_OBJECT(window), "dnfui-menu-action-group"));
+  if (!data || !data->history_panel || !actions) {
+    return;
+  }
+
+  GAction *action = g_action_map_lookup_action(actions, "show-history");
+  if (!action) {
+    return;
+  }
+
+  bool narrow = width > 0 && width < MIN_HISTORY_WINDOW_WIDTH;
+  if (!narrow && data->history_panel_mode == HistoryPanelMode::SHOWN_WHILE_NARROW) {
+    data->history_panel_mode = HistoryPanelMode::AUTOMATIC;
+  }
+  bool visible = data->history_panel_mode == HistoryPanelMode::SHOWN_WHILE_NARROW ||
+      (data->history_panel_mode == HistoryPanelMode::AUTOMATIC && !narrow);
+  gtk_widget_set_visible(data->history_panel, visible);
+  g_simple_action_set_state(G_SIMPLE_ACTION(action), g_variant_new_boolean(visible));
+}
+
+// -----------------------------------------------------------------------------
+// Track the actual surface size, including maximized and restored windows.
+// -----------------------------------------------------------------------------
+static void
+on_history_window_realize(GtkWidget *window, gpointer)
+{
+  GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+  g_signal_connect_object(surface,
+                          "layout",
+                          G_CALLBACK(+[](GdkSurface *, int width, int, GtkWidget *window) {
+                            update_history_panel_visibility(window, width);
+                          }),
+                          window,
+                          G_CONNECT_DEFAULT);
+}
+
+// -----------------------------------------------------------------------------
 // Show or hide the history panel from the menu.
 // -----------------------------------------------------------------------------
 static void
-on_menu_show_history_changed(GSimpleAction *action, GVariant *value, gpointer user_data)
+on_menu_show_history_changed(GSimpleAction *, GVariant *value, gpointer user_data)
 {
   MainMenuActionData *data = static_cast<MainMenuActionData *>(user_data);
   if (!data || !data->history_panel || !value) {
     return;
   }
 
-  gboolean visible = g_variant_get_boolean(value);
-  gtk_widget_set_visible(data->history_panel, visible);
-  g_simple_action_set_state(action, value);
+  data->history_panel_mode =
+      g_variant_get_boolean(value) ? HistoryPanelMode::SHOWN_WHILE_NARROW : HistoryPanelMode::HIDDEN;
+  int width = 0;
+  GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(data->window));
+  if (surface) {
+    width = gdk_surface_get_width(surface);
+  } else {
+    gtk_window_get_default_size(GTK_WINDOW(data->window), &width, nullptr);
+  }
+  update_history_panel_visibility(data->window, width);
 }
 
 // -----------------------------------------------------------------------------
@@ -492,6 +551,11 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
   }
   gtk_widget_insert_action_group(menu_widgets.window, "win", G_ACTION_GROUP(actions));
   g_object_set_data_full(G_OBJECT(menu_widgets.window), "dnfui-menu-action-group", actions, g_object_unref);
+
+  int width = 0;
+  gtk_window_get_default_size(GTK_WINDOW(menu_widgets.window), &width, nullptr);
+  update_history_panel_visibility(menu_widgets.window, width);
+  g_signal_connect(menu_widgets.window, "realize", G_CALLBACK(on_history_window_realize), nullptr);
 }
 
 // -----------------------------------------------------------------------------
