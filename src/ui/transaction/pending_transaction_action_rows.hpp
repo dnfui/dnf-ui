@@ -36,6 +36,7 @@ struct PendingTransactionActionRows {
   std::string upgrade_spec;
   PackageRow install_row;
   PackageRow installed_row;
+  std::string upgrade_name;
 };
 
 struct PendingTransactionSelectionActions {

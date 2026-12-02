@@ -11,6 +11,9 @@
 #include "ui/package_query/package_query_state.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
+#include <string_view>
+#include <utility>
+
 namespace {
 
 // -----------------------------------------------------------------------------
@@ -24,6 +27,19 @@ upgrade_transaction_spec(const PackageRow &row)
   }
 
   return row.name + "." + row.arch;
+}
+
+// -----------------------------------------------------------------------------
+// Escape the last dot so DNF5 reads the spec as a package name.
+// -----------------------------------------------------------------------------
+std::string
+upgrade_name_spec(std::string name)
+{
+  const auto dot = name.rfind('.');
+  if (dot != std::string::npos) {
+    name.replace(dot, 1, "[.]");
+  }
+  return name;
 }
 
 // -----------------------------------------------------------------------------
@@ -60,19 +76,35 @@ remove_pending_action_by_nevra(std::vector<PendingAction> &actions, const std::s
 }
 
 // -----------------------------------------------------------------------------
-// Remove stale pending install, upgrade, or downgrade actions for one package name and architecture.
+// Match pending package identities, including upgrades that can change architecture.
+// -----------------------------------------------------------------------------
+bool
+pending_actions_match_package(const PendingAction &action, const PendingAction &other)
+{
+  if (action.package_key == other.package_key) {
+    return true;
+  }
+
+  const auto name = std::string_view(action.package_key).substr(0, action.package_key.find('\n'));
+  const auto other_name = std::string_view(other.package_key).substr(0, other.package_key.find('\n'));
+  return (!action.upgrade_name.empty() && action.upgrade_name == other_name) ||
+      (!other.upgrade_name.empty() && other.upgrade_name == name);
+}
+
+// -----------------------------------------------------------------------------
+// Remove conflicting pending install, upgrade, or downgrade actions.
 // -----------------------------------------------------------------------------
 void
-remove_pending_install_side_action_by_package_key(std::vector<PendingAction> &actions,
-                                                  const std::string &package_key,
-                                                  bool keep_other_installonly_installs)
+remove_pending_install_side_actions(std::vector<PendingAction> &actions,
+                                    const PendingAction &action,
+                                    bool keep_other_installonly_installs)
 {
-  if (package_key.empty()) {
+  if (action.package_key.empty()) {
     return;
   }
 
   for (size_t i = 0; i < actions.size();) {
-    if (pending_action_is_install_side(actions[i].type) && actions[i].package_key == package_key) {
+    if (pending_action_is_install_side(actions[i].type) && pending_actions_match_package(actions[i], action)) {
       if (keep_other_installonly_installs && actions[i].type == PendingAction::INSTALL && actions[i].installonly) {
         ++i;
         continue;
@@ -85,17 +117,17 @@ remove_pending_install_side_action_by_package_key(std::vector<PendingAction> &ac
 }
 
 // -----------------------------------------------------------------------------
-// Remove pending remove or reinstall actions for one package name and architecture.
+// Remove conflicting pending remove or reinstall actions.
 // -----------------------------------------------------------------------------
 void
-remove_pending_installed_side_action_by_package_key(std::vector<PendingAction> &actions, const std::string &package_key)
+remove_pending_installed_side_actions(std::vector<PendingAction> &actions, const PendingAction &action)
 {
-  if (package_key.empty()) {
+  if (action.package_key.empty()) {
     return;
   }
 
   for (size_t i = 0; i < actions.size();) {
-    if (pending_action_is_installed_side(actions[i].type) && actions[i].package_key == package_key) {
+    if (pending_action_is_installed_side(actions[i].type) && pending_actions_match_package(actions[i], action)) {
       actions.erase(actions.begin() + i);
       continue;
     }
@@ -114,7 +146,8 @@ remove_pending_upgrade_by_transaction_spec(std::vector<PendingAction> &actions, 
   }
 
   for (size_t i = 0; i < actions.size();) {
-    if (actions[i].type == PendingAction::UPGRADE && actions[i].transaction_spec == transaction_spec) {
+    if (actions[i].type == PendingAction::UPGRADE && actions[i].package_key.empty() &&
+        actions[i].transaction_spec == transaction_spec) {
       actions.erase(actions.begin() + i);
       continue;
     }
@@ -240,6 +273,7 @@ apply_pending_install_side_action(PendingTransactionActionRows &rows,
   rows.install_is_upgrade = action.type == PendingAction::UPGRADE;
   rows.install_is_downgrade = action.type == PendingAction::DOWNGRADE;
   rows.upgrade_spec = rows.install_is_upgrade ? action.transaction_spec : "";
+  rows.upgrade_name = action.upgrade_name;
 
   if (selected.nevra == action.nevra) {
     rows.install_row = selected;
@@ -301,6 +335,12 @@ pending_transaction_action_rows_for_resolved_selection(const PackageRow &selecte
       rows.has_install_row = DaemonUpgradeState::instance().is_current_target(*upgrade_target, upgrade_generation);
       rows.install_row.nevra = upgrade_target->nevra.empty() ? selected.nevra : upgrade_target->nevra;
       rows.upgrade_spec = upgrade_target->upgrade_spec();
+      // DNF5 needs an unqualified name to upgrade across architectures.
+      // Keep the architecture for ordinary upgrades to avoid selecting other multilib packages.
+      if (!installed_resolution.has_installed_row && installed_resolution.has_installed_name) {
+        rows.upgrade_name = upgrade_target->name;
+        rows.upgrade_spec = upgrade_name_spec(rows.upgrade_name);
+      }
       rows.has_installed_row = installed_resolution.has_installed_row;
       rows.self_protected = rows.has_installed_row && installed_resolution.self_protected;
       rows.exact_reinstall_available = resolved_row_exact_reinstall_available(selected, installed_resolution);
@@ -532,8 +572,15 @@ pending_transaction_mark_install_side_action(std::vector<PendingAction> &actions
   const bool keep_other_installonly_installs =
       action_type == PendingAction::INSTALL && action_rows.install_row.installonly;
 
-  remove_pending_install_side_action_by_package_key(actions, action_rows.package_key, keep_other_installonly_installs);
-  remove_pending_installed_side_action_by_package_key(actions, action_rows.package_key);
+  PendingAction action { action_type,
+                         action_rows.install_row.nevra,
+                         transaction_spec,
+                         action_rows.package_key,
+                         keep_other_installonly_installs,
+                         action_rows.upgrade_name };
+
+  remove_pending_install_side_actions(actions, action, keep_other_installonly_installs);
+  remove_pending_installed_side_actions(actions, action);
   if (action_type == PendingAction::UPGRADE) {
     remove_pending_upgrade_by_transaction_spec(actions, transaction_spec);
   }
@@ -542,11 +589,7 @@ pending_transaction_mark_install_side_action(std::vector<PendingAction> &actions
     remove_pending_action_by_nevra(actions, action_rows.installed_row.nevra);
   }
 
-  actions.push_back({ action_type,
-                      action_rows.install_row.nevra,
-                      transaction_spec,
-                      action_rows.package_key,
-                      action_type == PendingAction::INSTALL && action_rows.install_row.installonly });
+  actions.push_back(std::move(action));
   return true;
 }
 
@@ -562,11 +605,12 @@ pending_transaction_mark_installed_side_action(std::vector<PendingAction> &actio
     return false;
   }
 
-  remove_pending_install_side_action_by_package_key(actions, action_rows.package_key, false);
+  PendingAction action {
+    action_type, action_rows.installed_row.nevra, action_rows.installed_row.nevra, action_rows.package_key
+  };
+  remove_pending_install_side_actions(actions, action, false);
   remove_pending_action_by_nevra(actions, action_rows.installed_row.nevra);
-
-  actions.push_back(
-      { action_type, action_rows.installed_row.nevra, action_rows.installed_row.nevra, action_rows.package_key });
+  actions.push_back(std::move(action));
   return true;
 }
 
@@ -625,7 +669,8 @@ pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &actio
     return false;
   }
 
-  if (marked_package_keys.count(action_rows.package_key) > 0) {
+  // A name-only upgrade already covers every architecture of the package.
+  if (marked_package_keys.count(action_rows.package_key) > 0 || marked_package_keys.count(selected.name) > 0) {
     return false;
   }
 
@@ -633,7 +678,16 @@ pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &actio
     return false;
   }
 
-  marked_package_keys.insert(action_rows.package_key);
+  if (action_rows.upgrade_name.empty()) {
+    marked_package_keys.insert(action_rows.package_key);
+  } else {
+    const std::string prefix = action_rows.upgrade_name + '\n';
+    auto it = marked_package_keys.lower_bound(prefix);
+    while (it != marked_package_keys.end() && it->starts_with(prefix)) {
+      it = marked_package_keys.erase(it);
+    }
+    marked_package_keys.insert(action_rows.upgrade_name);
+  }
   return true;
 }
 

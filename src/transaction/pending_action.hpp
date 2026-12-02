@@ -19,6 +19,8 @@ struct PendingAction {
   std::string package_key = {};
   // True when DNF allows multiple exact installs for this package stream.
   bool installonly = false;
+  // Package name when the daemon chooses the upgrade architecture.
+  std::string upgrade_name = {};
 };
 
 // -----------------------------------------------------------------------------

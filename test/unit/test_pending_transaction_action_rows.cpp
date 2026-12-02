@@ -1019,6 +1019,247 @@ TEST_CASE("Pending transaction upgrade marking uses daemon target")
 }
 
 // -----------------------------------------------------------------------------
+// Verify that bulk marking supports architecture changes without broadening ordinary upgrades.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction bulk upgrade marking supports architecture changes")
+{
+  reset_backend_globals();
+  DaemonUpgradeState &state = DaemonUpgradeState::instance();
+  state.reset_for_tests();
+
+  std::vector<PackageRow> installed;
+  PackageRow update;
+  std::string expected_spec;
+  std::string expected_upgrade_name;
+
+  SECTION("Native package becomes noarch")
+  {
+    installed = { make_test_package_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64") };
+    update = make_test_package_row("demo-2.0-1.noarch", "demo", "2.0", "1", "noarch");
+    expected_spec = "demo";
+    expected_upgrade_name = "demo";
+  }
+
+  SECTION("Noarch package becomes native")
+  {
+    installed = { make_test_package_row("demo-1.0-1.noarch", "demo", "1.0", "1", "noarch") };
+    update = make_test_package_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
+    expected_spec = "demo";
+    expected_upgrade_name = "demo";
+  }
+
+  SECTION("A package name looks like an architecture-qualified spec")
+  {
+    installed = {
+      make_test_package_row("demo.x86_64-1.0-1.x86_64", "demo.x86_64", "1.0", "1", "x86_64"),
+      make_test_package_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64"),
+    };
+    update = make_test_package_row("demo.x86_64-2.0-1.noarch", "demo.x86_64", "2.0", "1", "noarch");
+    expected_spec = "demo[.]x86_64";
+    expected_upgrade_name = "demo.x86_64";
+  }
+
+  SECTION("Ordinary noarch upgrade")
+  {
+    installed = { make_test_package_row("demo-1.0-1.noarch", "demo", "1.0", "1", "noarch") };
+    update = make_test_package_row("demo-2.0-1.noarch", "demo", "2.0", "1", "noarch");
+    expected_spec = "demo.noarch";
+  }
+
+  SECTION("Multilib upgrade remains architecture specific")
+  {
+    installed = {
+      make_test_package_row("demo-1.0-1.i686", "demo", "1.0", "1", "i686"),
+      make_test_package_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64"),
+    };
+    update = make_test_package_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
+    expected_spec = "demo.x86_64";
+  }
+
+  SECTION("Similar installed name is not an architecture change")
+  {
+    installed = { make_test_package_row("demo-extra-1.0-1.x86_64", "demo-extra", "1.0", "1", "x86_64") };
+    update = make_test_package_row("demo-2.0-1.noarch", "demo", "2.0", "1", "noarch");
+    expected_spec = "demo.noarch";
+  }
+
+  DaemonUpgradeTarget target =
+      make_test_upgrade_target(update.nevra.c_str(), update.name.c_str(), "2.0", "1", update.arch.c_str());
+  dnf_backend_testonly_replace_installed_snapshot_rows(installed);
+
+  std::optional<DaemonUpgradeRefreshId> refresh_id = state.begin_refresh();
+  REQUIRE(refresh_id.has_value());
+
+  std::string error;
+  REQUIRE(state.publish_success(refresh_id.value(), { target }, error) == DaemonUpgradePublishResult::PUBLISHED);
+  DaemonUpgradeSnapshot snapshot = state.snapshot();
+
+  PendingTransactionActionRows rows =
+      pending_transaction_action_rows_for_selection(update, &target, snapshot.generation, false);
+  REQUIRE(rows.install_is_upgrade);
+  REQUIRE(rows.has_install_row);
+  REQUIRE(rows.upgrade_spec == expected_spec);
+  REQUIRE(rows.upgrade_name == expected_upgrade_name);
+
+  std::vector<PendingAction> actions;
+  std::set<std::string> marked_package_keys;
+  REQUIRE(pending_transaction_mark_unique_upgrade_action(actions, marked_package_keys, update, rows, false));
+  REQUIRE(actions.size() == 1);
+  REQUIRE(actions[0].type == PendingAction::UPGRADE);
+  REQUIRE(actions[0].nevra == target.nevra);
+  REQUIRE(actions[0].package_key == update.name_arch_key());
+  REQUIRE(actions[0].transaction_spec == expected_spec);
+  REQUIRE(actions[0].upgrade_name == expected_upgrade_name);
+
+  PendingTransactionActionRows pending_rows =
+      pending_transaction_action_rows_for_selection_with_pending(update, nullptr, 0, false, actions);
+  REQUIRE(pending_rows.upgrade_name == expected_upgrade_name);
+
+  TransactionRequest request;
+  REQUIRE(pending_transaction_build_request(actions, request, error));
+  REQUIRE(error.empty());
+  REQUIRE(request.upgrade == std::vector<std::string> { expected_spec });
+}
+
+// -----------------------------------------------------------------------------
+// Verify that bulk marking keeps a name-only upgrade when both target architectures are listed.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction bulk upgrade marking keeps name-only upgrades")
+{
+  reset_backend_globals();
+  DaemonUpgradeState &state = DaemonUpgradeState::instance();
+  state.reset_for_tests();
+
+  PackageRow installed = make_test_package_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
+  PackageRow native = make_test_package_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
+  PackageRow noarch = make_test_package_row("demo-3.0-1.noarch", "demo", "3.0", "1", "noarch");
+  DaemonUpgradeTarget native_target = make_test_upgrade_target("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
+  DaemonUpgradeTarget noarch_target = make_test_upgrade_target("demo-3.0-1.noarch", "demo", "3.0", "1", "noarch");
+  dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
+
+  std::optional<DaemonUpgradeRefreshId> refresh_id = state.begin_refresh();
+  REQUIRE(refresh_id.has_value());
+  std::string error;
+  REQUIRE(state.publish_success(refresh_id.value(), { native_target, noarch_target }, error) ==
+          DaemonUpgradePublishResult::PUBLISHED);
+  const uint64_t generation = state.snapshot().generation;
+
+  PendingTransactionActionRows native_rows =
+      pending_transaction_action_rows_for_selection(native, &native_target, generation, false);
+  PendingTransactionActionRows noarch_rows =
+      pending_transaction_action_rows_for_selection(noarch, &noarch_target, generation, false);
+  std::vector<PendingAction> actions;
+  std::set<std::string> marked_package_keys;
+
+  SECTION("Native marked first")
+  {
+    REQUIRE(pending_transaction_mark_unique_upgrade_action(actions, marked_package_keys, native, native_rows, false));
+    REQUIRE(pending_transaction_mark_unique_upgrade_action(actions, marked_package_keys, noarch, noarch_rows, false));
+  }
+  SECTION("Noarch marked first")
+  {
+    REQUIRE(pending_transaction_mark_unique_upgrade_action(actions, marked_package_keys, noarch, noarch_rows, false));
+    REQUIRE_FALSE(
+        pending_transaction_mark_unique_upgrade_action(actions, marked_package_keys, native, native_rows, false));
+  }
+
+  REQUIRE(actions.size() == 1);
+  REQUIRE(marked_package_keys == std::set<std::string> { "demo" });
+  REQUIRE(actions[0].nevra == noarch.nevra);
+  REQUIRE(actions[0].transaction_spec == "demo");
+}
+
+// -----------------------------------------------------------------------------
+// Verify that architecture-changing upgrades and other actions replace each other in either marking order.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction name-only upgrades replace conflicting actions")
+{
+  reset_backend_globals();
+  DaemonUpgradeState &state = DaemonUpgradeState::instance();
+  state.reset_for_tests();
+
+  PackageRow installed = make_test_package_row("demo.x86_64-1.0-1.x86_64", "demo.x86_64", "1.0", "1", "x86_64");
+  PackageRow update = make_test_package_row("demo.x86_64-2.0-1.noarch", "demo.x86_64", "2.0", "1", "noarch");
+  installed.repo_candidate_exact_available = true;
+  DaemonUpgradeTarget target =
+      make_test_upgrade_target("demo.x86_64-2.0-1.noarch", "demo.x86_64", "2.0", "1", "noarch");
+  dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
+
+  std::optional<DaemonUpgradeRefreshId> refresh_id = state.begin_refresh();
+  REQUIRE(refresh_id.has_value());
+  std::string error;
+  REQUIRE(state.publish_success(refresh_id.value(), { target }, error) == DaemonUpgradePublishResult::PUBLISHED);
+
+  PendingTransactionActionRows upgrade_rows =
+      pending_transaction_action_rows_for_selection(update, &target, state.snapshot().generation, false);
+  PendingTransactionActionRows installed_rows =
+      pending_transaction_action_rows_for_selection(installed, nullptr, 0, false);
+  REQUIRE(upgrade_rows.upgrade_spec == "demo[.]x86_64");
+
+  PendingAction::Type type = PendingAction::REMOVE;
+  SECTION("Remove")
+  {
+    type = PendingAction::REMOVE;
+  }
+  SECTION("Reinstall")
+  {
+    type = PendingAction::REINSTALL;
+  }
+  SECTION("Downgrade")
+  {
+    type = PendingAction::DOWNGRADE;
+  }
+  SECTION("Install")
+  {
+    type = PendingAction::INSTALL;
+  }
+  SECTION("Architecture-specific upgrade")
+  {
+    type = PendingAction::UPGRADE;
+  }
+
+  PendingTransactionActionRows other_rows = installed_rows;
+  if (type == PendingAction::INSTALL || type == PendingAction::DOWNGRADE || type == PendingAction::UPGRADE) {
+    other_rows.has_install_row = true;
+    other_rows.install_row = make_test_package_row("demo.x86_64-0.9-1.x86_64", "demo.x86_64", "0.9", "1", "x86_64");
+    other_rows.install_is_upgrade = type == PendingAction::UPGRADE;
+    other_rows.install_is_downgrade = type == PendingAction::DOWNGRADE;
+    other_rows.upgrade_spec = "demo.x86_64.x86_64";
+  }
+
+  const PendingAction unrelated { PendingAction::UPGRADE, "demo-2.0-1.x86_64", "demo.x86_64", "demo\nx86_64" };
+  std::vector<PendingAction> actions = { unrelated };
+  auto mark_other = [&]() {
+    if (type == PendingAction::REMOVE) {
+      return pending_transaction_mark_remove_action(actions, other_rows);
+    }
+    if (type == PendingAction::REINSTALL) {
+      return pending_transaction_mark_reinstall_action(actions, other_rows);
+    }
+    return pending_transaction_mark_install_side_action(actions, other_rows);
+  };
+
+  REQUIRE(mark_other());
+  REQUIRE(actions.size() == 2);
+  REQUIRE(pending_transaction_mark_install_side_action(actions, upgrade_rows));
+  REQUIRE(actions.size() == 2);
+  REQUIRE(actions[0].nevra == unrelated.nevra);
+  REQUIRE(actions[1].type == PendingAction::UPGRADE);
+  REQUIRE(actions[1].nevra == target.nevra);
+  REQUIRE(actions[1].transaction_spec == "demo[.]x86_64");
+
+  REQUIRE(mark_other());
+  REQUIRE(actions.size() == 2);
+  REQUIRE(actions[0].nevra == unrelated.nevra);
+  REQUIRE(actions[1].type == type);
+  REQUIRE(actions[1].package_key == installed.name_arch_key());
+
+  TransactionRequest request;
+  REQUIRE(pending_transaction_build_request(actions, request, error));
+  REQUIRE(error.empty());
+}
+
+// -----------------------------------------------------------------------------
 // Verify that install, upgrade, and downgrade replace each other for one package name and architecture.
 // -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction install-side marking replaces package action")

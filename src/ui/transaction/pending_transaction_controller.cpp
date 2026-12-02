@@ -307,7 +307,6 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
   const bool exact_installonly_actions =
       displayed_package_query_uses_exact_installonly_actions(widgets->query_state.displayed_query);
   std::set<std::string> marked_package_keys;
-  size_t marked_count = 0;
   for (const auto &row : rows) {
     PendingTransactionActionRows action_rows =
         pending_transaction_action_rows_for_selection_with_pending(row.row,
@@ -315,12 +314,11 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
                                                                    row.upgrade_generation(),
                                                                    exact_installonly_actions,
                                                                    widgets->transaction_state.actions);
-    if (pending_transaction_mark_unique_upgrade_action(
-            widgets->transaction_state.actions, marked_package_keys, row.row, action_rows, projects_upgrade_actions)) {
-      ++marked_count;
-    }
+    pending_transaction_mark_unique_upgrade_action(
+        widgets->transaction_state.actions, marked_package_keys, row.row, action_rows, projects_upgrade_actions);
   }
 
+  const size_t marked_count = marked_package_keys.size();
   if (marked_count == 0) {
     ui_helpers_set_status(widgets->query.status_label, _("No listed upgrades to mark."), "gray");
     return;

@@ -65,15 +65,19 @@ remove_repository_client_test_repo() {
 
 build_api_test_package() {
   local version="$1"
-  local spec_file="$API_TEST_ROOT/rpmbuild/SPECS/$API_TEST_PACKAGE.spec"
+  local arch="$2"
+  local name="${3:-$API_TEST_PACKAGE}"
+  local spec_file="$API_TEST_ROOT/rpmbuild/SPECS/$name.spec"
 
   cat >"$spec_file" <<EOF
-Name:           $API_TEST_PACKAGE
+Name:           $name
 Version:        $version
 Release:        1
 Summary:        Local package for dnf5daemon API testing
 License:        MIT
-BuildArch:      noarch
+BuildArch:      $arch
+
+%global debug_package %{nil}
 
 %description
 Small local package used to test daemon upgrade and downgrade previews.
@@ -83,11 +87,11 @@ Small local package used to test daemon upgrade and downgrade previews.
 %build
 
 %install
-mkdir -p %{buildroot}%{_datadir}/$API_TEST_PACKAGE
-printf '%s\n' '%{version}' > %{buildroot}%{_datadir}/$API_TEST_PACKAGE/version
+mkdir -p %{buildroot}%{_datadir}/$name
+printf '%s\n' '%{version}' > %{buildroot}%{_datadir}/$name/version
 
 %files
-%{_datadir}/$API_TEST_PACKAGE/version
+%{_datadir}/$name/version
 EOF
 
   if ! rpmbuild -bb --define "_topdir $API_TEST_ROOT/rpmbuild" "$spec_file" \
@@ -98,14 +102,19 @@ EOF
 }
 
 setup_api_test_repo() {
+  local old_arch="${1:-noarch}"
   API_TEST_ROOT="$(mktemp -d /tmp/dnfui-daemon-api-test.XXXXXX)"
   mkdir -p "$API_TEST_ROOT/rpmbuild/BUILD" "$API_TEST_ROOT/rpmbuild/BUILDROOT" \
     "$API_TEST_ROOT/rpmbuild/RPMS" "$API_TEST_ROOT/rpmbuild/SOURCES" \
     "$API_TEST_ROOT/rpmbuild/SPECS" "$API_TEST_ROOT/rpmbuild/SRPMS" "$API_TEST_ROOT/repo"
 
-  build_api_test_package "$API_TEST_OLD_VERSION"
-  build_api_test_package "$API_TEST_NEW_VERSION"
-  cp "$API_TEST_ROOT/rpmbuild/RPMS/noarch/"*.rpm "$API_TEST_ROOT/repo/"
+  build_api_test_package "$API_TEST_OLD_VERSION" "$old_arch"
+  build_api_test_package "$API_TEST_NEW_VERSION" noarch
+  if [ "$old_arch" != noarch ]; then
+    build_api_test_package "$API_TEST_OLD_VERSION" "$old_arch" "$API_TEST_PACKAGE.$old_arch"
+    build_api_test_package "$API_TEST_NEW_VERSION" noarch "$API_TEST_PACKAGE.$old_arch"
+  fi
+  cp "$API_TEST_ROOT/rpmbuild/RPMS/"*/*.rpm "$API_TEST_ROOT/repo/"
   createrepo_c "$API_TEST_ROOT/repo" >/dev/null
 
   cat >"$API_TEST_REPO_FILE" <<EOF
@@ -189,6 +198,25 @@ dnf5 -y upgrade "$API_TEST_PACKAGE" >/dev/null
 test "$(rpm -q --qf '%{VERSION}' "$API_TEST_PACKAGE")" = "$API_TEST_NEW_VERSION"
 DNFUI_TEST_DNF5DAEMON_DOWNGRADE_SPEC="$API_TEST_PACKAGE-$API_TEST_OLD_VERSION-1.noarch" \
   run_daemon_test "dnf5daemon client previews downgrade requests"
+dnf5 -y remove "$API_TEST_PACKAGE" >/dev/null
+cleanup_api_test_repo
+
+# A selected upgrade must also work when the available package changes architecture.
+native_arch="$(rpm --eval '%{_arch}')"
+dotted_name="$API_TEST_PACKAGE.$native_arch"
+setup_api_test_repo "$native_arch"
+dnf5 makecache >/dev/null
+dnf5 -y install "$API_TEST_ROOT/repo/$API_TEST_PACKAGE-$API_TEST_OLD_VERSION-1.$native_arch.rpm" \
+  "$API_TEST_ROOT/repo/$dotted_name-$API_TEST_OLD_VERSION-1.$native_arch.rpm" >/dev/null
+test "$(rpm -q --qf '%{VERSION}-%{ARCH}' "$API_TEST_PACKAGE")" = "$API_TEST_OLD_VERSION-$native_arch"
+DNFUI_TEST_DNF5DAEMON_UPGRADE_SPEC="$API_TEST_PACKAGE" \
+  DNFUI_TEST_DNF5DAEMON_UPGRADE_EXPECTED_NEVRA="$API_TEST_PACKAGE-$API_TEST_NEW_VERSION-1.noarch" \
+  run_daemon_test "dnf5daemon client previews selected upgrade requests"
+# A dot in the package name must not select the other package by architecture.
+DNFUI_TEST_DNF5DAEMON_UPGRADE_SPEC="${API_TEST_PACKAGE}[.]$native_arch" \
+  DNFUI_TEST_DNF5DAEMON_UPGRADE_EXPECTED_NEVRA="$dotted_name-$API_TEST_NEW_VERSION-1.noarch" \
+  run_daemon_test "dnf5daemon client previews selected upgrade requests"
+dnf5 -y remove "$dotted_name.$native_arch" >/dev/null
 dnf5 -y remove "$API_TEST_PACKAGE" >/dev/null
 cleanup_api_test_repo
 

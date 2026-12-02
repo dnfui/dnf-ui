@@ -89,6 +89,11 @@ resolve_installed_package_locked(const PackageRow &row)
   if (installed_it != g_installed_state.rows_by_name_arch.end()) {
     resolution.has_installed_row = true;
     resolution.installed_row = installed_it->second;
+    resolution.has_installed_name = true;
+  } else {
+    auto name_it = g_installed_state.rows_by_name_arch.lower_bound(row.name + "\n");
+    resolution.has_installed_name =
+        name_it != g_installed_state.rows_by_name_arch.end() && name_it->second.name == row.name;
   }
 
   if (resolution.exact_installed) {

@@ -155,6 +155,8 @@ struct InstalledPackageResolution {
   bool has_installed_row = false;
   bool self_protected = false;
   PackageRow installed_row;
+  // True when any architecture of this package name is installed.
+  bool has_installed_name = false;
 };
 
 // -----------------------------------------------------------------------------

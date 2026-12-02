@@ -112,6 +112,9 @@ pending_transaction_refresh_pending_tab(MainWindowUiState *widgets)
       break;
     }
     std::string line = prefix + a.nevra;
+    if (!a.upgrade_name.empty()) {
+      line = dnfui_i18n_format(_("Upgrade %s (architecture chosen by DNF)"), a.upgrade_name.c_str());
+    }
 
     GtkWidget *button = ui_helpers_create_icon_button_with_fallback(icon_name, fallback_icon_name, line.c_str());
     gtk_widget_add_css_class(button, "flat");

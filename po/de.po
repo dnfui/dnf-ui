@@ -1372,6 +1372,10 @@ msgstr "Installieren: "
 msgid "Upgrade: "
 msgstr "Aktualisieren: "
 
+#, c-format
+msgid "Upgrade %s (architecture chosen by DNF)"
+msgstr "%s aktualisieren (Architektur wird von DNF ausgewählt)"
+
 msgid "Downgrade: "
 msgstr "Herabstufen: "
 

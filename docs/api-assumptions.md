@@ -164,7 +164,9 @@ reinstall(as, a{sv})
 
 Upgrade All calls `upgrade` with an empty package list, invoking the daemon's native upgrade-all behavior.
 
-Selected upgrades use explicit `name.arch` package specifications rather than exact candidate NEVRAs.
+Selected upgrades normally use `name.arch` package specifications. When only a different architecture
+is installed, the request uses the package name and the daemon chooses the architecture. A literal dot
+in the name is escaped so the daemon reads it as part of the name.
 Exact candidate requests can fail to match even when the package is correctly reported as upgradable.
 
 Downgrades are different: **DNF UI** sends the exact selected older NEVRA because the user has chosen

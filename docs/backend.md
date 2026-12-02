@@ -214,8 +214,10 @@ When one UI decision needs several installed-state answers for the same row, the
 together from one snapshot.
 
 The same snapshot also lets the UI resolve the installed package behind an upgradable repository candidate.
-Upgrade actions keep the visible update NEVRA for UI navigation, but send a package name and architecture spec
-to dnf5daemon. Downgrade actions send the selected exact older NEVRA. Remove and reinstall use the exact installed NEVRA.
+Upgrade actions keep the visible update NEVRA for UI navigation and normally send a package name and architecture
+spec to dnf5daemon. When only a different architecture is installed, the pending action shows the package name
+and lets DNF choose the architecture. Downgrade actions send the selected exact older NEVRA.
+Remove and reinstall use the exact installed NEVRA.
 
 When the visible row is installed and has a newer repository candidate, the query row stores the candidate
 NEVRA. The UI uses that stored package ID for the upgrade action without doing another package query from the GTK thread.
