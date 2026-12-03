@@ -209,6 +209,7 @@ main_window_build_layout(AppWidgets *ui)
   gtk_widget_add_css_class(hbox_search, "control-row");
 
   GtkWidget *entry = gtk_entry_new();
+  gtk_widget_add_css_class(entry, "package-search-entry");
   gtk_entry_set_placeholder_text(GTK_ENTRY(entry), _("Search packages..."));
   gtk_entry_set_icon_tooltip_text(GTK_ENTRY(entry), GTK_ENTRY_ICON_SECONDARY, _("Clear search text"));
   gtk_editable_set_width_chars(GTK_EDITABLE(entry), 24);
@@ -318,23 +319,27 @@ main_window_build_layout(AppWidgets *ui)
   gtk_box_append(GTK_BOX(controls_box), transaction_buttons);
 
   GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
+  gtk_widget_add_css_class(install_button, "flat");
   gtk_widget_set_tooltip_text(install_button, _("Add the selected package to pending changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), install_button);
   ui->install_button = install_button;
 
   GtkWidget *reinstall_button = ui_helpers_create_icon_button_with_fallback(
       "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
+  gtk_widget_add_css_class(reinstall_button, "flat");
   gtk_widget_set_tooltip_text(reinstall_button, _("Reinstall the selected installed package."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), reinstall_button);
   ui->reinstall_button = reinstall_button;
 
   GtkWidget *remove_button = ui_helpers_create_icon_button("user-trash-symbolic", _("Mark for Removal"));
+  gtk_widget_add_css_class(remove_button, "flat");
   gtk_widget_set_tooltip_text(remove_button, _("Mark the selected installed package for removal."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), remove_button);
   ui->remove_button = remove_button;
 
   GtkWidget *mark_listed_upgrades_button = ui_helpers_create_icon_button_with_fallback(
       "software-update-available-symbolic", "object-select-symbolic", _("Mark Listed Upgrades"));
+  gtk_widget_add_css_class(mark_listed_upgrades_button, "flat");
   gtk_widget_set_tooltip_text(mark_listed_upgrades_button,
                               _("Add valid upgrade candidates from the current list to pending changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), mark_listed_upgrades_button);
@@ -347,6 +352,7 @@ main_window_build_layout(AppWidgets *ui)
   ui->apply_button = apply_button;
 
   GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear Transactions"));
+  gtk_widget_add_css_class(clear_pending_button, "flat");
   gtk_widget_set_tooltip_text(clear_pending_button, _("Clear all pending package changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), clear_pending_button);
   ui->clear_pending_button = clear_pending_button;
@@ -409,6 +415,7 @@ main_window_build_layout(AppWidgets *ui)
 
   // Package table.
   GtkWidget *table_overlay = gtk_overlay_new();
+  gtk_widget_add_css_class(table_overlay, "package-table-frame");
   gtk_widget_set_hexpand(table_overlay, TRUE);
   gtk_widget_set_vexpand(table_overlay, TRUE);
   gtk_paned_set_start_child(GTK_PANED(inner_paned), table_overlay);

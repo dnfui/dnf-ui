@@ -1057,7 +1057,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   gtk_widget_set_hexpand(GTK_WIDGET(view), TRUE);
   gtk_widget_set_vexpand(GTK_WIDGET(view), TRUE);
   gtk_column_view_set_single_click_activate(view, FALSE);
-  gtk_column_view_set_show_row_separators(view, TRUE);
+  gtk_column_view_set_show_row_separators(view, FALSE);
   gtk_column_view_set_show_column_separators(view, FALSE);
 
   for (const auto &column : package_table_column_definitions()) {
