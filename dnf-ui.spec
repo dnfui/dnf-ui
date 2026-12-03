@@ -1,5 +1,5 @@
 Name:           dnf-ui
-Version:        0.8.9
+Version:        0.9.0
 Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
@@ -56,6 +56,14 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Thu Dec 03 2026 ErikMN <dnfui@proton.me> - 0.9.0-1
+- Refresh the main window with cleaner buttons, more compact package rows and improved detail tabs
+- Improve support for small screens with an adaptive search layout
+- Automatically hide the search history panel on narrow windows to give the package list more space
+- Improve visibility of the selected detail tab in High Contrast themes
+- Fix selected package upgrades when a package changes architecture between releases
+- Keep pending package actions consistent when upgrading packages that change architecture
+
 * Tue Dec 01 2026 ErikMN <dnfui@proton.me> - 0.8.9-1
 - Fix window resizing and maximizing on small displays
 - Wrap action buttons and let package details tabs scroll on narrow windows
