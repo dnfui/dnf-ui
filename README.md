@@ -9,7 +9,7 @@
 [![Release RPM](https://github.com/dnfui/dnf-ui/actions/workflows/release-rpm.yml/badge.svg)](https://github.com/dnfui/dnf-ui/actions/workflows/release-rpm.yml)
 [![Publish COPR](https://github.com/dnfui/dnf-ui/actions/workflows/publish-copr.yml/badge.svg)](https://github.com/dnfui/dnf-ui/actions/workflows/publish-copr.yml)
 
-**DNF UI** is a graphical frontend for DNF5 (Dandified YUM), inspired in part by [Synaptic](https://github.com/mvo5/synaptic). \
+**DNF UI** is a graphical frontend for DNF5 (Dandified YUM). \
 It is built with [GTK 4](https://docs.gtk.org/gtk4/) and [libdnf5](https://github.com/rpm-software-management/dnf5) and
 aims to provide a **fast** and **dependable** package management workflow for DNF5 systems.
 
@@ -21,9 +21,7 @@ The Fedora RPM declares a runtime dependency on `dnf5daemon-server`.
 
 ## Status
 
-**DNF UI** is under active development and is stable for regular use. \
-New features and improvements are still being added, so some interfaces and
-behavior may change slightly between releases.
+**DNF UI** is actively maintained and is stable for regular use.
 
 ## Install from COPR
 
@@ -54,11 +52,11 @@ If the `copr` command is unavailable, install it with `sudo dnf install dnf5-plu
 **DNF UI** is a package manager frontend, **NOT** an app store.
 
 It provides fast package search, package inspection, repository management,
-and package transactions with explicit review and Polkit authorization.
+and package transactions with review.
 
 **DNF UI** does **NOT** aim to manage Flatpaks, firmware updates, ratings, featured
 applications, or software-center discovery workflows.
-Applications such as [GNOME Software](https://apps.gnome.org/Software/) cover those workflows.
+Other applications cover that.
 
 ## Current features
 
@@ -72,19 +70,11 @@ Applications such as [GNOME Software](https://apps.gnome.org/Software/) cover th
 
 ## Why?
 
-As a long-time user of Synaptic, I wanted a similar tool for DNF5:
-a native package manager frontend that is fast, reliable, and easy to use.
-
 **DNF UI** aims to make everyday package management straightforward, especially for users new to Linux.
 It is not intended to replace the command line, but to complement it.
 
 This project is also a practical way for me to learn more about building a stable and maintainable desktop application.
 The goal is not experimentation for its own sake, but to build something genuinely useful for me and others.
-
-Other good graphical package managers targeting DNF5 include:
-
-- [dnfdragora](https://github.com/manatools/dnfdragora)
-- [yumex-ng](https://github.com/timlau/yumex-ng)
 
 ## Contributing
 
