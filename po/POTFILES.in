@@ -26,6 +26,7 @@ src/ui/history/transaction_history_filters.cpp
 src/ui/history/transaction_history_view.cpp
 src/ui/package_query/package_query_cache.cpp
 src/ui/package_query/package_query_controller.cpp
+src/ui/package_query/package_query_view.cpp
 src/ui/package_query/package_query_controls.cpp
 src/ui/package_query/package_query_tasks.cpp
 src/ui/package_query/package_query_upgrade_indicator.cpp

@@ -11,6 +11,7 @@
 #include <gtk/gtk.h>
 
 struct PackageDetailsView;
+struct PackageQueryView;
 
 // -----------------------------------------------------------------------------
 // Internal UI handles used only during application setup.
@@ -22,22 +23,6 @@ struct AppWidgets {
   GtkWidget *vbox_history = NULL;
   GtkWidget *history_toggle_button = NULL;
 
-  GtkWidget *history_list = NULL;
-
-  GtkWidget *entry = NULL;
-  GtkWidget *mode_dropdown = NULL;
-  GtkWidget *options_button = NULL;
-  GtkWidget *search_button = NULL;
-  GtkWidget *desc_checkbox = NULL;
-  GtkWidget *exact_checkbox = NULL;
-  GtkWidget *latest_checkbox = NULL;
-  GtkWidget *spinner = NULL;
-
-  GtkWidget *list_button = NULL;
-  GtkWidget *list_packages_button = NULL;
-  GtkWidget *list_upgradeable_button = NULL;
-  GtkWidget *refresh_button = NULL;
-
   GtkWidget *install_button = NULL;
   GtkWidget *reinstall_button = NULL;
   GtkWidget *remove_button = NULL;
@@ -47,7 +32,6 @@ struct AppWidgets {
   GtkWidget *clear_pending_button = NULL;
 
   GtkWidget *prepared_updates_banner = NULL;
-  GtkWidget *status_label = NULL;
   GtkWidget *inner_paned = NULL;
 
   GtkWidget *scrolled_list = NULL;
@@ -65,7 +49,7 @@ struct AppWidgets {
 // -----------------------------------------------------------------------------
 // Build the window layout and fill the remaining setup handles.
 // -----------------------------------------------------------------------------
-void main_window_build_layout(AppWidgets *ui, PackageDetailsView &details);
+void main_window_build_layout(AppWidgets *ui, PackageDetailsView &details, PackageQueryView &query);
 
 // -----------------------------------------------------------------------------
 // EOF

@@ -61,7 +61,7 @@ Those belong in the controller files.
 
 [src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp) groups the widget pointers into smaller structs:
 
-- `PackageQueryWidgets` for search controls and status
+- `PackageQueryView` for search controls and status
 - `PackageResultsWidgets` for the package table, selection, and details loading state
 - `PackageDetailsView` for the details panel widgets and local file count
 - `PendingTransactionWidgets` for pending action controls
@@ -74,6 +74,10 @@ This state is not meant to hide ownership. It is a practical place to store GTK 
 ## Controller files
 
 ### Package query controller
+
+[package_query_view.cpp](../src/ui/package_query/package_query_view.cpp) builds the adaptive search row and
+history sidebar, handles search hints and the clear icon, and reads search options. The view owns the search
+history terms and rows. The controller handles submitted searches, and the window controls action availability.
 
 [src/ui/package_query/package_query_controller.cpp](../src/ui/package_query/package_query_controller.cpp)
 handles the public GTK callbacks for package list workflows:

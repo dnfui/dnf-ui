@@ -280,21 +280,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 static void
 initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
 {
-  widgets->query.entry = GTK_ENTRY(ui->entry);
-  widgets->query.mode_dropdown = GTK_DROP_DOWN(ui->mode_dropdown);
-  widgets->query.options_button = GTK_MENU_BUTTON(ui->options_button);
-  widgets->query.history_list = GTK_LIST_BOX(ui->history_list);
-  widgets->query.spinner = GTK_SPINNER(ui->spinner);
-  widgets->query.search_button = GTK_BUTTON(ui->search_button);
-  widgets->query.list_button = GTK_BUTTON(ui->list_button);
-  widgets->query.list_packages_button = GTK_BUTTON(ui->list_packages_button);
-  widgets->query.list_upgradeable_button = GTK_BUTTON(ui->list_upgradeable_button);
-  widgets->query.refresh_button = GTK_BUTTON(ui->refresh_button);
-  widgets->query.status_label = GTK_LABEL(ui->status_label);
-  widgets->query.desc_checkbox = GTK_CHECK_BUTTON(ui->desc_checkbox);
-  widgets->query.exact_checkbox = GTK_CHECK_BUTTON(ui->exact_checkbox);
-  widgets->query.latest_checkbox = GTK_CHECK_BUTTON(ui->latest_checkbox);
-
   widgets->table.list_scroller = GTK_SCROLLED_WINDOW(ui->scrolled_list);
   widgets->table.quick_filter_bar = GTK_SEARCH_BAR(ui->quick_filter_bar);
   widgets->table.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
@@ -692,28 +677,6 @@ initialize_ui_state(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Show the clear icon only while the main search entry contains text.
-// -----------------------------------------------------------------------------
-static void
-on_search_entry_changed(GtkEditable *editable, gpointer)
-{
-  const char *text = gtk_editable_get_text(editable);
-  gtk_entry_set_icon_from_icon_name(
-      GTK_ENTRY(editable), GTK_ENTRY_ICON_SECONDARY, text[0] ? "edit-clear-symbolic" : nullptr);
-}
-
-// -----------------------------------------------------------------------------
-// Clear the main search entry when its trailing icon is clicked.
-// -----------------------------------------------------------------------------
-static void
-on_search_entry_icon_pressed(GtkEntry *entry, GtkEntryIconPosition position, gpointer)
-{
-  if (position == GTK_ENTRY_ICON_SECONDARY) {
-    gtk_editable_set_text(GTK_EDITABLE(entry), "");
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Update the history toggle whenever the panel is shown or hidden.
 // -----------------------------------------------------------------------------
 static void
@@ -761,13 +724,17 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                           G_CONNECT_DEFAULT);
   on_info_panel_visibility_changed(ui->details_panel, nullptr, GTK_BUTTON(ui->info_toggle_button));
 
-  g_signal_connect(ui->list_button, "clicked", G_CALLBACK(package_query_on_list_button_clicked), widgets);
+  g_signal_connect(widgets->query.list_button, "clicked", G_CALLBACK(package_query_on_list_button_clicked), widgets);
 
-  g_signal_connect(
-      ui->list_packages_button, "clicked", G_CALLBACK(package_query_on_list_packages_button_clicked), widgets);
+  g_signal_connect(widgets->query.list_packages_button,
+                   "clicked",
+                   G_CALLBACK(package_query_on_list_packages_button_clicked),
+                   widgets);
 
-  g_signal_connect(
-      ui->list_upgradeable_button, "clicked", G_CALLBACK(package_query_on_list_upgradeable_button_clicked), widgets);
+  g_signal_connect(widgets->query.list_upgradeable_button,
+                   "clicked",
+                   G_CALLBACK(package_query_on_list_upgradeable_button_clicked),
+                   widgets);
 
   g_signal_connect(ui->install_button, "clicked", G_CALLBACK(pending_transaction_on_install_button_clicked), widgets);
 
@@ -784,25 +751,30 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    G_CALLBACK(pending_transaction_on_mark_listed_upgrades_button_clicked),
                    widgets);
 
-  g_signal_connect(ui->mode_dropdown, "notify::selected", G_CALLBACK(package_query_on_search_mode_changed), widgets);
-  g_signal_connect(ui->search_button, "clicked", G_CALLBACK(package_query_on_search_button_clicked), widgets);
+  g_signal_connect(widgets->query.mode_dropdown,
+                   "notify::selected",
+                   G_CALLBACK(+[](GObject *, GParamSpec *, gpointer user_data) {
+                     window_update_action_availability(static_cast<MainWindowUiState *>(user_data));
+                   }),
+                   widgets);
+  g_signal_connect(
+      widgets->query.search_button, "clicked", G_CALLBACK(package_query_on_search_button_clicked), widgets);
 
-  g_signal_connect(ui->entry, "activate", G_CALLBACK(package_query_on_search_button_clicked), widgets);
-  g_signal_connect(ui->entry, "changed", G_CALLBACK(on_search_entry_changed), nullptr);
-  g_signal_connect(ui->entry, "icon-press", G_CALLBACK(on_search_entry_icon_pressed), nullptr);
+  g_signal_connect(widgets->query.entry, "activate", G_CALLBACK(package_query_on_search_button_clicked), widgets);
   g_signal_connect(
       ui->quick_filter_entry, "changed", G_CALLBACK(package_table_on_quick_filter_changed), &widgets->table);
   g_signal_connect(ui->quick_filter_bar,
                    "notify::search-mode-enabled",
                    G_CALLBACK(package_table_on_quick_filter_mode_changed),
                    &widgets->table);
-  g_signal_connect(ui->history_list, "row-activated", G_CALLBACK(package_query_on_history_row_activated), widgets);
+  g_signal_connect(
+      widgets->query.history_list, "row-activated", G_CALLBACK(package_query_on_history_row_activated), widgets);
 
   g_signal_connect(ui->apply_button, "clicked", G_CALLBACK(pending_transaction_on_apply_button_clicked), widgets);
   g_signal_connect(
       ui->clear_pending_button, "clicked", G_CALLBACK(pending_transaction_on_clear_pending_button_clicked), widgets);
 
-  g_signal_connect(ui->refresh_button, "clicked", G_CALLBACK(repository_refresh_on_button_clicked), widgets);
+  g_signal_connect(widgets->query.refresh_button, "clicked", G_CALLBACK(repository_refresh_on_button_clicked), widgets);
 
   g_signal_connect(widgets->results.details.details_stack,
                    "notify::visible-child-name",
@@ -1006,11 +978,11 @@ main_window_create(GtkApplication *app)
   ui.window = create_window(app);
 
   auto widgets = std::make_shared<MainWindowUiState>();
-  main_window_build_layout(&ui, widgets->results.details);
+  main_window_build_layout(&ui, widgets->results.details, widgets->query);
   initialize_main_window_widgets(&ui, widgets.get());
   GCancellable *startup_cancellable = g_cancellable_new();
 
-  setup_shortcuts(ui.window, ui.entry, widgets.get());
+  setup_shortcuts(ui.window, GTK_WIDGET(widgets->query.entry), widgets.get());
   setup_css(widgets.get());
   initialize_ui_state(widgets.get());
   connect_signals(&ui, widgets.get());

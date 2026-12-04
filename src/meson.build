@@ -42,6 +42,7 @@ app_sources = files(
   'ui/package_query/package_query_cache.cpp',
   'ui/package_query/package_query_controls.cpp',
   'ui/package_query/package_query_controller.cpp',
+  'ui/package_query/package_query_view.cpp',
   'ui/package_query/package_query_tasks.cpp',
   'ui/package_query/package_query_upgrade_indicator.cpp',
   'ui/package_table/package_table_model.cpp',

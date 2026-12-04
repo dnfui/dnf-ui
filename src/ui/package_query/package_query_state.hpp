@@ -163,7 +163,6 @@ struct PackageQueryState {
   std::string reload_selected_nevra;
   // True when a quiet List Upgradable count check should run after current work is idle.
   bool upgrade_indicator_refresh_pending = false;
-  std::vector<std::string> history;
 
   // Cancel a pending or scheduled release when the user starts another query.
   void cancel_clear_base_release()

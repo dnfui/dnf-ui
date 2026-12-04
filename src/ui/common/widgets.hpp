@@ -18,27 +18,8 @@
 #include "ui/details/package_details_view.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/package_query/package_query_state.hpp"
+#include "ui/package_query/package_query_view.hpp"
 #include "ui/transaction/pending_transaction_state.hpp"
-
-// -----------------------------------------------------------------------------
-// Query controls and status widgets shared by search and package-list actions
-// -----------------------------------------------------------------------------
-struct PackageQueryWidgets {
-  GtkEntry *entry = nullptr;
-  GtkDropDown *mode_dropdown = nullptr;
-  GtkMenuButton *options_button = nullptr;
-  GtkListBox *history_list = nullptr;
-  GtkSpinner *spinner = nullptr;
-  GtkButton *search_button = nullptr;
-  GtkButton *list_button = nullptr;
-  GtkButton *list_packages_button = nullptr;
-  GtkButton *list_upgradeable_button = nullptr;
-  GtkButton *refresh_button = nullptr;
-  GtkLabel *status_label = nullptr;
-  GtkCheckButton *desc_checkbox = nullptr;
-  GtkCheckButton *exact_checkbox = nullptr;
-  GtkCheckButton *latest_checkbox = nullptr;
-};
 
 // -----------------------------------------------------------------------------
 // Details panel and current selection state
@@ -88,7 +69,7 @@ struct MainWindowState {
 // Shared widget state passed between controller modules
 // -----------------------------------------------------------------------------
 struct MainWindowUiState : std::enable_shared_from_this<MainWindowUiState> {
-  PackageQueryWidgets query;
+  PackageQueryView query;
   PackageResultsWidgets results;
   PendingTransactionWidgets transaction_widgets;
   PendingTransactionState transaction_state;

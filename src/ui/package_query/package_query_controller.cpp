@@ -6,7 +6,6 @@
 // Worker task details live in package_query_tasks.cpp.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
-#include "ui/window/window_action_availability.hpp"
 
 #include "dnf_backend/base_manager.hpp"
 #include "dnf_backend/dnf_backend.hpp"
@@ -32,53 +31,6 @@ void
 package_query_clear_search_cache()
 {
   package_query_cache_clear();
-}
-
-// -----------------------------------------------------------------------------
-// Add a new search term to history if it is not already present.
-// -----------------------------------------------------------------------------
-static void
-add_to_history(MainWindowUiState *widgets, const std::string &term)
-{
-  if (term.empty()) {
-    return;
-  }
-
-  // Prevent duplicate history entries.
-  for (const auto &s : widgets->query_state.history) {
-    if (s == term) {
-      return;
-    }
-  }
-
-  // Append the new term to internal state and the visible history list.
-  widgets->query_state.history.push_back(term);
-  GtkWidget *row = gtk_label_new(term.c_str());
-  gtk_label_set_xalign(GTK_LABEL(row), 0.0);
-  gtk_list_box_append(widgets->query.history_list, row);
-}
-
-// -----------------------------------------------------------------------------
-// Read package query options once before dispatching background work.
-// -----------------------------------------------------------------------------
-static DnfBackendSearchOptions
-package_query_options_from_controls(MainWindowUiState *widgets)
-{
-  const guint selected = gtk_drop_down_get_selected(widgets->query.mode_dropdown);
-  DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
-  if (selected == 1) {
-    mode = DnfBackendSearchMode::PROVIDES;
-  } else if (selected == 2) {
-    mode = DnfBackendSearchMode::FILES;
-  }
-  const bool package_search = mode == DnfBackendSearchMode::PACKAGES;
-  return {
-    .search_in_description =
-        package_search && gtk_check_button_get_active(GTK_CHECK_BUTTON(widgets->query.desc_checkbox)),
-    .exact_match = package_search && gtk_check_button_get_active(GTK_CHECK_BUTTON(widgets->query.exact_checkbox)),
-    .latest_only = static_cast<bool>(gtk_check_button_get_active(GTK_CHECK_BUTTON(widgets->query.latest_checkbox))),
-    .mode = mode,
-  };
 }
 
 // -----------------------------------------------------------------------------
@@ -149,24 +101,6 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
 }
 
 // -----------------------------------------------------------------------------
-// All search modes use the same search entry, worker and results table.
-// -----------------------------------------------------------------------------
-void
-package_query_on_search_mode_changed(GObject *, GParamSpec *, gpointer user_data)
-{
-  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const guint selected = gtk_drop_down_get_selected(widgets->query.mode_dropdown);
-  const char *placeholder = _("Search packages...");
-  if (selected == 1) {
-    placeholder = _("Capability...");
-  } else if (selected == 2) {
-    placeholder = _("File path or filename...");
-  }
-  gtk_entry_set_placeholder_text(widgets->query.entry, placeholder);
-  window_update_action_availability(widgets);
-}
-
-// -----------------------------------------------------------------------------
 // Handle the List Installed button.
 // The same button changes to Stop while its worker task is running.
 // -----------------------------------------------------------------------------
@@ -225,7 +159,7 @@ package_query_on_list_packages_button_clicked(GtkButton *, gpointer user_data)
   }
 
   ui_helpers_set_status(widgets->query.status_label, _("Listing packages..."), "blue");
-  DnfBackendSearchOptions options = package_query_options_from_controls(widgets);
+  DnfBackendSearchOptions options = package_query_view_search_options(widgets->query);
   package_query_start_list_packages_task(widgets, options);
 }
 
@@ -281,8 +215,8 @@ package_query_on_search_button_clicked(GtkButton *, gpointer user_data)
   }
 
   // Save the search term and start lookup.
-  add_to_history(widgets, pattern);
-  perform_search(widgets, pattern, package_query_options_from_controls(widgets));
+  package_query_view_add_history(widgets->query, pattern);
+  perform_search(widgets, pattern, package_query_view_search_options(widgets->query));
 }
 
 // -----------------------------------------------------------------------------
@@ -296,9 +230,8 @@ package_query_on_history_row_activated(GtkListBox *, GtkListBoxRow *row, gpointe
   }
 
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  GtkWidget *child = gtk_list_box_row_get_child(row);
-  const char *term = gtk_label_get_text(GTK_LABEL(child));
-  perform_search(widgets, term, package_query_options_from_controls(widgets));
+  std::string term = package_query_view_history_term(row);
+  perform_search(widgets, term, package_query_view_search_options(widgets->query));
 }
 
 // -----------------------------------------------------------------------------
@@ -311,15 +244,7 @@ package_query_clear_search_history(MainWindowUiState *widgets)
     return;
   }
 
-  widgets->query_state.history.clear();
-  if (!widgets->query.history_list) {
-    return;
-  }
-
-  // Remove search rows without removing the heading or placeholder.
-  while (GtkListBoxRow *row = gtk_list_box_get_row_at_index(widgets->query.history_list, 0)) {
-    gtk_list_box_remove(widgets->query.history_list, GTK_WIDGET(row));
-  }
+  package_query_view_clear_history(widgets->query);
 }
 
 // -----------------------------------------------------------------------------

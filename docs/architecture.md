@@ -110,6 +110,8 @@ flowchart TD
 
 The main window is created in [main_window.cpp](../src/ui/window/main_window.cpp), which also connects signals.
 The window layout is built in [main_window_layout.cpp](../src/ui/window/main_window_layout.cpp).
+[package_query_view.cpp](../src/ui/package_query/package_query_view.cpp) builds the search row and history sidebar,
+and owns their local behavior. The query controller runs searches and lists.
 The details panel builds its widgets in [package_details_view.cpp](../src/ui/details/package_details_view.cpp).
 [package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) resolves the selected package
 and coordinates the details panel and transaction buttons. The package table reports selection, activation,
