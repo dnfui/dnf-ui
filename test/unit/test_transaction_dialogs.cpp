@@ -7,6 +7,7 @@
 #include "ui/common/widgets.hpp"
 #include "ui/transaction/transaction_dialogs.hpp"
 #include "ui/transaction/transaction_progress.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include <memory>
 
@@ -63,8 +64,7 @@ TEST_CASE("Transaction summary destruction preserves the Apply lock", "[gtk]")
       TransactionPreview {},
       +[](MainWindowUiState *widgets) {
         widgets->transaction_state.apply_in_progress = true;
-        GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
-        gtk_widget_set_sensitive(GTK_WIDGET(root), FALSE);
+        window_update_main_window_sensitivity(widgets);
       },
       nullptr);
 
@@ -74,11 +74,13 @@ TEST_CASE("Transaction summary destruction preserves the Apply lock", "[gtk]")
   GtkWidget *apply_button = find_apply_button(GTK_WIDGET(dialog));
   REQUIRE(apply_button != nullptr);
   REQUIRE_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.entry)));
+  REQUIRE(widgets->transaction_state.confirmation_dialog_open);
 
   g_signal_emit_by_name(apply_button, "clicked");
   REQUIRE(widgets->transaction_state.apply_in_progress);
 
   g_object_run_dispose(G_OBJECT(dialog));
+  REQUIRE_FALSE(widgets->transaction_state.confirmation_dialog_open);
   REQUIRE_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(parent)));
   REQUIRE_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.entry)));
 
@@ -114,6 +116,7 @@ TEST_CASE("Transaction summary cancellation restores the main controls", "[gtk]"
   g_object_run_dispose(G_OBJECT(dialog));
   REQUIRE(gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.entry)));
   REQUIRE(widgets->transaction_state.preview_transaction_path.empty());
+  REQUIRE_FALSE(widgets->transaction_state.confirmation_dialog_open);
 
   g_object_unref(dialog);
   gtk_window_destroy(parent);
@@ -367,6 +370,7 @@ TEST_CASE("Discard requires confirmation and preserves the transaction lock", "[
   GtkWindow *dialog = find_summary_dialog(parent);
   REQUIRE(dialog != nullptr);
   REQUIRE_FALSE(widgets->transaction_state.apply_in_progress);
+  REQUIRE(widgets->transaction_state.confirmation_dialog_open);
   REQUIRE_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(parent)));
   GtkWidget *cancel = find_button_with_label(GTK_WIDGET(dialog), "Cancel");
   GtkWidget *discard = find_button_with_label(GTK_WIDGET(dialog), "Discard");
@@ -396,6 +400,7 @@ TEST_CASE("Discard requires confirmation and preserves the transaction lock", "[
     REQUIRE_FALSE(widgets->transaction_state.apply_in_progress);
     REQUIRE(gtk_widget_is_sensitive(GTK_WIDGET(parent)));
   }
+  REQUIRE_FALSE(widgets->transaction_state.confirmation_dialog_open);
   g_object_unref(dialog);
   gtk_window_destroy(parent);
 }

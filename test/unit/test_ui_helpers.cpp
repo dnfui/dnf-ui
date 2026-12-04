@@ -12,7 +12,12 @@
 #include "ui/details/package_details_view.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_view.hpp"
+#include "ui/transaction/transaction_dialogs.hpp"
+#include "transaction/transaction_preview.hpp"
+#include "ui/window/window_action_availability.hpp"
+#include "ui/common/widgets.hpp"
 
+#include <memory>
 #include <string>
 
 // -----------------------------------------------------------------------------
@@ -357,9 +362,9 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
 }
 
 // -----------------------------------------------------------------------------
-// Selected package actions control both button availability and mark labels.
+// Selected package actions determine the mark labels.
 // -----------------------------------------------------------------------------
-TEST_CASE("Resolved package actions update the transaction buttons", "[gtk]")
+TEST_CASE("Resolved package actions update the transaction button labels", "[gtk]")
 {
   if (!test_gtk_display_available()) {
     SKIP("A GTK display is required for transaction button tests.");
@@ -383,43 +388,34 @@ TEST_CASE("Resolved package actions update the transaction buttons", "[gtk]")
   actions.can_remove = true;
   actions.can_reinstall = true;
   actions.rows.install_is_upgrade = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
-  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
-  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
-  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
 
   actions.install_is_pending = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
 
   actions.install_is_pending = false;
   actions.remove_is_pending = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Unmark Removal"));
 
   actions.remove_is_pending = false;
   actions.reinstall_is_pending = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
   actions = {};
   actions.can_install = true;
   actions.rows.install_is_downgrade = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
-  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
-  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
-  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.install_button) == _("Mark for Downgrade"));
   actions.install_is_pending = true;
-  pending_transaction_update_selection_buttons(widgets, actions);
+  pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.install_button) == _("Unmark Downgrade"));
 
-  pending_transaction_update_selection_buttons(widgets, {});
-  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
-  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
-  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  pending_transaction_update_selection_labels(widgets, {});
   CHECK(label(widgets.install_button) == _("Mark for Install"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
@@ -427,4 +423,193 @@ TEST_CASE("Resolved package actions update the transaction buttons", "[gtk]")
   g_object_unref(widgets.install_button);
   g_object_unref(widgets.remove_button);
   g_object_unref(widgets.reinstall_button);
+}
+
+// -----------------------------------------------------------------------------
+// An operation completing must not enable controls still blocked by another.
+// -----------------------------------------------------------------------------
+TEST_CASE("Window action availability combines operation and selection state", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for action availability tests.");
+  }
+
+  auto state = std::make_shared<MainWindowUiState>();
+  MainWindowUiState &widgets = *state;
+  GtkWindow *window = GTK_WINDOW(gtk_window_new());
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_window_set_child(window, box);
+  auto add = [box](GtkWidget *child) {
+    gtk_box_append(GTK_BOX(box), child);
+    return child;
+  };
+
+  auto &query = widgets.query;
+  query.entry = GTK_ENTRY(add(gtk_entry_new()));
+  const char *modes[] = { "Packages", "Provides", nullptr };
+  query.mode_dropdown = GTK_DROP_DOWN(add(gtk_drop_down_new_from_strings(modes)));
+  query.options_button = GTK_MENU_BUTTON(add(gtk_menu_button_new()));
+  query.latest_checkbox = GTK_CHECK_BUTTON(add(gtk_check_button_new()));
+  query.history_list = GTK_LIST_BOX(add(gtk_list_box_new()));
+  query.search_button = GTK_BUTTON(add(gtk_button_new()));
+  query.list_button = GTK_BUTTON(add(gtk_button_new()));
+  query.list_packages_button = GTK_BUTTON(add(gtk_button_new()));
+  query.list_upgradeable_button = GTK_BUTTON(add(gtk_button_new()));
+  query.refresh_button = GTK_BUTTON(add(gtk_button_new()));
+  widgets.results.list_scroller = GTK_SCROLLED_WINDOW(add(gtk_scrolled_window_new()));
+
+  auto &buttons = widgets.transaction_widgets;
+  buttons.install_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.remove_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.reinstall_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.pending_list = GTK_LIST_BOX(add(gtk_list_box_new()));
+  buttons.upgrade_all_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.mark_listed_upgrades_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.apply_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.clear_pending_button = GTK_BUTTON(add(gtk_button_new()));
+
+  auto &transaction = widgets.transaction_state;
+  transaction.selection_can_install = true;
+  transaction.selection_can_remove = true;
+  transaction.actions.push_back({ PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" });
+
+  auto update = [&widgets](bool repository_busy = false, bool repository_stopping = false) {
+    window_apply_action_availability(&widgets, repository_busy, repository_stopping);
+  };
+  auto sensitive = [](auto *widget) { return gtk_widget_get_sensitive(GTK_WIDGET(widget)); };
+
+  update();
+  CHECK(sensitive(query.entry));
+  CHECK(sensitive(query.refresh_button));
+  CHECK(sensitive(query.options_button));
+  CHECK(sensitive(buttons.install_button));
+  CHECK(sensitive(buttons.remove_button));
+  CHECK_FALSE(sensitive(buttons.reinstall_button));
+  CHECK(sensitive(buttons.apply_button));
+  CHECK(sensitive(buttons.clear_pending_button));
+  gtk_drop_down_set_selected(query.mode_dropdown, 1);
+  update();
+  CHECK_FALSE(sensitive(query.options_button));
+
+  auto &request = widgets.query_state.active_request;
+  request.cancellable = g_cancellable_new();
+  request.kind = PackageListRequestKind::LIST_UPGRADEABLE;
+  update();
+  CHECK_FALSE(sensitive(query.entry));
+  CHECK_FALSE(sensitive(query.search_button));
+  CHECK_FALSE(sensitive(query.list_button));
+  CHECK_FALSE(sensitive(query.list_packages_button));
+  CHECK(sensitive(query.list_upgradeable_button));
+  CHECK_FALSE(sensitive(query.refresh_button));
+  CHECK_FALSE(sensitive(buttons.mark_listed_upgrades_button));
+
+  transaction.preview_request_in_progress = true;
+  update();
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(buttons.clear_pending_button));
+  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.pending_list));
+  CHECK(sensitive(query.list_upgradeable_button));
+  transaction.selection_can_remove = false;
+  update();
+  CHECK_FALSE(sensitive(buttons.remove_button));
+  transaction.preview_request_in_progress = false;
+  update();
+  CHECK(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.remove_button));
+  CHECK(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(buttons.mark_listed_upgrades_button));
+
+  transaction.preview_request_in_progress = true;
+  g_object_unref(request.cancellable);
+  request = {};
+  update();
+  CHECK(sensitive(query.entry));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(buttons.mark_listed_upgrades_button));
+  transaction.preview_request_in_progress = false;
+
+  update(true);
+  CHECK_FALSE(sensitive(query.entry));
+  CHECK_FALSE(sensitive(widgets.results.list_scroller));
+  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK(sensitive(query.refresh_button));
+  update(true, true);
+  CHECK_FALSE(sensitive(query.refresh_button));
+  update();
+  CHECK(sensitive(query.refresh_button));
+  CHECK(sensitive(buttons.install_button));
+
+  transaction.apply_in_progress = true;
+  update();
+  CHECK_FALSE(sensitive(window));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  transaction.apply_in_progress = false;
+  transaction.failed_apply_refresh_state = FailedApplyRefreshState::RELOADING;
+  request.cancellable = g_cancellable_new();
+  request.kind = PackageListRequestKind::SEARCH;
+  update();
+  CHECK(sensitive(window));
+  CHECK_FALSE(sensitive(query.search_button));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(widgets.results.list_scroller));
+  g_object_unref(request.cancellable);
+  request = {};
+  transaction.failed_apply_refresh_state = FailedApplyRefreshState::IDLE;
+  update(true);
+  CHECK_FALSE(sensitive(query.entry));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  update();
+  CHECK(sensitive(query.entry));
+  CHECK(sensitive(widgets.results.list_scroller));
+  CHECK(sensitive(buttons.mark_listed_upgrades_button));
+  CHECK(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.reinstall_button));
+
+  transaction.actions.clear();
+  transaction.selection_can_install = false;
+  transaction.selection_can_remove = false;
+  update();
+  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.remove_button));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(buttons.clear_pending_button));
+
+  // A query started during preview can finish while confirmation is open.
+  transaction.preview_request_in_progress = true;
+  request.cancellable = g_cancellable_new();
+  request.kind = PackageListRequestKind::SEARCH;
+  update();
+  transaction.preview_request_in_progress = false;
+  update();
+  transaction_dialogs_show_summary_dialog(&widgets, TransactionPreview {}, nullptr, nullptr);
+  CHECK(transaction.confirmation_dialog_open);
+  CHECK_FALSE(sensitive(window));
+
+  g_object_unref(request.cancellable);
+  request = {};
+  update();
+  CHECK_FALSE(sensitive(window));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.entry)));
+
+  GtkWindow *dialog = nullptr;
+  GListModel *windows = gtk_window_get_toplevels();
+  for (guint index = 0; index < g_list_model_get_n_items(windows); ++index) {
+    GtkWindow *candidate = GTK_WINDOW(g_list_model_get_item(windows, index));
+    if (gtk_window_get_transient_for(candidate) == window) {
+      dialog = candidate;
+      break;
+    }
+    g_object_unref(candidate);
+  }
+  REQUIRE(dialog != nullptr);
+  gtk_window_destroy(dialog);
+  g_object_run_dispose(G_OBJECT(dialog));
+  g_object_unref(dialog);
+  CHECK_FALSE(transaction.confirmation_dialog_open);
+  CHECK(sensitive(window));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(query.entry)));
+
+  gtk_window_destroy(window);
 }

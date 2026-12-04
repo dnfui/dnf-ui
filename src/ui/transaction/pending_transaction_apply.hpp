@@ -39,10 +39,6 @@ const char *pending_transaction_apply_busy_message();
 // Return true when an apply request is running.
 // -----------------------------------------------------------------------------
 bool pending_transaction_apply_is_busy(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Enable or disable the controls that can start a new transaction preview.
-// -----------------------------------------------------------------------------
-void pending_transaction_set_preview_controls_sensitive(MainWindowUiState *widgets, bool sensitive);
 
 // -----------------------------------------------------------------------------
 // Continue failed Apply recovery after a package query finishes.

@@ -50,6 +50,7 @@ dnfui_tests = executable(
     '../src/upgrade/daemon_upgrade_state.cpp',
     '../src/ui/transaction/pending_transaction_action_rows.cpp',
     '../src/ui/transaction/pending_transaction_buttons.cpp',
+    '../src/ui/window/window_action_availability.cpp',
     '../src/ui/package_table/package_table_columns.cpp',
     '../src/ui/package_table/package_table_export_csv.cpp',
     '../src/ui/package_table/package_table_model.cpp',

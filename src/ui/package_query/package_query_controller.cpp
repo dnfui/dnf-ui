@@ -6,6 +6,7 @@
 // Worker task details live in package_query_tasks.cpp.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include "dnf_backend/base_manager.hpp"
 #include "dnf_backend/dnf_backend.hpp"
@@ -161,8 +162,7 @@ package_query_on_search_mode_changed(GObject *, GParamSpec *, gpointer user_data
     placeholder = _("File path or filename...");
   }
   gtk_entry_set_placeholder_text(widgets->query.entry, placeholder);
-  const bool idle = !package_query_has_active_package_list_request(widgets);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.options_button), idle && selected == 0);
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------

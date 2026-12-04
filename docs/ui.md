@@ -173,6 +173,17 @@ status messages and colors without GTK dependencies.
 Tests can replace repository listing, writes, and backend rebuilding. The normal operation uses dnf5daemon and
 BaseManager. Tests run without GTK windows, daemon access, or system repository changes.
 
+### Action availability
+
+[window_action_availability.cpp](../src/ui/window/window_action_availability.cpp) sets the main window control
+sensitivity from the current query, repository refresh, preview, confirmation, Apply, recovery, pending actions,
+and selection. Transaction confirmation and Apply keep the main window insensitive without locking other windows.
+Controllers update their operation state and ask the window to update availability. Finishing one operation
+cannot re-enable a control still blocked by another. Query and refresh controllers retain their Stop labels;
+the transaction view retains the Apply label and pending list. Selection availability is retained separately
+from temporary operation restrictions so restoring controls does not require resolving the package again.
+The transaction callbacks also reject repository refresh conflicts when invoked through the menu or shortcuts.
+
 ### Package selection
 
 [src/ui/window/package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) coordinates

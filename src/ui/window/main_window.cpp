@@ -12,6 +12,7 @@
 #include "ui/window/dnf_command_reference.hpp"
 #include "ui/window/main_menu.hpp"
 #include "ui/window/main_window_layout.hpp"
+#include "ui/window/window_action_availability.hpp"
 #include "ui/details/package_details_controller.hpp"
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
@@ -655,15 +656,20 @@ setup_css(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Read repository operation state before updating main window controls.
+// -----------------------------------------------------------------------------
+void
+window_update_action_availability(MainWindowUiState *widgets)
+{
+  window_apply_action_availability(widgets, repository_refresh_is_running(), repository_refresh_is_stopping());
+}
+
+// -----------------------------------------------------------------------------
 // Initialize widget state after construction
 // -----------------------------------------------------------------------------
 static void
 initialize_ui_state(MainWindowUiState *widgets)
 {
-  // Apply and Clear Transactions are meaningful only when there are pending actions
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.apply_button), FALSE);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.clear_pending_button), FALSE);
-
   ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
   package_table_fill_package_view(widgets, std::vector<PackageRow> {});
 }

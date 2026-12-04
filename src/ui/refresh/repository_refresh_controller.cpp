@@ -6,6 +6,7 @@
 // separate from shared widget task helpers.
 // -----------------------------------------------------------------------------
 #include "ui/refresh/repository_refresh_controller.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
@@ -61,6 +62,15 @@ bool
 repository_refresh_is_running()
 {
   return repository_refresh.running.load(std::memory_order_relaxed);
+}
+
+// -----------------------------------------------------------------------------
+// Return true after Stop was requested, on the GTK thread.
+// -----------------------------------------------------------------------------
+bool
+repository_refresh_is_stopping()
+{
+  return repository_refresh.cancel_requested && repository_refresh.cancel_requested->load(std::memory_order_relaxed);
 }
 
 // -----------------------------------------------------------------------------
@@ -288,16 +298,9 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
     return;
   }
 
-  const bool transaction_busy = pending_transaction_apply_is_busy(widgets);
-  package_query_set_idle_controls_sensitive(widgets, !transaction_busy);
-  if (widgets->results.list_scroller) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.list_scroller), !transaction_busy);
-  }
-  pending_transaction_set_preview_controls_sensitive(widgets, !transaction_busy);
-
   repository_refresh_set_button_idle(widgets);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.refresh_button), TRUE);
   repository_refresh_finish_operation(widgets);
+  window_update_action_availability(widgets);
   DaemonUpgradeState::instance().mark_stale();
   // The repository refresh result supersedes older count requests.
   // Only live metadata below starts a new count.
@@ -394,7 +397,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
       DNFUI_TRACE("Repository refresh stop requested from button");
       repository_refresh_cancel_active();
       repository_refresh_set_button_idle(widgets);
-      gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.refresh_button), FALSE);
+      window_update_action_availability(widgets);
       ui_helpers_set_status(widgets->query.status_label, _("Stopping repository refresh..."), "gray");
     } else {
       // The user already pressed Stop.
@@ -419,11 +422,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   repository_refresh_set_button_stop(widgets);
   // Keep the query and preview controls aligned with the backend rebuild state
   // so the user cannot queue work that only waits behind the refresh.
-  package_query_set_idle_controls_sensitive(widgets, false);
-  if (widgets->results.list_scroller) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.list_scroller), FALSE);
-  }
-  pending_transaction_set_preview_controls_sensitive(widgets, false);
+  window_update_action_availability(widgets);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task =

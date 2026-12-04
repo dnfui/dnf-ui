@@ -11,8 +11,9 @@
 // -----------------------------------------------------------------------------
 // Render the labels and icons from the resolved action state.
 // -----------------------------------------------------------------------------
-static void
-update_action_button_labels(PendingTransactionWidgets &widgets, const PendingTransactionSelectionActions &actions)
+void
+pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
+                                            const PendingTransactionSelectionActions &actions)
 {
   const char *mark_install = _("Mark for Install");
   const char *unmark_install = _("Unmark Install");
@@ -44,19 +45,6 @@ update_action_button_labels(PendingTransactionWidgets &widgets, const PendingTra
     ui_helpers_set_icon_button_with_fallback(
         widgets.reinstall_button, "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
   }
-}
-
-// -----------------------------------------------------------------------------
-// Update the selected package action buttons together.
-// -----------------------------------------------------------------------------
-void
-pending_transaction_update_selection_buttons(PendingTransactionWidgets &widgets,
-                                             const PendingTransactionSelectionActions &actions)
-{
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets.install_button), actions.can_install);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets.remove_button), actions.can_remove);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets.reinstall_button), actions.can_reinstall);
-  update_action_button_labels(widgets, actions);
 }
 
 // -----------------------------------------------------------------------------

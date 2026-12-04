@@ -6,6 +6,7 @@
 // out of the package button controller.
 // -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_view.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include "i18n.hpp"
 #include "ui/package_query/package_query_controller.hpp"
@@ -32,12 +33,18 @@ pending_jump_button_data_free(gpointer p)
 }
 
 // -----------------------------------------------------------------------------
-// Enable the Apply button only when actions are pending.
+// Show the current pending count or preview progress in the Apply button.
 // -----------------------------------------------------------------------------
-static void
-update_apply_button(MainWindowUiState *widgets)
+void
+pending_transaction_update_apply_label(MainWindowUiState *widgets)
 {
-  if (!widgets || !widgets->transaction_widgets.apply_button || !widgets->transaction_widgets.clear_pending_button) {
+  if (!widgets || !widgets->transaction_widgets.apply_button) {
+    return;
+  }
+
+  if (widgets->transaction_state.preview_request_in_progress) {
+    ui_helpers_set_icon_button(
+        widgets->transaction_widgets.apply_button, "system-run-symbolic", _("Preparing Preview..."));
     return;
   }
 
@@ -49,8 +56,6 @@ update_apply_button(MainWindowUiState *widgets)
   }
 
   ui_helpers_set_icon_button(widgets->transaction_widgets.apply_button, "system-run-symbolic", apply_label.c_str());
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.apply_button), has_pending);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.clear_pending_button), has_pending);
 }
 
 // -----------------------------------------------------------------------------
@@ -127,7 +132,8 @@ pending_transaction_refresh_pending_tab(MainWindowUiState *widgets)
 
     gtk_list_box_append(widgets->transaction_widgets.pending_list, button);
   }
-  update_apply_button(widgets);
+  pending_transaction_update_apply_label(widgets);
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------

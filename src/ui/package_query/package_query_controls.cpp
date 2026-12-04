@@ -5,6 +5,7 @@
 // Owns the small pieces of package query state shared by search, list, cancellation, and reload flows.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller_internal.hpp"
+#include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/pending_transaction_apply.hpp"
 
 #include "i18n.hpp"
@@ -190,54 +191,6 @@ package_query_refresh_upgrade_indicator(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Enable or disable the idle package query controls.
-// -----------------------------------------------------------------------------
-void
-package_query_set_idle_controls_sensitive(MainWindowUiState *widgets, bool sensitive)
-{
-  if (!widgets) {
-    return;
-  }
-
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.entry), sensitive);
-  const bool package_search = gtk_drop_down_get_selected(widgets->query.mode_dropdown) == 0;
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.mode_dropdown), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.options_button), sensitive && package_search);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.latest_checkbox), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.history_list), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.list_button), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.list_packages_button), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.list_upgradeable_button), sensitive);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->query.search_button), sensitive);
-}
-
-// -----------------------------------------------------------------------------
-// Return the button that currently works as Stop.
-// -----------------------------------------------------------------------------
-static GtkButton *
-package_list_stop_button(MainWindowUiState *widgets, PackageListRequestKind kind)
-{
-  if (!widgets) {
-    return nullptr;
-  }
-
-  switch (kind) {
-  case PackageListRequestKind::LIST_INSTALLED:
-  case PackageListRequestKind::LIST_UNNEEDED:
-    return widgets->query.list_button;
-  case PackageListRequestKind::LIST_PACKAGES:
-    return widgets->query.list_packages_button;
-  case PackageListRequestKind::LIST_UPGRADEABLE:
-    return widgets->query.list_upgradeable_button;
-  case PackageListRequestKind::SEARCH:
-  case PackageListRequestKind::EXACT_RELOAD:
-  case PackageListRequestKind::NONE:
-  default:
-    return widgets->query.search_button;
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Human-readable cancel status for the current background package list request.
 // -----------------------------------------------------------------------------
 static const char *
@@ -309,7 +262,7 @@ package_query_begin_package_list_request(MainWindowUiState *widgets,
   widgets->query_state.active_request.cancellable = G_CANCELLABLE(g_object_ref(c));
   widgets->query_state.active_request.id = request_id;
   widgets->query_state.active_request.kind = kind;
-  GtkButton *stop_button = package_list_stop_button(widgets, kind);
+  GtkButton *stop_button = window_package_list_stop_button(widgets, kind);
 
   package_query_clear_duration_label(widgets);
 
@@ -321,11 +274,7 @@ package_query_begin_package_list_request(MainWindowUiState *widgets,
   package_query_refresh_upgrade_indicator(widgets);
   ui_helpers_set_icon_button_with_fallback(
       stop_button, "process-stop-symbolic", "media-playback-stop-symbolic", _("Stop"));
-  package_query_set_idle_controls_sensitive(widgets, false);
-  if (widgets->transaction_widgets.mark_listed_upgrades_button) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.mark_listed_upgrades_button), FALSE);
-  }
-  gtk_widget_set_sensitive(GTK_WIDGET(stop_button), TRUE);
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -344,12 +293,7 @@ restore_package_list_controls(MainWindowUiState *widgets)
   ui_helpers_set_icon_button_with_fallback(
       widgets->query.list_packages_button, "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
   package_query_refresh_upgrade_indicator(widgets);
-  package_query_set_idle_controls_sensitive(widgets, !pending_transaction_apply_is_busy(widgets));
-  if (widgets->transaction_widgets.mark_listed_upgrades_button) {
-    bool transaction_busy =
-        widgets->transaction_state.preview_request_in_progress || pending_transaction_apply_is_busy(widgets);
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.mark_listed_upgrades_button), !transaction_busy);
-  }
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------

@@ -10,6 +10,7 @@
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
 #include "ui/window/package_selection_controller.hpp"
+#include "ui/refresh/repository_refresh_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/package_table/package_table_view.hpp"
@@ -44,6 +45,11 @@ pending_transaction_action_is_busy(MainWindowUiState *widgets)
 
   if (pending_transaction_apply_is_busy(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
+    return true;
+  }
+
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
     return true;
   }
 

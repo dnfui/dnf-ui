@@ -18,6 +18,10 @@ void repository_refresh_on_button_clicked(GtkButton *, gpointer user_data);
 // -----------------------------------------------------------------------------
 bool repository_refresh_is_running();
 // -----------------------------------------------------------------------------
+// Return true after Stop was requested, on the GTK thread.
+// -----------------------------------------------------------------------------
+bool repository_refresh_is_stopping();
+// -----------------------------------------------------------------------------
 // Ask an active repository refresh to stop.
 // -----------------------------------------------------------------------------
 void repository_refresh_cancel_active();

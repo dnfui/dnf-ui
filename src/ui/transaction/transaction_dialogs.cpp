@@ -10,6 +10,7 @@
 #include "transaction/transaction_preview.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include <memory>
 #include <vector>
@@ -32,20 +33,14 @@ summary_dialog_apply_data_free(gpointer p)
 }
 
 // -----------------------------------------------------------------------------
-// Disable the main window while the summary dialog owns the prepared preview.
+// Record when a transaction confirmation dialog owns the main window.
 // Other windows, such as transaction history, should still be usable.
 // -----------------------------------------------------------------------------
 static void
-set_main_window_sensitive_for_summary(MainWindowUiState *widgets, bool sensitive)
+set_confirmation_dialog_open(MainWindowUiState *widgets, bool open)
 {
-  if (!widgets || !widgets->query.entry) {
-    return;
-  }
-
-  GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
-  if (root && GTK_IS_WINDOW(root)) {
-    gtk_widget_set_sensitive(GTK_WIDGET(root), sensitive);
-  }
+  widgets->transaction_state.confirmation_dialog_open = open;
+  window_update_main_window_sensitivity(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -320,7 +315,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   auto *apply_data = new SummaryDialogApplyData { widgets->shared_from_this(), on_apply, on_cancel, false };
 
   g_object_set_data_full(G_OBJECT(dialog), "summary-dialog-apply-data", apply_data, summary_dialog_apply_data_free);
-  set_main_window_sensitive_for_summary(widgets, false);
+  set_confirmation_dialog_open(widgets, true);
 
   g_signal_connect(cancel_button,
                    "clicked",
@@ -337,10 +332,8 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                    G_CALLBACK(+[](GtkWidget *widget, gpointer) {
                      SummaryDialogApplyData *data = static_cast<SummaryDialogApplyData *>(
                          g_object_get_data(G_OBJECT(widget), "summary-dialog-apply-data"));
-                     // Destruction can be delayed until after Apply has disabled the main window.
-                     if (data && data->widgets && !data->widgets->window_state.destroyed &&
-                         !data->widgets->transaction_state.apply_in_progress) {
-                       set_main_window_sensitive_for_summary(data->widgets.get(), true);
+                     if (data && data->widgets) {
+                       set_confirmation_dialog_open(data->widgets.get(), false);
                      }
                      if (!data || data->apply_requested || !data->widgets || data->widgets->window_state.destroyed ||
                          !data->on_cancel) {
@@ -355,17 +348,16 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                    "clicked",
                    G_CALLBACK(+[](GtkButton *button, gpointer user_data) {
                      SummaryDialogApplyData *data = static_cast<SummaryDialogApplyData *>(user_data);
-                     MainWindowUiState *widgets = data && data->widgets ? data->widgets.get() : nullptr;
-                     TransactionApplyCallback on_apply = data ? data->on_apply : nullptr;
+                     if (!data || data->apply_requested) {
+                       return;
+                     }
+                     data->apply_requested = true;
                      GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
-                     if (data) {
-                       data->apply_requested = true;
+                     if (data->widgets && !data->widgets->window_state.destroyed && data->on_apply) {
+                       data->on_apply(data->widgets.get());
                      }
                      if (root && GTK_IS_WINDOW(root)) {
                        gtk_window_destroy(GTK_WINDOW(root));
-                     }
-                     if (widgets && !widgets->window_state.destroyed && on_apply) {
-                       on_apply(widgets);
                      }
                    }),
                    apply_data);
@@ -417,16 +409,13 @@ transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApply
 
   auto *data = new SummaryDialogApplyData { widgets->shared_from_this(), on_discard, nullptr, false };
   g_object_set_data_full(G_OBJECT(dialog), "discard-dialog-data", data, summary_dialog_apply_data_free);
-  set_main_window_sensitive_for_summary(widgets, false);
+  set_confirmation_dialog_open(widgets, true);
   g_signal_connect_swapped(cancel, "clicked", G_CALLBACK(gtk_window_destroy), dialog);
   g_signal_connect(dialog,
                    "destroy",
                    G_CALLBACK(+[](GtkWidget *, gpointer user_data) {
                      auto *data = static_cast<SummaryDialogApplyData *>(user_data);
-                     if (!data->widgets->window_state.destroyed &&
-                         !data->widgets->transaction_state.apply_in_progress) {
-                       set_main_window_sensitive_for_summary(data->widgets.get(), true);
-                     }
+                     set_confirmation_dialog_open(data->widgets.get(), false);
                    }),
                    data);
   g_signal_connect(discard,

@@ -5,6 +5,7 @@
 // Keeps service preview, service apply, and post-transaction refresh code separate from package action button handlers.
 // -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_apply.hpp"
+#include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
 #include "dnf_backend/base_manager.hpp"
@@ -79,23 +80,6 @@ apply_task_data_free(gpointer p)
   // separately until their GTK update has run.
   transaction_progress_release(d->progress_window);
   delete d;
-}
-
-// -----------------------------------------------------------------------------
-// Disable the main window while the daemon applies a transaction.
-// The progress window is not modal, so the history browser can still be closed.
-// -----------------------------------------------------------------------------
-static void
-set_main_window_sensitive_for_apply(MainWindowUiState *widgets, bool sensitive)
-{
-  if (!widgets || !widgets->query.entry) {
-    return;
-  }
-
-  GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
-  if (root && GTK_IS_WINDOW(root)) {
-    gtk_widget_set_sensitive(GTK_WIDGET(root), sensitive);
-  }
 }
 
 // -----------------------------------------------------------------------------
@@ -186,12 +170,7 @@ finish_failed_apply_refresh(MainWindowUiState *widgets)
 {
   widgets->transaction_state.failed_apply_exact_nevra.clear();
   widgets_spinner_release(widgets->query.spinner);
-  const bool repository_busy = repository_refresh_is_running();
-  package_query_set_idle_controls_sensitive(widgets, !repository_busy);
-  if (widgets->results.list_scroller) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.list_scroller), !repository_busy);
-  }
-  pending_transaction_set_preview_controls_sensitive(widgets, !repository_busy);
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -209,10 +188,10 @@ start_failed_apply_reload(MainWindowUiState *widgets)
   }
   FailedApplyRefreshAction action = failed_apply_refresh_after_reload_start(
       widgets->transaction_state.failed_apply_refresh_state, package_query_has_active_package_list_request(widgets));
-  if (action == FailedApplyRefreshAction::NONE) {
-    package_query_set_idle_controls_sensitive(widgets, false);
-  } else {
+  if (action == FailedApplyRefreshAction::FINISH) {
     finish_failed_apply_refresh(widgets);
+  } else {
+    window_update_action_availability(widgets);
   }
 }
 
@@ -292,39 +271,6 @@ pending_transaction_apply_is_busy(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Enable or disable the controls that can start a new transaction preview.
-// -----------------------------------------------------------------------------
-void
-pending_transaction_set_preview_controls_sensitive(MainWindowUiState *widgets, bool sensitive)
-{
-  if (!widgets) {
-    return;
-  }
-
-  if (widgets->transaction_widgets.pending_list) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.pending_list), sensitive);
-  }
-  if (widgets->transaction_widgets.upgrade_all_button) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.upgrade_all_button), sensitive);
-  }
-  if (widgets->transaction_widgets.mark_listed_upgrades_button) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.mark_listed_upgrades_button), sensitive);
-  }
-
-  if (!sensitive) {
-    if (widgets->transaction_widgets.apply_button) {
-      gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.apply_button), FALSE);
-    }
-    if (widgets->transaction_widgets.clear_pending_button) {
-      gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.clear_pending_button), FALSE);
-    }
-    return;
-  }
-
-  pending_transaction_refresh_pending_tab(widgets);
-}
-
-// -----------------------------------------------------------------------------
 // Enable or disable controls while a preview request is running.
 // -----------------------------------------------------------------------------
 static void
@@ -335,13 +281,8 @@ set_preview_request_busy_state(MainWindowUiState *widgets, bool busy)
   }
 
   widgets->transaction_state.preview_request_in_progress = busy;
-  pending_transaction_set_preview_controls_sensitive(widgets, !busy);
-
-  if (busy) {
-    ui_helpers_set_icon_button(
-        widgets->transaction_widgets.apply_button, "system-run-symbolic", _("Preparing Preview..."));
-    return;
-  }
+  pending_transaction_update_apply_label(widgets);
+  window_update_action_availability(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -421,10 +362,14 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
     return;
   }
 
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+    return;
+  }
+
   pending_transaction_invalidate_service_preview(widgets);
   widgets->transaction_state.apply_in_progress = true;
-  set_main_window_sensitive_for_apply(widgets, false);
-  pending_transaction_set_preview_controls_sensitive(widgets, false);
+  window_update_action_availability(widgets);
   widgets_spinner_acquire(widgets->query.spinner);
   ui_helpers_set_status(widgets->query.status_label, _("Discarding prepared updates..."), "blue");
 
@@ -440,8 +385,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
         GError *error = nullptr;
         bool success = g_task_propagate_boolean(task, &error);
         widgets->transaction_state.apply_in_progress = false;
-        set_main_window_sensitive_for_apply(widgets, true);
-        pending_transaction_set_preview_controls_sensitive(widgets, true);
+        pending_transaction_refresh_pending_tab(widgets);
         widgets_spinner_release(widgets->query.spinner);
         if (success) {
           set_prepared_updates_indicator_visible(widgets, false);
@@ -478,6 +422,10 @@ pending_transaction_discard_prepared_updates(MainWindowUiState *widgets)
   }
   if (pending_transaction_preview_is_busy(widgets) || pending_transaction_apply_is_busy(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for the current transaction to finish."), "blue");
+    return;
+  }
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
     return;
   }
   transaction_dialogs_confirm_discard(widgets, discard_prepared_updates_async);
@@ -605,10 +553,9 @@ start_apply_transaction(MainWindowUiState *widgets)
 
   package_details_cancel_active_load(widgets);
   transaction_history_set_transaction_busy(true);
-  set_main_window_sensitive_for_apply(widgets, false);
 
   widgets->transaction_state.apply_in_progress = true;
-  pending_transaction_set_preview_controls_sensitive(widgets, false);
+  window_update_action_availability(widgets);
 
   ApplyTaskData *td = new ApplyTaskData;
   td->widgets = widgets;
@@ -650,7 +597,6 @@ start_apply_transaction(MainWindowUiState *widgets)
         widgets_spinner_release(widgets->query.spinner);
         widgets->transaction_state.apply_in_progress = false;
         transaction_history_set_transaction_busy(false);
-        set_main_window_sensitive_for_apply(widgets, true);
 
         if (success && td && td->offline) {
           transaction_progress_finish(
@@ -660,7 +606,7 @@ start_apply_transaction(MainWindowUiState *widgets)
                 "To change the selection, use Package > Discard Prepared Updates."));
           pending_transaction_invalidate_service_preview(widgets);
           widgets->transaction_state.actions.clear();
-          pending_transaction_set_preview_controls_sensitive(widgets, true);
+          pending_transaction_refresh_pending_tab(widgets);
           refresh_package_table_statuses_after_apply(widgets);
           package_selection_refresh_actions(widgets);
           set_prepared_updates_indicator_visible(widgets, true);
@@ -674,7 +620,7 @@ start_apply_transaction(MainWindowUiState *widgets)
           pending_transaction_invalidate_service_preview(widgets);
           // Clear pending actions and restore the transaction controls.
           widgets->transaction_state.actions.clear();
-          pending_transaction_set_preview_controls_sensitive(widgets, true);
+          pending_transaction_refresh_pending_tab(widgets);
           refresh_package_table_statuses_after_apply(widgets);
           package_selection_refresh_actions(widgets);
 
@@ -693,7 +639,7 @@ start_apply_transaction(MainWindowUiState *widgets)
             transaction_progress_finish(td->progress_window, false, details);
             // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
             pending_transaction_invalidate_service_preview(widgets);
-            pending_transaction_set_preview_controls_sensitive(widgets, true);
+            pending_transaction_refresh_pending_tab(widgets);
             ui_helpers_set_status(
                 widgets->query.status_label, _("Preparation failed. See the transaction window for details."), "red");
             g_clear_error(&error);
@@ -717,8 +663,7 @@ start_apply_transaction(MainWindowUiState *widgets)
           }
           package_table_fill_package_view(widgets, std::vector<PackageRow> {});
           package_details_reset_details_view(widgets);
-          package_query_set_idle_controls_sensitive(widgets, false);
-          pending_transaction_set_preview_controls_sensitive(widgets, false);
+          window_update_action_availability(widgets);
           ui_helpers_set_status(
               widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");
           if (error) {
@@ -945,6 +890,11 @@ pending_transaction_on_upgrade_all_button_clicked(GtkButton *, gpointer user_dat
     return;
   }
 
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+    return;
+  }
+
   if (!widgets->transaction_state.actions.empty()) {
     ui_helpers_set_status(
         widgets->query.status_label, _("Clear pending package actions before upgrading all packages."), "blue");
@@ -976,6 +926,11 @@ pending_transaction_on_apply_button_clicked(GtkButton *, gpointer user_data)
 
   if (pending_transaction_apply_is_busy(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
+    return;
+  }
+
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
     return;
   }
 

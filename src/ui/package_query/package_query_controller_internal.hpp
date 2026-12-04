@@ -57,10 +57,6 @@ void package_query_show_duration_label(MainWindowUiState *widgets, const char *t
 // -----------------------------------------------------------------------------
 bool package_query_has_active_package_list_request(const MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
-// Enable or disable the idle package query controls.
-// -----------------------------------------------------------------------------
-void package_query_set_idle_controls_sensitive(MainWindowUiState *widgets, bool sensitive);
-// -----------------------------------------------------------------------------
 // Refresh the List Upgradable button label from the current daemon upgrade snapshot.
 // -----------------------------------------------------------------------------
 void package_query_refresh_upgrade_indicator(MainWindowUiState *widgets);

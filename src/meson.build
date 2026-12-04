@@ -28,6 +28,7 @@ app_sources = files(
   'ui/window/main_window.cpp',
   'ui/window/main_window_layout.cpp',
   'ui/window/package_selection_controller.cpp',
+  'ui/window/window_action_availability.cpp',
   'ui/diagnostics/process_resources.cpp',
   'ui/diagnostics/system_info.cpp',
   'ui/diagnostics/resource_monitor.cpp',

@@ -3,6 +3,7 @@
 // Coordinate the details panel and transaction buttons for the selected package.
 // -----------------------------------------------------------------------------
 #include "ui/window/package_selection_controller.hpp"
+#include "ui/window/window_action_availability.hpp"
 
 #include "dnf_backend/dnf_backend.hpp"
 #include "ui/common/widgets.hpp"
@@ -10,6 +11,19 @@
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_view.hpp"
+
+// -----------------------------------------------------------------------------
+// Remember selection availability separately from temporary operation restrictions.
+// -----------------------------------------------------------------------------
+static void
+update_selection_buttons(MainWindowUiState *widgets, const PendingTransactionSelectionActions &actions)
+{
+  widgets->transaction_state.selection_can_install = actions.can_install;
+  widgets->transaction_state.selection_can_remove = actions.can_remove;
+  widgets->transaction_state.selection_can_reinstall = actions.can_reinstall;
+  pending_transaction_update_selection_labels(widgets->transaction_widgets, actions);
+  window_update_action_availability(widgets);
+}
 
 // -----------------------------------------------------------------------------
 // Use the same resolved action rows for the buttons and the details badge.
@@ -26,7 +40,7 @@ update_selected_package_actions(MainWindowUiState *widgets,
                                                          resolution,
                                                          widgets->query_state.displayed_query,
                                                          widgets->transaction_state.actions);
-  pending_transaction_update_selection_buttons(widgets->transaction_widgets, actions);
+  update_selection_buttons(widgets, actions);
   package_details_update_selected_status(widgets, selected, actions.rows);
 }
 
@@ -41,7 +55,7 @@ package_selection_clear(MainWindowUiState *widgets)
   }
 
   package_details_clear_selected_package_state(widgets);
-  pending_transaction_update_selection_buttons(widgets->transaction_widgets, {});
+  update_selection_buttons(widgets, {});
 }
 
 // -----------------------------------------------------------------------------
@@ -74,7 +88,7 @@ package_selection_refresh_actions(MainWindowUiState *widgets)
   if (widgets->results.selected_nevra.empty() || !package_table_get_selected_package(widgets, selected) ||
       selected.row.nevra != widgets->results.selected_nevra) {
     package_details_clear_status(widgets);
-    pending_transaction_update_selection_buttons(widgets->transaction_widgets, {});
+    update_selection_buttons(widgets, {});
     return;
   }
 

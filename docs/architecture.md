@@ -112,7 +112,9 @@ The main window is created in [main_window.cpp](../src/ui/window/main_window.cpp
 The window layout is built in [main_window_layout.cpp](../src/ui/window/main_window_layout.cpp).
 The details panel builds its widgets in [package_details_view.cpp](../src/ui/details/package_details_view.cpp).
 [package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) resolves the selected package
-and coordinates the details panel and transaction buttons. Controllers handle each part of the
+and coordinates the details panel and transaction buttons.
+[window_action_availability.cpp](../src/ui/window/window_action_availability.cpp) applies operation and selection
+restrictions together. Controllers handle each part of the
 window, using shared widget state from [widgets.hpp](../src/ui/common/widgets.hpp).
 For the controller and helper files, see [UI internals](ui.md).
 
