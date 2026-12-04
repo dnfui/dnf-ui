@@ -229,7 +229,10 @@ supplies the description and metadata separately, so the UI does not parse trans
 ### Package table view
 
 [src/ui/package_table/package_table_view.cpp](../src/ui/package_table/package_table_view.cpp) builds the
-package table, including column setup, selection, and status refresh.
+package table, including column setup, selection, and status refresh. The main window supplies callbacks for
+selection changes, row activation, and context menu requests. The table selects rows and reports interactions
+without calling the selection or transaction controllers. Column menu callbacks refresh the details badge after
+successfully changing column visibility.
 
 The table columns can be shown or hidden from `View -> Columns`, and the same menu can restore the default
 column set. The setting is stored in `dnfui.conf` as `package_table_hidden_columns`, using stable column ids
@@ -268,8 +271,9 @@ formats the CSV text, including spreadsheet formula protection, and is tested wi
 [src/ui/package_table/package_table_status.cpp](../src/ui/package_table/package_table_status.cpp) keeps the
 status text and CSS classes separate from table construction.
 
-[src/ui/package_table/package_table_context_menu.cpp](../src/ui/package_table/package_table_context_menu.cpp)
-builds right-click actions for package rows.
+[src/ui/transaction/pending_transaction_context_menu.cpp](../src/ui/transaction/pending_transaction_context_menu.cpp)
+builds right-click transaction actions for the selected row. The transaction controller owns the default action
+when a row is activated.
 
 ### Transaction history
 

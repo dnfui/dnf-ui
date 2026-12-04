@@ -16,6 +16,8 @@
 #include "ui/details/package_details_controller.hpp"
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
+#include "ui/window/package_selection_controller.hpp"
+#include "ui/transaction/pending_transaction_context_menu.hpp"
 #include "ui/repository/repository_view.hpp"
 #include "ui/transaction/pending_transaction_apply.hpp"
 #include "ui/transaction/pending_transaction_controller.hpp"
@@ -298,6 +300,21 @@ initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
   widgets->results.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
   widgets->results.inner_paned = GTK_PANED(ui->inner_paned);
   widgets->results.count_label = GTK_LABEL(ui->count_label);
+
+  widgets->results.table_callbacks.selection_changed = [widgets](const PackageTableRow *row) {
+    if (row) {
+      package_selection_select(widgets, *row);
+    } else {
+      package_selection_clear(widgets);
+    }
+  };
+  widgets->results.table_callbacks.row_activated = [widgets](const PackageTableRow &row) {
+    pending_transaction_activate_package(widgets, row);
+  };
+  widgets->results.table_callbacks.context_menu_requested =
+      [widgets](GtkWidget *anchor, const PackageTableRow &row, double x, double y) {
+        pending_transaction_show_context_menu(anchor, widgets, row, x, y);
+      };
 
   widgets->transaction_widgets.install_button = GTK_BUTTON(ui->install_button);
   widgets->transaction_widgets.remove_button = GTK_BUTTON(ui->remove_button);

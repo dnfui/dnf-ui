@@ -13,6 +13,7 @@
 #include "ui/package_table/package_table_columns.hpp"
 #include "ui/package_table/package_table_export.hpp"
 #include "ui/package_table/package_table_view.hpp"
+#include "ui/window/package_selection_controller.hpp"
 #include "ui/repository/repository_view.hpp"
 #include "ui/transaction/pending_transaction_controller.hpp"
 #include "ui/transaction/pending_transaction_apply.hpp"
@@ -415,6 +416,7 @@ on_menu_column_visibility_changed(GSimpleAction *action, GVariant *value, gpoint
   gboolean visible = g_variant_get_boolean(value);
   switch (package_table_set_column_visible(data->widgets, column_id.c_str(), visible)) {
   case PackageTableColumnChangeResult::SAVED:
+    package_selection_refresh_actions(data->widgets);
     g_simple_action_set_state(action, value);
     break;
   case PackageTableColumnChangeResult::LAST_VISIBLE_COLUMN:
@@ -446,6 +448,7 @@ on_menu_restore_default_columns(GSimpleAction *, GVariant *, gpointer user_data)
   }
   GSimpleActionGroup *actions =
       static_cast<GSimpleActionGroup *>(g_object_get_data(G_OBJECT(data->window), "dnfui-menu-action-group"));
+  package_selection_refresh_actions(data->widgets);
   sync_column_action_states(actions);
   ui_helpers_set_status(data->widgets->query.status_label, _("Package table columns restored to defaults."), "gray");
 }

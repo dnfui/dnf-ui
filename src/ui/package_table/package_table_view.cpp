@@ -1,19 +1,16 @@
 // -----------------------------------------------------------------------------
 // package_table_view.cpp
 // Package table view
-// Builds the GTK4 ColumnView and keeps package selection wired into the details panel controller.
+// Builds the GTK4 ColumnView and reports user interactions to the window.
 // -----------------------------------------------------------------------------
 #include "ui/common/ui_helpers.hpp"
 
 #include "i18n.hpp"
-#include "ui/window/package_selection_controller.hpp"
-#include "ui/package_table/package_table_context_menu.hpp"
 #include "ui/package_table/package_table_columns.hpp"
 #include "ui/package_table/package_table_status.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/package_table/package_table_view_internal.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
-#include "ui/transaction/pending_transaction_controller.hpp"
 #include "ui/common/widgets.hpp"
 
 #include <set>
@@ -25,6 +22,17 @@ static void update_pending_action_css_for_cell(GtkWidget *cell,
                                                MainWindowUiState *widgets,
                                                const PackageTableRow &row,
                                                const PendingTransactionActionRows &action_rows);
+
+// -----------------------------------------------------------------------------
+// Report the selected row or the loss of selection to the window.
+// -----------------------------------------------------------------------------
+static void
+notify_selection_changed(MainWindowUiState *widgets, const PackageTableRow *selected)
+{
+  if (widgets->results.table_callbacks.selection_changed) {
+    widgets->results.table_callbacks.selection_changed(selected);
+  }
+}
 
 // -----------------------------------------------------------------------------
 // Return the filter model attached to the current package table.
@@ -708,9 +716,14 @@ create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinitio
                              return;
                            }
 
-                           package_table_show_context_menu(cell, widgets, *row, x, y, [view](const std::string &nevra) {
-                             return select_package_table_row(GTK_COLUMN_VIEW(view), nevra);
-                           });
+                           if (!widgets->results.table_callbacks.context_menu_requested) {
+                             return;
+                           }
+
+                           PackageTableRow selected = *row;
+                           if (select_package_table_row(GTK_COLUMN_VIEW(view), selected.row.nevra)) {
+                             widgets->results.table_callbacks.context_menu_requested(cell, selected, x, y);
+                           }
                          }),
                          g_object_get_data(G_OBJECT(factory), "package-table-widgets"));
         gtk_widget_add_controller(cell, GTK_EVENT_CONTROLLER(context_click));
@@ -1019,7 +1032,6 @@ package_table_set_column_visible(MainWindowUiState *widgets, const char *column_
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
   }
-  package_selection_refresh_actions(widgets);
 
   return PackageTableColumnChangeResult::SAVED;
 }
@@ -1040,7 +1052,6 @@ package_table_reset_columns_to_default(MainWindowUiState *widgets)
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
   }
-  package_selection_refresh_actions(widgets);
   return true;
 }
 
@@ -1091,7 +1102,7 @@ finish_package_table_view(MainWindowUiState *widgets,
                      guint index = gtk_single_selection_get_selected(self);
 
                      if (index == GTK_INVALID_LIST_POSITION) {
-                       package_selection_clear(widgets);
+                       notify_selection_changed(widgets, nullptr);
                        return;
                      }
 
@@ -1099,13 +1110,13 @@ finish_package_table_view(MainWindowUiState *widgets,
                      const PackageItem *item = package_item_from_object(obj);
                      if (!item) {
                        g_object_unref(obj);
-                       package_selection_clear(widgets);
+                       notify_selection_changed(widgets, nullptr);
                        return;
                      }
 
                      PackageTableRow selected = package_table_row_from_item(*item);
                      g_object_unref(obj);
-                     package_selection_select(widgets, selected);
+                     notify_selection_changed(widgets, &selected);
                    }),
                    widgets);
 
@@ -1142,20 +1153,11 @@ finish_package_table_view(MainWindowUiState *widgets,
                      }
 
                      PackageTableRow row = package_table_row_from_item(*item);
-                     PendingTransactionSelectionActions actions =
-                         pending_transaction_actions_for_selection(row.row,
-                                                                   row.upgrade_target(),
-                                                                   row.upgrade_generation(),
-                                                                   widgets->query_state.displayed_query,
-                                                                   widgets->transaction_state.actions);
                      gtk_single_selection_set_selected(sel, position);
                      g_object_unref(obj);
 
-                     if (actions.can_install) {
-                       pending_transaction_on_install_button_clicked(nullptr, widgets);
-                     } else if (actions.can_remove &&
-                                pending_transaction_activation_should_remove(row.row, actions.rows)) {
-                       pending_transaction_on_remove_button_clicked(nullptr, widgets);
+                     if (widgets->results.table_callbacks.row_activated) {
+                       widgets->results.table_callbacks.row_activated(row);
                      }
                    }),
                    widgets);
@@ -1188,7 +1190,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   }
 
   if (!restored) {
-    package_selection_clear(widgets);
+    notify_selection_changed(widgets, nullptr);
   }
 
   g_object_unref(sort_model);
@@ -1208,7 +1210,7 @@ fill_package_view(MainWindowUiState *widgets, std::vector<Row> items, PackageTab
   if (items.empty()) {
     gtk_scrolled_window_set_child(widgets->results.list_scroller, create_empty_package_view(empty_state));
     gtk_label_set_text(widgets->results.count_label, _("Items: 0"));
-    package_selection_clear(widgets);
+    notify_selection_changed(widgets, nullptr);
     return;
   }
 

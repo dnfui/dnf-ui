@@ -30,6 +30,11 @@ void pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpo
 // -----------------------------------------------------------------------------
 struct MainWindowUiState;
 void pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets);
+struct PackageTableRow;
+// -----------------------------------------------------------------------------
+// Mark or unmark the activated package according to its available actions.
+// -----------------------------------------------------------------------------
+void pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTableRow &row);
 // -----------------------------------------------------------------------------
 // Start previewing and applying all available package upgrades.
 // -----------------------------------------------------------------------------

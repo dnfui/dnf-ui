@@ -57,6 +57,26 @@ pending_transaction_action_is_busy(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Double-click uses the install action first, or removal for an installed row.
+// -----------------------------------------------------------------------------
+void
+pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTableRow &row)
+{
+  PendingTransactionSelectionActions actions =
+      pending_transaction_actions_for_selection(row.row,
+                                                row.upgrade_target(),
+                                                row.upgrade_generation(),
+                                                widgets->query_state.displayed_query,
+                                                widgets->transaction_state.actions);
+
+  if (actions.can_install) {
+    pending_transaction_on_install_button_clicked(nullptr, widgets);
+  } else if (actions.can_remove && pending_transaction_activation_should_remove(row.row, actions.rows)) {
+    pending_transaction_on_remove_button_clicked(nullptr, widgets);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Handle marking the selected package for install.
 // -----------------------------------------------------------------------------
 void

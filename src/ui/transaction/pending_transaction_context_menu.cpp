@@ -1,9 +1,9 @@
 // -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_context_menu.cpp
-// Package table context menu helpers
+// src/ui/transaction/pending_transaction_context_menu.cpp
+// Package transaction context menu helpers
 // Keeps right-click package actions separate from package table construction.
 // -----------------------------------------------------------------------------
-#include "ui/package_table/package_table_context_menu.hpp"
+#include "ui/transaction/pending_transaction_context_menu.hpp"
 
 #include "i18n.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
@@ -57,12 +57,11 @@ install_context_menu_icon(const PendingTransactionSelectionActions &actions)
 // Show right-click actions for one package table row.
 // -----------------------------------------------------------------------------
 void
-package_table_show_context_menu(GtkWidget *anchor,
-                                MainWindowUiState *widgets,
-                                const PackageTableRow &row,
-                                double x,
-                                double y,
-                                const std::function<bool(const std::string &)> &select_row)
+pending_transaction_show_context_menu(GtkWidget *anchor,
+                                      MainWindowUiState *widgets,
+                                      const PackageTableRow &row,
+                                      double x,
+                                      double y)
 {
   if (!anchor || !widgets) {
     return;
@@ -70,10 +69,6 @@ package_table_show_context_menu(GtkWidget *anchor,
 
   GtkWidget *view = gtk_widget_get_ancestor(anchor, GTK_TYPE_COLUMN_VIEW);
   if (!view || !GTK_IS_COLUMN_VIEW(view)) {
-    return;
-  }
-
-  if (!select_row(row.row.nevra)) {
     return;
   }
 

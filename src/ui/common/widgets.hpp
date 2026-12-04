@@ -16,6 +16,7 @@
 
 #include "dnf_backend/dnf_backend.hpp"
 #include "ui/details/package_details_view.hpp"
+#include "ui/package_table/package_table_view.hpp"
 #include "ui/package_query/package_query_state.hpp"
 #include "ui/transaction/pending_transaction_state.hpp"
 
@@ -46,6 +47,7 @@ struct PackageResultsWidgets {
   GtkScrolledWindow *list_scroller = nullptr;
   GtkSearchBar *quick_filter_bar = nullptr;
   GtkSearchEntry *quick_filter_entry = nullptr;
+  PackageTableCallbacks table_callbacks;
   GtkPaned *inner_paned = nullptr;
   PackageDetailsView details;
   std::vector<PackageRequirementLink> requirement_links;

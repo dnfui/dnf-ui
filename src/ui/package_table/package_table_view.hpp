@@ -13,6 +13,7 @@
 
 #include <gtk/gtk.h>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -44,6 +45,14 @@ struct PackageTableRow {
   {
     return daemon_upgrade ? daemon_upgrade->upgrade_generation : 0;
   }
+};
+
+// The window supplies application behavior. A null selection means no row is selected.
+// Row arguments are valid only for the duration of the callback.
+struct PackageTableCallbacks {
+  std::function<void(const PackageTableRow *)> selection_changed;
+  std::function<void(const PackageTableRow &)> row_activated;
+  std::function<void(GtkWidget *, const PackageTableRow &, double, double)> context_menu_requested;
 };
 
 // -----------------------------------------------------------------------------
