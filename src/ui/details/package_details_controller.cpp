@@ -393,7 +393,7 @@ set_details_status_text(MainWindowUiState *widgets, const char *status_text)
     return;
   }
 
-  if (package_table_column_is_visible(widgets, PackageColumnKind::STATUS) || !status_text || !*status_text) {
+  if (package_table_column_is_visible(&widgets->table, PackageColumnKind::STATUS) || !status_text || !*status_text) {
     gtk_label_set_text(widgets->results.details.details_status_label, "");
     gtk_widget_set_visible(widgets->results.details.details_status_box, FALSE);
     return;
@@ -413,7 +413,7 @@ selected_package_status_text(MainWindowUiState *widgets,
                              std::optional<PendingAction::Type> &pending_action)
 {
   PendingAction::Type action_type;
-  if (package_table_pending_action_for_resolved_row(widgets, selected, action_rows, action_type)) {
+  if (package_table_pending_action_for_resolved_row(widgets->table.status, selected, action_rows, action_type)) {
     pending_action = action_type;
     return package_table_pending_action_status_text(action_type, action_rows.state);
   }
@@ -584,8 +584,12 @@ package_details_update_selected_status(MainWindowUiState *widgets,
   const char *status_text = selected_package_status_text(widgets, selected, action_rows, pending_action);
   set_details_status_text(widgets, status_text);
   if (gtk_widget_get_visible(widgets->results.details.details_status_box)) {
-    package_table_apply_resolved_status_label(
-        widgets->results.details.details_status_box, widgets, selected, action_rows, status_text, pending_action);
+    package_table_apply_resolved_status_label(widgets->results.details.details_status_box,
+                                              widgets->table.status,
+                                              selected,
+                                              action_rows,
+                                              status_text,
+                                              pending_action);
   }
 }
 
@@ -849,7 +853,8 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   }
 
   PackageTableRow selected;
-  if (!package_table_get_selected_package(widgets, selected) || selected.row.nevra != widgets->results.selected_nevra) {
+  if (!package_table_get_selected_package(&widgets->table, selected) ||
+      selected.row.nevra != widgets->results.selected_nevra) {
     return;
   }
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);

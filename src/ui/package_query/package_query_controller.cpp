@@ -127,8 +127,9 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
                                              search_options.mode);
 
     const size_t count = cached_packages.size();
-    package_table_fill_package_view(widgets,
+    package_table_fill_package_view(&widgets->table,
                                     std::move(cached_packages),
+                                    widgets->results.selected_nevra,
                                     count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
 
     std::string msg = dnfui_i18n_format_count(count, "Loaded %zu cached result.", "Loaded %zu cached results.");
@@ -331,7 +332,7 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
 
   // Keep focus in the results area when clearing a focused table.
-  GtkWidget *scroller = GTK_WIDGET(widgets->results.list_scroller);
+  GtkWidget *scroller = GTK_WIDGET(widgets->table.list_scroller);
   GtkRoot *root = gtk_widget_get_root(scroller);
   GtkWidget *focus = root ? gtk_root_get_focus(root) : nullptr;
   if (focus && gtk_widget_is_ancestor(focus, scroller)) {
@@ -343,7 +344,7 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   widgets->query_state.displayed_query = DisplayedPackageQueryState();
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(widgets, std::vector<PackageRow> {});
+  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
   package_details_cancel_active_load(widgets);
   package_query_clear_duration_label(widgets);
 

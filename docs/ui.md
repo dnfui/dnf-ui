@@ -232,7 +232,9 @@ supplies the description and metadata separately, so the UI does not parse trans
 package table, including column setup, selection, and status refresh. The main window supplies callbacks for
 selection changes, row activation, and context menu requests. The table selects rows and reports interactions
 without calling the selection or transaction controllers. Column menu callbacks refresh the details badge after
-successfully changing column visibility.
+successfully changing column visibility. The table owns its widget handles and receives read-only references to
+the displayed query and pending actions through its status context. Replacing rows also receives the requested
+selection to restore. The table view, row model, and status helpers do not depend on MainWindowUiState.
 
 The table columns can be shown or hidden from `View -> Columns`, and the same menu can restore the default
 column set. The setting is stored in `dnfui.conf` as `package_table_hidden_columns`, using stable column ids

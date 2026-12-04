@@ -55,7 +55,7 @@ package_query_clear_displayed_upgradeable_table(MainWindowUiState *widgets)
 
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(widgets, std::vector<PackageRow> {});
+  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
   package_details_reset_details_view(widgets);
   return true;
 }
@@ -115,7 +115,7 @@ package_query_finish_results_refresh(MainWindowUiState *widgets)
 
   if (!widgets->query_state.reload_selected_nevra.empty()) {
     PackageTableRow selected;
-    if (!package_table_get_selected_package(widgets, selected)) {
+    if (!package_table_get_selected_package(&widgets->table, selected)) {
       package_details_reset_details_view(widgets);
     }
   } else {

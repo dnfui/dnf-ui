@@ -456,7 +456,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   query.list_packages_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_upgradeable_button = GTK_BUTTON(add(gtk_button_new()));
   query.refresh_button = GTK_BUTTON(add(gtk_button_new()));
-  widgets.results.list_scroller = GTK_SCROLLED_WINDOW(add(gtk_scrolled_window_new()));
+  widgets.table.list_scroller = GTK_SCROLLED_WINDOW(add(gtk_scrolled_window_new()));
 
   auto &buttons = widgets.transaction_widgets;
   buttons.install_button = GTK_BUTTON(add(gtk_button_new()));
@@ -531,7 +531,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
 
   update(true);
   CHECK_FALSE(sensitive(query.entry));
-  CHECK_FALSE(sensitive(widgets.results.list_scroller));
+  CHECK_FALSE(sensitive(widgets.table.list_scroller));
   CHECK_FALSE(sensitive(buttons.install_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK(sensitive(query.refresh_button));
@@ -553,7 +553,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(window));
   CHECK_FALSE(sensitive(query.search_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
-  CHECK_FALSE(sensitive(widgets.results.list_scroller));
+  CHECK_FALSE(sensitive(widgets.table.list_scroller));
   g_object_unref(request.cancellable);
   request = {};
   transaction.failed_apply_refresh_state = FailedApplyRefreshState::IDLE;
@@ -562,7 +562,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(buttons.apply_button));
   update();
   CHECK(sensitive(query.entry));
-  CHECK(sensitive(widgets.results.list_scroller));
+  CHECK(sensitive(widgets.table.list_scroller));
   CHECK(sensitive(buttons.mark_listed_upgrades_button));
   CHECK(sensitive(buttons.install_button));
   CHECK_FALSE(sensitive(buttons.reinstall_button));

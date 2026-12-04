@@ -14,8 +14,6 @@
 #include <gtk/gtk.h>
 #include <optional>
 
-struct MainWindowUiState;
-
 // -----------------------------------------------------------------------------
 // Return display text for one package install state.
 // -----------------------------------------------------------------------------
@@ -29,7 +27,7 @@ const char *package_table_status_text_for_resolved_row(const PackageTableRow &ro
 // -----------------------------------------------------------------------------
 // Return the pending action for one package table row using already-resolved action rows.
 // -----------------------------------------------------------------------------
-bool package_table_pending_action_for_resolved_row(MainWindowUiState *widgets,
+bool package_table_pending_action_for_resolved_row(const PackageTableStatusContext &context,
                                                    const PackageTableRow &row,
                                                    const PendingTransactionActionRows &action_rows,
                                                    PendingAction::Type &out_type);
@@ -59,13 +57,13 @@ void package_table_clear_pending_action_css(GtkWidget *cell);
 // Apply resolved Status text and appearance without resolving the action again.
 // -----------------------------------------------------------------------------
 void package_table_apply_resolved_status_label(GtkWidget *cell,
-                                               MainWindowUiState *widgets,
+                                               const PackageTableStatusContext &context,
                                                const PackageTableRow &row,
                                                const PendingTransactionActionRows &action_rows,
                                                const char *text,
                                                std::optional<PendingAction::Type> pending_action);
 void package_table_update_resolved_status_label(GtkWidget *cell,
-                                                MainWindowUiState *widgets,
+                                                const PackageTableStatusContext &context,
                                                 const PackageTableRow &row,
                                                 const PendingTransactionActionRows &action_rows);
 

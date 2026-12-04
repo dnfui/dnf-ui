@@ -132,12 +132,12 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
       gtk_callback_action_new(
           +[](GtkWidget *, GVariant *, gpointer user_data) -> gboolean {
             MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-            GtkWidget *view = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+            GtkWidget *view = gtk_scrolled_window_get_child(widgets->table.list_scroller);
             if (!GTK_IS_COLUMN_VIEW(view)) {
               return FALSE;
             }
-            gtk_search_bar_set_search_mode(widgets->results.quick_filter_bar, TRUE);
-            gtk_widget_grab_focus(GTK_WIDGET(widgets->results.quick_filter_entry));
+            gtk_search_bar_set_search_mode(widgets->table.quick_filter_bar, TRUE);
+            gtk_widget_grab_focus(GTK_WIDGET(widgets->table.quick_filter_entry));
             return TRUE;
           },
           widgets,
@@ -165,7 +165,7 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 
         GtkWidget *window = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(controller));
         GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(window));
-        GtkWidget *scroller = GTK_WIDGET(widgets->results.list_scroller);
+        GtkWidget *scroller = GTK_WIDGET(widgets->table.list_scroller);
         bool table_focused = focus && (focus == scroller || gtk_widget_is_ancestor(focus, scroller));
         if (!table_focused) {
           return FALSE;
@@ -295,23 +295,23 @@ initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
   widgets->query.exact_checkbox = GTK_CHECK_BUTTON(ui->exact_checkbox);
   widgets->query.latest_checkbox = GTK_CHECK_BUTTON(ui->latest_checkbox);
 
-  widgets->results.list_scroller = GTK_SCROLLED_WINDOW(ui->scrolled_list);
-  widgets->results.quick_filter_bar = GTK_SEARCH_BAR(ui->quick_filter_bar);
-  widgets->results.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
+  widgets->table.list_scroller = GTK_SCROLLED_WINDOW(ui->scrolled_list);
+  widgets->table.quick_filter_bar = GTK_SEARCH_BAR(ui->quick_filter_bar);
+  widgets->table.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
   widgets->results.inner_paned = GTK_PANED(ui->inner_paned);
-  widgets->results.count_label = GTK_LABEL(ui->count_label);
+  widgets->table.count_label = GTK_LABEL(ui->count_label);
 
-  widgets->results.table_callbacks.selection_changed = [widgets](const PackageTableRow *row) {
+  widgets->table.callbacks.selection_changed = [widgets](const PackageTableRow *row) {
     if (row) {
       package_selection_select(widgets, *row);
     } else {
       package_selection_clear(widgets);
     }
   };
-  widgets->results.table_callbacks.row_activated = [widgets](const PackageTableRow &row) {
+  widgets->table.callbacks.row_activated = [widgets](const PackageTableRow &row) {
     pending_transaction_activate_package(widgets, row);
   };
-  widgets->results.table_callbacks.context_menu_requested =
+  widgets->table.callbacks.context_menu_requested =
       [widgets](GtkWidget *anchor, const PackageTableRow &row, double x, double y) {
         pending_transaction_show_context_menu(anchor, widgets, row, x, y);
       };
@@ -688,7 +688,7 @@ static void
 initialize_ui_state(MainWindowUiState *widgets)
 {
   ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
-  package_table_fill_package_view(widgets, std::vector<PackageRow> {});
+  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
 }
 
 // -----------------------------------------------------------------------------
@@ -790,11 +790,12 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
   g_signal_connect(ui->entry, "activate", G_CALLBACK(package_query_on_search_button_clicked), widgets);
   g_signal_connect(ui->entry, "changed", G_CALLBACK(on_search_entry_changed), nullptr);
   g_signal_connect(ui->entry, "icon-press", G_CALLBACK(on_search_entry_icon_pressed), nullptr);
-  g_signal_connect(ui->quick_filter_entry, "changed", G_CALLBACK(package_table_on_quick_filter_changed), widgets);
+  g_signal_connect(
+      ui->quick_filter_entry, "changed", G_CALLBACK(package_table_on_quick_filter_changed), &widgets->table);
   g_signal_connect(ui->quick_filter_bar,
                    "notify::search-mode-enabled",
                    G_CALLBACK(package_table_on_quick_filter_mode_changed),
-                   widgets);
+                   &widgets->table);
   g_signal_connect(ui->history_list, "row-activated", G_CALLBACK(package_query_on_history_row_activated), widgets);
 
   g_signal_connect(ui->apply_button, "clicked", G_CALLBACK(pending_transaction_on_apply_button_clicked), widgets);

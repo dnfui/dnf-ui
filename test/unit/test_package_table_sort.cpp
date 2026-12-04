@@ -2,7 +2,7 @@
 
 #include "dnf_backend/dnf_backend.hpp"
 #include "test_utils.hpp"
-#include "ui/common/widgets.hpp"
+#include "test_package_table_utils.hpp"
 #include "ui/package_table/package_table_view_internal.hpp"
 
 #include <memory>
@@ -39,13 +39,13 @@ make_table_test_item(const PackageRow &row, bool compact_view = true)
 }
 
 static int
-compare_table_test_rows(MainWindowUiState &widgets,
+compare_table_test_rows(PackageTableTestState &state,
                         const PackageRow &left,
                         const PackageRow &right,
                         PackageColumnKind kind)
 {
-  GObject *left_object = make_package_object(&widgets, left);
-  GObject *right_object = make_package_object(&widgets, right);
+  GObject *left_object = make_package_object(state.context, left);
+  GObject *right_object = make_package_object(state.context, right);
   int result =
       package_table_column_sorter_compare(left_object, right_object, GINT_TO_POINTER(static_cast<int>(kind) + 1));
   g_object_unref(left_object);
@@ -59,14 +59,14 @@ compare_table_test_rows(MainWindowUiState &widgets,
 TEST_CASE("Package table objects preserve copied and moved package rows")
 {
   reset_backend_globals();
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow row = make_table_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
   row.summary = "A package summary long enough to require allocated string storage";
   row.install_size = 4096;
 
-  GObject *copied = make_package_object(&widgets, row);
+  GObject *copied = make_package_object(state.context, row);
   REQUIRE(row.summary == "A package summary long enough to require allocated string storage");
-  GObject *moved = make_package_object(&widgets, std::move(row));
+  GObject *moved = make_package_object(state.context, std::move(row));
   const PackageRow *copied_row = package_row_from_object(copied);
   const PackageRow *moved_row = package_row_from_object(moved);
 
@@ -164,7 +164,7 @@ TEST_CASE("Package table Size column uses installed size for upgrade rows")
 TEST_CASE("Package table Size sorter compares numeric values")
 {
   reset_backend_globals();
-  MainWindowUiState widgets;
+  PackageTableTestState state;
 
   PackageRow small = make_table_test_row("small-1-1.x86_64", "small", "1", "1", "x86_64");
   PackageRow large = make_table_test_row("large-1-1.x86_64", "large", "1", "1", "x86_64");
@@ -172,9 +172,9 @@ TEST_CASE("Package table Size sorter compares numeric values")
   small.install_size = 9 * 1024 * 1024;
   large.install_size = 10 * 1024 * 1024;
 
-  REQUIRE(compare_table_test_rows(widgets, small, large, PackageColumnKind::SIZE) < 0);
-  REQUIRE(compare_table_test_rows(widgets, large, small, PackageColumnKind::SIZE) > 0);
-  REQUIRE(compare_table_test_rows(widgets, unknown, small, PackageColumnKind::SIZE) < 0);
+  REQUIRE(compare_table_test_rows(state, small, large, PackageColumnKind::SIZE) < 0);
+  REQUIRE(compare_table_test_rows(state, large, small, PackageColumnKind::SIZE) > 0);
+  REQUIRE(compare_table_test_rows(state, unknown, small, PackageColumnKind::SIZE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -543,11 +543,11 @@ TEST_CASE("Package table Version sorter uses stored item values")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   PackageRow right = make_table_test_row("right-2.0-1.x86_64", "right", "2.0", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -557,13 +557,13 @@ TEST_CASE("Package table Version sorter uses RPM version order")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.2.9-1.x86_64", "left", "1.2.9", "1", "x86_64");
   PackageRow right = make_table_test_row("right-1.2.10-1.x86_64", "right", "1.2.10", "1", "x86_64");
   left.is_newest_available = true;
   right.is_newest_available = true;
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -573,11 +573,11 @@ TEST_CASE("Package table Version sorter uses RPM epoch order")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-99.0-1.x86_64", "left", "99.0", "1", "x86_64", "0");
   PackageRow right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64", "1");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -587,11 +587,11 @@ TEST_CASE("Package table Version sorter handles RPM pre-release marker")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0~rc1-1.x86_64", "left", "1.0~rc1", "1", "x86_64");
   PackageRow right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -601,13 +601,13 @@ TEST_CASE("Package table Version sorter ignores Release")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("bravo-1.0-2.x86_64", "bravo", "1.0", "2", "x86_64");
   PackageRow right = make_table_test_row("alpha-1.0-10.x86_64", "alpha", "1.0", "10", "x86_64");
   left.is_newest_available = true;
   right.is_newest_available = true;
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) > 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) > 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -617,7 +617,7 @@ TEST_CASE("Package table Update Version sorter uses stored item values")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow installed_left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   PackageRow installed_right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed_left, installed_right });
@@ -625,7 +625,7 @@ TEST_CASE("Package table Update Version sorter uses stored item values")
   PackageRow left = make_table_test_row("left-1.2.9-1.x86_64", "left", "1.2.9", "1", "x86_64");
   PackageRow right = make_table_test_row("right-1.2.10-1.x86_64", "right", "1.2.10", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -635,7 +635,7 @@ TEST_CASE("Package table Update Version sorter ignores Update Release")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow installed_left = make_table_test_row("bravo-0.9-1.x86_64", "bravo", "0.9", "1", "x86_64");
   PackageRow installed_right = make_table_test_row("alpha-0.9-1.x86_64", "alpha", "0.9", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed_left, installed_right });
@@ -643,7 +643,7 @@ TEST_CASE("Package table Update Version sorter ignores Update Release")
   PackageRow left = make_table_test_row("bravo-1.0-2.x86_64", "bravo", "1.0", "2", "x86_64");
   PackageRow right = make_table_test_row("alpha-1.0-10.x86_64", "alpha", "1.0", "10", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_VERSION) > 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) > 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -653,7 +653,7 @@ TEST_CASE("Package table Update Version sorter uses candidate epoch")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   left.repo_candidate_relation = PackageRepoCandidateRelation::NEWER;
   left.set_repo_candidate({ .epoch = "0", .version = "99.0", .release = "1", .is_newest_available = true });
@@ -664,7 +664,7 @@ TEST_CASE("Package table Update Version sorter uses candidate epoch")
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ left, right });
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -674,7 +674,7 @@ TEST_CASE("Package table Update Version sorter uses daemon target epoch")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageTableRow left {
     .row = make_table_test_row("left-99.0-1.x86_64", "left", "99.0", "1", "x86_64", "0"),
     .daemon_upgrade = {},
@@ -705,8 +705,8 @@ TEST_CASE("Package table Update Version sorter uses daemon target epoch")
       .target = right_target,
   });
 
-  GObject *left_object = make_package_object(&widgets, left);
-  GObject *right_object = make_package_object(&widgets, right);
+  GObject *left_object = make_package_object(state.context, left);
+  GObject *right_object = make_package_object(state.context, right);
   int result = package_table_column_sorter_compare(
       left_object, right_object, GINT_TO_POINTER(static_cast<int>(PackageColumnKind::UPDATE_VERSION) + 1));
   g_object_unref(left_object);
@@ -722,14 +722,14 @@ TEST_CASE("Package table Update Version sorter keeps absent values first")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   PackageRow installed_right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed_right });
   PackageRow right = make_table_test_row("right-2.0-1.x86_64", "right", "2.0", "1", "x86_64");
   right.is_newest_available = true;
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -739,13 +739,13 @@ TEST_CASE("Package table Release sorter uses RPM version order")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-2.fc44.x86_64", "left", "1.0", "2.fc44", "x86_64");
   PackageRow right = make_table_test_row("right-1.0-10.fc44.x86_64", "right", "1.0", "10.fc44", "x86_64");
   left.is_newest_available = true;
   right.is_newest_available = true;
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -755,11 +755,11 @@ TEST_CASE("Package table Release sorter handles RPM pre-release marker")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-1~beta.x86_64", "left", "1.0", "1~beta", "x86_64");
   PackageRow right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -769,11 +769,11 @@ TEST_CASE("Package table Release sorter ignores Version and epoch")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-2.0-1.x86_64", "left", "2.0", "1", "x86_64", "1");
   PackageRow right = make_table_test_row("right-1.0-10.x86_64", "right", "1.0", "10", "x86_64", "0");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -783,7 +783,7 @@ TEST_CASE("Package table Update Release sorter uses RPM version order")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow installed_left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   PackageRow installed_right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed_left, installed_right });
@@ -791,7 +791,7 @@ TEST_CASE("Package table Update Release sorter uses RPM version order")
   PackageRow left = make_table_test_row("left-1.0-2.fc44.x86_64", "left", "1.0", "2.fc44", "x86_64");
   PackageRow right = make_table_test_row("right-1.0-10.fc44.x86_64", "right", "1.0", "10.fc44", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -801,7 +801,7 @@ TEST_CASE("Package table Update Release sorter ignores Update Version")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow installed_left = make_table_test_row("left-0.9-1.x86_64", "left", "0.9", "1", "x86_64");
   PackageRow installed_right = make_table_test_row("right-0.9-1.x86_64", "right", "0.9", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed_left, installed_right });
@@ -811,7 +811,7 @@ TEST_CASE("Package table Update Release sorter ignores Update Version")
   left.is_newest_available = true;
   right.is_newest_available = true;
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -821,13 +821,13 @@ TEST_CASE("Package table Repo sorter uses stored item values")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
   left.repo = "fedora";
   PackageRow right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
   right.repo = "updates";
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::REPO) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::REPO) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -837,15 +837,15 @@ TEST_CASE("Package table sorter falls back to name and NEVRA")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
   PackageRow right = make_table_test_row("other-1.0-1.x86_64", "other", "1.0", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 
   right.name = left.name;
   right.nevra = "demo-1.0-2.x86_64";
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -855,11 +855,11 @@ TEST_CASE("Package table sorter falls back after RPM-equal Version values")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow left = make_table_test_row("zulu-1.02-1.x86_64", "zulu", "1.02", "1", "x86_64");
   PackageRow right = make_table_test_row("alpha-1.2-1.x86_64", "alpha", "1.2", "1", "x86_64");
 
-  REQUIRE(compare_table_test_rows(widgets, left, right, PackageColumnKind::VERSION) > 0);
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) > 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -869,7 +869,7 @@ TEST_CASE("Package table sorter uses exact installed row EVR")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageRow older = make_table_test_row("demo-99.0-1.x86_64", "demo", "99.0", "1", "x86_64", "0");
   older.repo = "@System";
   PackageRow newer = make_table_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "1");
@@ -878,7 +878,7 @@ TEST_CASE("Package table sorter uses exact installed row EVR")
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ older, newer });
 
-  REQUIRE(compare_table_test_rows(widgets, older, comparison, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, older, comparison, PackageColumnKind::VERSION) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -888,9 +888,9 @@ TEST_CASE("Package table compact row sorter uses the projected installed EVR")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
-  widgets.query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
-  widgets.query_state.displayed_query.latest_only = true;
+  PackageTableTestState state;
+  state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  state.displayed_query.latest_only = true;
 
   PackageRow installed = make_table_test_row("demo-99.0-2.x86_64", "demo", "99.0", "2", "x86_64", "0");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
@@ -899,8 +899,8 @@ TEST_CASE("Package table compact row sorter uses the projected installed EVR")
   update.is_newest_available = true;
   PackageRow comparison = make_table_test_row("other-1.0-10.x86_64", "other", "1.0", "10", "x86_64", "1");
 
-  REQUIRE(compare_table_test_rows(widgets, update, comparison, PackageColumnKind::VERSION) < 0);
-  REQUIRE(compare_table_test_rows(widgets, update, comparison, PackageColumnKind::RELEASE) < 0);
+  REQUIRE(compare_table_test_rows(state, update, comparison, PackageColumnKind::VERSION) < 0);
+  REQUIRE(compare_table_test_rows(state, update, comparison, PackageColumnKind::RELEASE) < 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -909,15 +909,15 @@ TEST_CASE("Package table compact row sorter uses the projected installed EVR")
 TEST_CASE("Package table daemon row sorter keeps absent installed EVRs first")
 {
   reset_backend_globals();
-  MainWindowUiState widgets;
+  PackageTableTestState state;
   PackageTableRow daemon_row {
     .row = make_table_test_row("zulu-2.0-2.x86_64", "zulu", "2.0", "2", "x86_64", "1"),
     .daemon_upgrade = std::make_shared<DaemonUpgradeRowContext>(),
   };
   PackageRow ordinary = make_table_test_row("alpha-1.0-1.x86_64", "alpha", "1.0", "1", "x86_64");
 
-  GObject *daemon_object = make_package_object(&widgets, daemon_row);
-  GObject *ordinary_object = make_package_object(&widgets, ordinary);
+  GObject *daemon_object = make_package_object(state.context, daemon_row);
+  GObject *ordinary_object = make_package_object(state.context, ordinary);
   int version_result = package_table_column_sorter_compare(
       daemon_object, ordinary_object, GINT_TO_POINTER(static_cast<int>(PackageColumnKind::VERSION) + 1));
   int release_result = package_table_column_sorter_compare(
@@ -936,9 +936,9 @@ TEST_CASE("Package table sorter keeps existing item values after installed snaps
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
-  widgets.query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
-  widgets.query_state.displayed_query.latest_only = true;
+  PackageTableTestState state;
+  state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  state.displayed_query.latest_only = true;
 
   PackageRow installed = make_table_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
@@ -947,8 +947,8 @@ TEST_CASE("Package table sorter keeps existing item values after installed snaps
   update.is_newest_available = true;
   PackageRow comparison = make_table_test_row("other-1.2-1.x86_64", "other", "1.2", "1", "x86_64");
 
-  GObject *update_object = make_package_object(&widgets, update);
-  GObject *comparison_object = make_package_object(&widgets, comparison);
+  GObject *update_object = make_package_object(state.context, update);
+  GObject *comparison_object = make_package_object(state.context, comparison);
 
   installed.version = "1.3";
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });

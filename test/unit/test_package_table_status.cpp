@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_utils.hpp"
-#include "ui/common/widgets.hpp"
+#include "test_package_table_utils.hpp"
 #include "ui/package_table/package_table_status.hpp"
 #include "ui/package_table/package_table_view_internal.hpp"
 
@@ -27,7 +27,9 @@ make_status_test_row(const std::string &nevra,
 }
 
 static void
-require_stored_status_matches_pending_action(MainWindowUiState &widgets, PackageItem &item, const char *expected_text)
+require_stored_status_matches_pending_action(PackageTableTestState &table_state,
+                                             PackageItem &item,
+                                             const char *expected_text)
 {
   PackageTableRow table_row {
     .row = item.row,
@@ -35,21 +37,21 @@ require_stored_status_matches_pending_action(MainWindowUiState &widgets, Package
   };
 
   const bool exact_installonly_actions =
-      displayed_package_query_uses_exact_installonly_actions(widgets.query_state.displayed_query);
+      displayed_package_query_uses_exact_installonly_actions(table_state.displayed_query);
   PendingTransactionActionRows action_rows =
       pending_transaction_action_rows_for_selection_with_pending(table_row.row,
                                                                  table_row.upgrade_target(),
                                                                  table_row.upgrade_generation(),
                                                                  exact_installonly_actions,
-                                                                 widgets.transaction_state.actions);
+                                                                 table_state.pending_actions);
   PendingAction::Type action_type;
-  REQUIRE(package_table_pending_action_for_resolved_row(&widgets, table_row, action_rows, action_type));
+  REQUIRE(package_table_pending_action_for_resolved_row(table_state.context, table_row, action_rows, action_type));
 
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
   PackageInstallState install_state = item.upgrade_target() ? PackageInstallState::UPGRADEABLE : resolution.state;
   REQUIRE(std::string(package_table_pending_action_status_text(action_type, install_state)) == expected_text);
 
-  package_table_fill_item_status(&widgets, item, resolution);
+  package_table_fill_item_status(table_state.context, item, resolution);
   REQUIRE(std::string(item.status_text) == expected_text);
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == expected_text);
 }
@@ -58,30 +60,30 @@ require_stored_status_matches_pending_action(MainWindowUiState &widgets, Package
 // Mark the test table as a compact List Packages view.
 // -----------------------------------------------------------------------------
 static void
-set_compact_package_view(MainWindowUiState &widgets)
+set_compact_package_view(PackageTableTestState &table_state)
 {
-  widgets.query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
-  widgets.query_state.displayed_query.latest_only = true;
+  table_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  table_state.displayed_query.latest_only = true;
 }
 
 // -----------------------------------------------------------------------------
 // Mark the test table as an all-version List Packages view.
 // -----------------------------------------------------------------------------
 static void
-set_all_version_package_view(MainWindowUiState &widgets)
+set_all_version_package_view(PackageTableTestState &table_state)
 {
-  widgets.query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
-  widgets.query_state.displayed_query.latest_only = false;
+  table_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  table_state.displayed_query.latest_only = false;
 }
 
 // -----------------------------------------------------------------------------
 // Mark the test table as a List Installed view.
 // -----------------------------------------------------------------------------
 static void
-set_installed_package_view(MainWindowUiState &widgets)
+set_installed_package_view(PackageTableTestState &table_state)
 {
-  widgets.query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_INSTALLED;
-  widgets.query_state.displayed_query.latest_only = false;
+  table_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_INSTALLED;
+  table_state.displayed_query.latest_only = false;
 }
 
 // -----------------------------------------------------------------------------
@@ -91,8 +93,8 @@ TEST_CASE("Package table non-pending status matches resolved action rows")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
 
   PackageItem item;
   item.row = make_status_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
@@ -111,7 +113,7 @@ TEST_CASE("Package table non-pending status matches resolved action rows")
     PendingTransactionActionRows action_rows =
         pending_transaction_action_rows_for_resolved_selection(item.row, nullptr, 0, resolution, false);
 
-    package_table_fill_item_status(&widgets, item, resolution);
+    package_table_fill_item_status(table_state.context, item, resolution);
 
     REQUIRE(std::string(item.status_text) == package_table_status_text_for_resolved_row(table_row, action_rows, true));
     REQUIRE(item.status_rank == dnf_backend_get_install_state_sort_rank(state));
@@ -127,7 +129,8 @@ TEST_CASE("Package table non-pending status works without window state")
   InstalledPackageResolution resolution;
   resolution.state = PackageInstallState::AVAILABLE;
 
-  package_table_fill_item_status(nullptr, item, resolution);
+  PackageTableTestState table_state;
+  package_table_fill_item_status(table_state.context, item, resolution);
 
   REQUIRE(std::string(item.status_text) == "Available");
   REQUIRE(item.status_rank == dnf_backend_get_install_state_sort_rank(PackageInstallState::AVAILABLE));
@@ -140,14 +143,14 @@ TEST_CASE("Package table pending install status is shared")
 {
   reset_backend_globals();
 
-  MainWindowUiState widgets;
+  PackageTableTestState table_state;
   PackageItem item;
   item.row = make_status_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
-  widgets.transaction_state.actions = {
+  table_state.pending_actions = {
     { PendingAction::INSTALL, item.row.nevra, item.row.nevra },
   };
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Install");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Install");
 }
 
 // -----------------------------------------------------------------------------
@@ -164,19 +167,19 @@ TEST_CASE("Package table installonly update action shows pending install status"
   update.is_newest_available = true;
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
 
   PackageItem item;
   item.row = update;
 
   PendingTransactionActionRows action_rows = pending_transaction_action_rows_for_selection(item.row, nullptr, 0, true);
-  REQUIRE(pending_transaction_mark_install_side_action(widgets.transaction_state.actions, action_rows));
+  REQUIRE(pending_transaction_mark_install_side_action(table_state.pending_actions, action_rows));
 
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
   REQUIRE(resolution.state == PackageInstallState::UPGRADEABLE);
 
-  package_table_fill_item_status(&widgets, item, resolution);
+  package_table_fill_item_status(table_state.context, item, resolution);
   REQUIRE(std::string(item.status_text) == "Pending Install");
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Install");
 }
@@ -198,18 +201,18 @@ TEST_CASE("Package table compact installonly row preserves pending exact install
   update.is_newest_available = true;
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
 
   PendingTransactionActionRows exact_rows = pending_transaction_action_rows_for_selection(update, nullptr, 0, true);
-  REQUIRE(pending_transaction_mark_install_side_action(widgets.transaction_state.actions, exact_rows));
+  REQUIRE(pending_transaction_mark_install_side_action(table_state.pending_actions, exact_rows));
 
-  set_compact_package_view(widgets);
+  set_compact_package_view(table_state);
   PackageItem item;
   item.row = installed;
 
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
-  package_table_fill_item_status(&widgets, item, resolution);
+  package_table_fill_item_status(table_state.context, item, resolution);
 
   REQUIRE(std::string(item.status_text) == "Pending Install");
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Install");
@@ -232,19 +235,19 @@ TEST_CASE("Package table exact installonly row preserves pending upgrade status"
   update.is_newest_available = true;
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_compact_package_view(widgets);
+  PackageTableTestState table_state;
+  set_compact_package_view(table_state);
 
   PendingTransactionActionRows compact_rows =
       pending_transaction_action_rows_for_selection(installed, nullptr, 0, false);
-  REQUIRE(pending_transaction_mark_install_side_action(widgets.transaction_state.actions, compact_rows));
+  REQUIRE(pending_transaction_mark_install_side_action(table_state.pending_actions, compact_rows));
 
-  set_all_version_package_view(widgets);
+  set_all_version_package_view(table_state);
   PackageItem item;
   item.row = update;
 
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
-  package_table_fill_item_status(&widgets, item, resolution);
+  package_table_fill_item_status(table_state.context, item, resolution);
 
   REQUIRE(std::string(item.status_text) == "Pending Upgrade");
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Upgrade");
@@ -264,9 +267,9 @@ TEST_CASE("Package table downgradeable status is shared")
   PackageItem item;
   item.row = older;
 
-  MainWindowUiState widgets;
+  PackageTableTestState table_state;
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
-  package_table_fill_item_status(&widgets, item, resolution);
+  package_table_fill_item_status(table_state.context, item, resolution);
 
   REQUIRE(std::string(item.status_text) == "Older in repository");
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Older in repository");
@@ -284,16 +287,16 @@ TEST_CASE("Package table pending upgrade status uses resolved install row")
   installed.set_repo_candidate({ .nevra = "demo-2.0-1.x86_64", .is_newest_available = true });
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_compact_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_compact_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::UPGRADE, installed.repo_candidate->nevra, "demo.x86_64" },
   };
 
   PackageItem item;
   item.row = installed;
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Upgrade");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
 // -----------------------------------------------------------------------------
@@ -312,9 +315,9 @@ TEST_CASE("Package table all-version pending upgrade status uses exact row")
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::UPGRADE, update.nevra, "demo.x86_64", update.name_arch_key() },
   };
 
@@ -327,20 +330,20 @@ TEST_CASE("Package table all-version pending upgrade status uses exact row")
                                                                  installed_table_row.upgrade_target(),
                                                                  installed_table_row.upgrade_generation(),
                                                                  false,
-                                                                 widgets.transaction_state.actions);
+                                                                 table_state.pending_actions);
 
   PendingAction::Type action_type;
-  REQUIRE_FALSE(
-      package_table_pending_action_for_resolved_row(&widgets, installed_table_row, installed_action_rows, action_type));
+  REQUIRE_FALSE(package_table_pending_action_for_resolved_row(
+      table_state.context, installed_table_row, installed_action_rows, action_type));
 
   PackageItem installed_item;
   installed_item.row = installed;
-  package_table_fill_item_status(&widgets, installed_item, dnf_backend_resolve_installed_package(installed));
+  package_table_fill_item_status(table_state.context, installed_item, dnf_backend_resolve_installed_package(installed));
   REQUIRE(std::string(installed_item.status_text) == "Installed, update available");
 
   PackageItem update_item;
   update_item.row = update;
-  require_stored_status_matches_pending_action(widgets, update_item, "Pending Upgrade");
+  require_stored_status_matches_pending_action(table_state, update_item, "Pending Upgrade");
 }
 
 // -----------------------------------------------------------------------------
@@ -354,9 +357,9 @@ TEST_CASE("Package table pending upgrade does not match downgrade row")
   PackageRow older = make_status_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::UPGRADE, installed.nevra, "demo.x86_64", installed.name_arch_key() },
   };
 
@@ -370,8 +373,8 @@ TEST_CASE("Package table pending upgrade does not match downgrade row")
   REQUIRE(older_action_rows.install_is_downgrade);
 
   PendingAction::Type action_type;
-  REQUIRE_FALSE(
-      package_table_pending_action_for_resolved_row(&widgets, older_table_row, older_action_rows, action_type));
+  REQUIRE_FALSE(package_table_pending_action_for_resolved_row(
+      table_state.context, older_table_row, older_action_rows, action_type));
 }
 
 // -----------------------------------------------------------------------------
@@ -390,16 +393,16 @@ TEST_CASE("Package table all-version upgrade status separates installed and avai
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
 
   PackageItem installed_item;
   installed_item.row = installed;
-  package_table_fill_item_status(&widgets, installed_item, dnf_backend_resolve_installed_package(installed));
+  package_table_fill_item_status(table_state.context, installed_item, dnf_backend_resolve_installed_package(installed));
 
   PackageItem update_item;
   update_item.row = update;
-  package_table_fill_item_status(&widgets, update_item, dnf_backend_resolve_installed_package(update));
+  package_table_fill_item_status(table_state.context, update_item, dnf_backend_resolve_installed_package(update));
 
   REQUIRE(std::string(installed_item.status_text) == "Installed, update available");
   REQUIRE(std::string(update_item.status_text) == "Available update");
@@ -418,12 +421,12 @@ TEST_CASE("Package table compact upgrade status keeps stream label")
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_compact_package_view(widgets);
+  PackageTableTestState table_state;
+  set_compact_package_view(table_state);
 
   PackageItem item;
   item.row = installed;
-  package_table_fill_item_status(&widgets, item, dnf_backend_resolve_installed_package(installed));
+  package_table_fill_item_status(table_state.context, item, dnf_backend_resolve_installed_package(installed));
 
   REQUIRE(std::string(item.status_text) == "Newer in repository");
 }
@@ -441,19 +444,19 @@ TEST_CASE("Package table list installed upgrade status uses installed row")
 
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_installed_package_view(widgets);
+  PackageTableTestState table_state;
+  set_installed_package_view(table_state);
 
   PackageItem item;
   item.row = installed;
-  package_table_fill_item_status(&widgets, item, dnf_backend_resolve_installed_package(installed));
+  package_table_fill_item_status(table_state.context, item, dnf_backend_resolve_installed_package(installed));
   REQUIRE(std::string(item.status_text) == "Newer in repository");
 
-  widgets.transaction_state.actions = {
+  table_state.pending_actions = {
     { PendingAction::UPGRADE, installed.repo_candidate->nevra, "demo.x86_64", installed.name_arch_key() },
   };
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Upgrade");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
 // -----------------------------------------------------------------------------
@@ -467,18 +470,18 @@ TEST_CASE("Package table compact update row shows pending removal")
   PackageRow update = make_status_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_compact_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_compact_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::REMOVE, installed.nevra, installed.nevra },
   };
 
   PackageItem item;
   item.row = update;
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Removal");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Removal");
   item.row = installed;
-  require_stored_status_matches_pending_action(widgets, item, "Pending Removal");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Removal");
 }
 
 // -----------------------------------------------------------------------------
@@ -492,18 +495,18 @@ TEST_CASE("Package table compact update row shows pending reinstall")
   PackageRow update = make_status_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_compact_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_compact_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::REINSTALL, installed.nevra, installed.nevra },
   };
 
   PackageItem item;
   item.row = update;
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Reinstall");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Reinstall");
   item.row = installed;
-  require_stored_status_matches_pending_action(widgets, item, "Pending Reinstall");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Reinstall");
 }
 
 // -----------------------------------------------------------------------------
@@ -517,8 +520,8 @@ TEST_CASE("Package table pending status keeps exact installed NEVRAs separate")
   PackageRow newer = make_status_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ older, newer });
 
-  MainWindowUiState widgets;
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  table_state.pending_actions = {
     { PendingAction::REMOVE, newer.nevra, newer.nevra },
   };
 
@@ -530,7 +533,8 @@ TEST_CASE("Package table pending status keeps exact installed NEVRAs separate")
   PendingTransactionActionRows action_rows = pending_transaction_action_rows_for_selection(
       table_row.row, table_row.upgrade_target(), table_row.upgrade_generation(), false);
   PendingAction::Type action_type;
-  REQUIRE_FALSE(package_table_pending_action_for_resolved_row(&widgets, table_row, action_rows, action_type));
+  REQUIRE_FALSE(
+      package_table_pending_action_for_resolved_row(table_state.context, table_row, action_rows, action_type));
 }
 
 // -----------------------------------------------------------------------------
@@ -545,9 +549,9 @@ TEST_CASE("Package table pending removal status does not leak to exact available
   PackageRow intermediate = make_status_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::REMOVE, installed.nevra, installed.nevra, installed.name_arch_key() },
   };
 
@@ -560,7 +564,8 @@ TEST_CASE("Package table pending removal status does not leak to exact available
     PendingTransactionActionRows action_rows = pending_transaction_action_rows_for_selection(
         table_row.row, table_row.upgrade_target(), table_row.upgrade_generation(), false);
     PendingAction::Type action_type;
-    REQUIRE_FALSE(package_table_pending_action_for_resolved_row(&widgets, table_row, action_rows, action_type));
+    REQUIRE_FALSE(
+        package_table_pending_action_for_resolved_row(table_state.context, table_row, action_rows, action_type));
   }
 }
 
@@ -576,9 +581,9 @@ TEST_CASE("Package table pending reinstall status does not leak to exact availab
   PackageRow intermediate = make_status_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64");
   dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
 
-  MainWindowUiState widgets;
-  set_all_version_package_view(widgets);
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  set_all_version_package_view(table_state);
+  table_state.pending_actions = {
     { PendingAction::REINSTALL, installed.nevra, installed.nevra, installed.name_arch_key() },
   };
 
@@ -591,7 +596,8 @@ TEST_CASE("Package table pending reinstall status does not leak to exact availab
     PendingTransactionActionRows action_rows = pending_transaction_action_rows_for_selection(
         table_row.row, table_row.upgrade_target(), table_row.upgrade_generation(), false);
     PendingAction::Type action_type;
-    REQUIRE_FALSE(package_table_pending_action_for_resolved_row(&widgets, table_row, action_rows, action_type));
+    REQUIRE_FALSE(
+        package_table_pending_action_for_resolved_row(table_state.context, table_row, action_rows, action_type));
   }
 }
 
@@ -611,8 +617,8 @@ TEST_CASE("Package table daemon upgrade pending status is shared")
   target.full_nevra = target.nevra;
   target.repo_id = "updates";
 
-  MainWindowUiState widgets;
-  widgets.transaction_state.actions = {
+  PackageTableTestState table_state;
+  table_state.pending_actions = {
     { PendingAction::UPGRADE, target.nevra, target.upgrade_spec() },
   };
 
@@ -622,7 +628,7 @@ TEST_CASE("Package table daemon upgrade pending status is shared")
       .target = target,
   });
 
-  require_stored_status_matches_pending_action(widgets, item, "Pending Upgrade");
+  require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
 // -----------------------------------------------------------------------------

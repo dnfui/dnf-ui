@@ -157,7 +157,7 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
   package_query_clear_duration_label(widgets);
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(widgets, std::vector<PackageRow> {});
+  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
   package_details_reset_details_view(widgets);
   ui_helpers_set_status(widgets->query.status_label, status_message, "red");
 }
@@ -529,7 +529,7 @@ refresh_package_table_statuses_after_apply(MainWindowUiState *widgets)
 #ifdef DNFUI_DEBUG_TRACE
   const gint64 started_at_us = g_get_monotonic_time();
 #endif
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
 #ifdef DNFUI_DEBUG_TRACE
   DNFUI_TRACE("Post-apply package table status refresh done elapsed_ms=%lld", elapsed_ms_since(started_at_us));
 #endif
@@ -661,7 +661,7 @@ start_apply_transaction(MainWindowUiState *widgets)
           if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::NONE) {
             widgets->transaction_state.failed_apply_exact_nevra = widgets->results.selected_nevra;
           }
-          package_table_fill_package_view(widgets, std::vector<PackageRow> {});
+          package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
           package_details_reset_details_view(widgets);
           window_update_action_availability(widgets);
           ui_helpers_set_status(

@@ -62,11 +62,11 @@ bool
 build_visible_table_csv(MainWindowUiState *widgets, std::string &csv_out)
 {
   csv_out.clear();
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!widgets || !widgets->table.list_scroller) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(widgets->table.list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return false;
   }
@@ -199,7 +199,7 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
 void
 package_table_export_visible_rows_to_csv(MainWindowUiState *widgets, GtkWindow *parent)
 {
-  if (package_table_quick_filter_is_pending(widgets)) {
+  if (widgets && package_table_quick_filter_is_pending(&widgets->table)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for package filtering to finish."), "blue");
     return;
   }

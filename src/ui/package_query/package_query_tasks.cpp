@@ -264,8 +264,10 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       widgets->results.selected_nevra.clear();
     }
     const size_t count = packages->size();
-    package_table_fill_package_view(
-        widgets, std::move(*packages), count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
+    package_table_fill_package_view(&widgets->table,
+                                    std::move(*packages),
+                                    widgets->results.selected_nevra,
+                                    count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
     std::string msg = unneeded_only
         ? dnfui_i18n_format_count(count, "Found %zu unneeded package.", "Found %zu unneeded packages.")
         : dnfui_i18n_format_count(count, "Found %zu installed package.", "Found %zu installed packages.");
@@ -350,8 +352,10 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       widgets->results.selected_nevra.clear();
     }
     const size_t count = packages->size();
-    package_table_fill_package_view(
-        widgets, std::move(*packages), count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
+    package_table_fill_package_view(&widgets->table,
+                                    std::move(*packages),
+                                    widgets->results.selected_nevra,
+                                    count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
     std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, "green");
     package_query_show_duration_label(widgets, _("List Packages"), td ? td->started_at_us : 0);
@@ -564,8 +568,10 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
       widgets->results.selected_nevra.clear();
     }
     const size_t count = rows.size();
-    package_table_fill_package_view(
-        widgets, std::move(rows), count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
+    package_table_fill_package_view(&widgets->table,
+                                    std::move(rows),
+                                    widgets->results.selected_nevra,
+                                    count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
     std::string msg = dnfui_i18n_format_count(count, "Found %zu upgradable package.", "Found %zu upgradable packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, count == 0 ? "gray" : "green");
     package_query_show_duration_label(widgets, _("List Upgradable"), td ? td->started_at_us : 0);
@@ -580,7 +586,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     widgets->results.selected_nevra.clear();
     package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_UPGRADEABLE);
     std::vector<PackageRow> empty_packages;
-    package_table_fill_package_view(widgets, std::move(empty_packages));
+    package_table_fill_package_view(&widgets->table, std::move(empty_packages), widgets->results.selected_nevra);
     package_query_finish_results_refresh(widgets);
     ui_helpers_set_status(
         widgets->query.status_label, error ? error->message : _("Error listing upgradable packages."), "red");
@@ -683,8 +689,9 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       widgets->results.selected_nevra.clear();
     }
     const size_t count = result->packages.size();
-    package_table_fill_package_view(widgets,
+    package_table_fill_package_view(&widgets->table,
                                     std::move(result->packages),
+                                    widgets->results.selected_nevra,
                                     count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
     std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
     if (installed_only) {
@@ -786,8 +793,10 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
   if (packages) {
     widgets->results.selected_nevra = packages->empty() ? "" : task_nevra;
     const size_t count = packages->size();
-    package_table_fill_package_view(
-        widgets, std::move(*packages), count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
+    package_table_fill_package_view(&widgets->table,
+                                    std::move(*packages),
+                                    widgets->results.selected_nevra,
+                                    count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
     package_query_show_duration_label(widgets, _("Refresh"), td ? td->started_at_us : 0);
     package_query_finish_results_refresh(widgets);
   } else {

@@ -14,8 +14,6 @@
 #include <memory>
 #include <string>
 
-struct MainWindowUiState;
-
 struct PackageTableSortEvr {
   bool present = false;
   std::string epoch;
@@ -51,14 +49,14 @@ struct PackageItem {
   }
 };
 
-GObject *make_package_object(MainWindowUiState *widgets, PackageRow row);
-GObject *make_package_object(MainWindowUiState *widgets, PackageTableRow row);
+GObject *make_package_object(const PackageTableStatusContext &context, PackageRow row);
+GObject *make_package_object(const PackageTableStatusContext &context, PackageTableRow row);
 const PackageItem *package_item_from_object(GObject *obj);
 bool package_table_quick_filter_matches(const PackageRow &row, const char *folded_text);
 PackageItem *mutable_package_item_from_object(GObject *obj);
 const PackageRow *package_row_from_object(GObject *obj);
 PackageTableRow package_table_row_from_item(const PackageItem &item);
-void package_table_fill_item_status(MainWindowUiState *widgets,
+void package_table_fill_item_status(const PackageTableStatusContext &context,
                                     PackageItem &item,
                                     const InstalledPackageResolution &resolution);
 void package_table_fill_item_display_values(PackageItem &item,

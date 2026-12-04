@@ -70,7 +70,7 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
   const bool refresh_available =
       repository_busy ? !repository_stopping && !apply_busy : query_idle && transaction_available;
   gtk_widget_set_sensitive(GTK_WIDGET(query.refresh_button), refresh_available);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.list_scroller), !backend_blocked);
+  gtk_widget_set_sensitive(GTK_WIDGET(widgets->table.list_scroller), !backend_blocked);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.install_button),
                            transaction_available && transaction.selection_can_install);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.remove_button),

@@ -41,20 +41,15 @@ struct PackageQueryWidgets {
 };
 
 // -----------------------------------------------------------------------------
-// Package list view, details panel, and current selection state
+// Details panel and current selection state
 // -----------------------------------------------------------------------------
 struct PackageResultsWidgets {
-  GtkScrolledWindow *list_scroller = nullptr;
-  GtkSearchBar *quick_filter_bar = nullptr;
-  GtkSearchEntry *quick_filter_entry = nullptr;
-  PackageTableCallbacks table_callbacks;
   GtkPaned *inner_paned = nullptr;
   PackageDetailsView details;
   std::vector<PackageRequirementLink> requirement_links;
   int pressed_requirement_start = -1;
   int pressed_requirement_x = 0;
   int pressed_requirement_y = 0;
-  GtkLabel *count_label = nullptr;
   std::string selected_nevra;
   std::string details_query_nevra;
   std::string changelog_query_nevra;
@@ -98,6 +93,7 @@ struct MainWindowUiState : std::enable_shared_from_this<MainWindowUiState> {
   PendingTransactionWidgets transaction_widgets;
   PendingTransactionState transaction_state;
   PackageQueryState query_state;
+  PackageTableView table { query_state.displayed_query, transaction_state.actions };
   MainWindowState window_state;
 };
 

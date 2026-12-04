@@ -11,7 +11,6 @@
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/package_table/package_table_view_internal.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
-#include "ui/common/widgets.hpp"
 
 #include <set>
 #include <string>
@@ -19,7 +18,7 @@
 #include <vector>
 
 static void update_pending_action_css_for_cell(GtkWidget *cell,
-                                               MainWindowUiState *widgets,
+                                               PackageTableView *table,
                                                const PackageTableRow &row,
                                                const PendingTransactionActionRows &action_rows);
 
@@ -27,10 +26,10 @@ static void update_pending_action_css_for_cell(GtkWidget *cell,
 // Report the selected row or the loss of selection to the window.
 // -----------------------------------------------------------------------------
 static void
-notify_selection_changed(MainWindowUiState *widgets, const PackageTableRow *selected)
+notify_selection_changed(PackageTableView *table, const PackageTableRow *selected)
 {
-  if (widgets->results.table_callbacks.selection_changed) {
-    widgets->results.table_callbacks.selection_changed(selected);
+  if (table->callbacks.selection_changed) {
+    table->callbacks.selection_changed(selected);
   }
 }
 
@@ -38,9 +37,9 @@ notify_selection_changed(MainWindowUiState *widgets, const PackageTableRow *sele
 // Return the filter model attached to the current package table.
 // -----------------------------------------------------------------------------
 static GtkFilterListModel *
-package_table_quick_filter_model(MainWindowUiState *widgets)
+package_table_quick_filter_model(PackageTableView *table)
 {
-  GtkWidget *view = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *view = gtk_scrolled_window_get_child(table->list_scroller);
   if (!GTK_IS_COLUMN_VIEW(view)) {
     return nullptr;
   }
@@ -54,13 +53,13 @@ package_table_quick_filter_model(MainWindowUiState *widgets)
 // Return true while the package filter is still processing results.
 // -----------------------------------------------------------------------------
 bool
-package_table_quick_filter_is_pending(MainWindowUiState *widgets)
+package_table_quick_filter_is_pending(PackageTableView *table)
 {
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return false;
   }
 
-  GtkFilterListModel *model = package_table_quick_filter_model(widgets);
+  GtkFilterListModel *model = package_table_quick_filter_model(table);
   return model && gtk_filter_list_model_get_pending(model) > 0;
 }
 
@@ -68,9 +67,9 @@ package_table_quick_filter_is_pending(MainWindowUiState *widgets)
 // Update the count of packages shown by the filter.
 // -----------------------------------------------------------------------------
 static void
-update_quick_filter_count(MainWindowUiState *widgets)
+update_quick_filter_count(PackageTableView *table)
 {
-  GtkFilterListModel *model = package_table_quick_filter_model(widgets);
+  GtkFilterListModel *model = package_table_quick_filter_model(table);
   if (!model) {
     return;
   }
@@ -86,19 +85,19 @@ update_quick_filter_count(MainWindowUiState *widgets)
   } else {
     text = dnfui_i18n_format_two_counts(matching, total, "Item: %zu of %zu", "Items: %zu of %zu");
   }
-  gtk_label_set_text(widgets->results.count_label, text.c_str());
+  gtk_label_set_text(table->count_label, text.c_str());
 }
 
 static void
 on_quick_filter_items_changed(GListModel *, guint, guint, guint, gpointer user_data)
 {
-  update_quick_filter_count(static_cast<MainWindowUiState *>(user_data));
+  update_quick_filter_count(static_cast<PackageTableView *>(user_data));
 }
 
 static void
 on_quick_filter_pending_changed(GObject *, GParamSpec *, gpointer user_data)
 {
-  update_quick_filter_count(static_cast<MainWindowUiState *>(user_data));
+  update_quick_filter_count(static_cast<PackageTableView *>(user_data));
 }
 
 // -----------------------------------------------------------------------------
@@ -119,12 +118,12 @@ quick_filter_matches(gpointer object, gpointer user_data)
 void
 package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
 {
-  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  PackageTableView *table = static_cast<PackageTableView *>(user_data);
   const char *text = gtk_editable_get_text(editable);
   g_object_set_data_full(
       G_OBJECT(editable), "dnfui-package-quick-filter-text", *text ? g_utf8_casefold(text, -1) : nullptr, g_free);
 
-  GtkFilterListModel *model = package_table_quick_filter_model(widgets);
+  GtkFilterListModel *model = package_table_quick_filter_model(table);
   if (!model) {
     return;
   }
@@ -139,7 +138,7 @@ package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
     gtk_filter_list_model_set_filter(model, filter);
     g_object_unref(filter);
   }
-  update_quick_filter_count(widgets);
+  update_quick_filter_count(table);
 }
 
 // -----------------------------------------------------------------------------
@@ -148,9 +147,9 @@ package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
 void
 package_table_on_quick_filter_mode_changed(GObject *bar, GParamSpec *, gpointer user_data)
 {
-  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  PackageTableView *table = static_cast<PackageTableView *>(user_data);
   if (!gtk_search_bar_get_search_mode(GTK_SEARCH_BAR(bar))) {
-    gtk_editable_set_text(GTK_EDITABLE(widgets->results.quick_filter_entry), "");
+    gtk_editable_set_text(GTK_EDITABLE(table->quick_filter_entry), "");
   }
 }
 
@@ -158,18 +157,18 @@ package_table_on_quick_filter_mode_changed(GObject *bar, GParamSpec *, gpointer 
 // Hide the filter before replacing a package table.
 // -----------------------------------------------------------------------------
 static void
-reset_quick_filter(MainWindowUiState *widgets)
+reset_quick_filter(PackageTableView *table)
 {
-  gtk_search_bar_set_key_capture_widget(widgets->results.quick_filter_bar, nullptr);
-  gtk_search_bar_set_search_mode(widgets->results.quick_filter_bar, FALSE);
-  gtk_editable_set_text(GTK_EDITABLE(widgets->results.quick_filter_entry), "");
+  gtk_search_bar_set_key_capture_widget(table->quick_filter_bar, nullptr);
+  gtk_search_bar_set_search_mode(table->quick_filter_bar, FALSE);
+  gtk_editable_set_text(GTK_EDITABLE(table->quick_filter_entry), "");
 }
 
 // -----------------------------------------------------------------------------
 // Refresh stored package status values without changing the GTK model.
 // -----------------------------------------------------------------------------
 static void
-refresh_model_status_values(GtkColumnView *view, MainWindowUiState *widgets)
+refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
 {
   GtkSelectionModel *model = gtk_column_view_get_model(view);
   if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
@@ -187,7 +186,7 @@ refresh_model_status_values(GtkColumnView *view, MainWindowUiState *widgets)
     PackageItem *item = mutable_package_item_from_object(obj);
     if (item) {
       InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item->row);
-      package_table_fill_item_status(widgets, *item, resolution);
+      package_table_fill_item_status(table->status, *item, resolution);
     }
     g_object_unref(obj);
   }
@@ -197,7 +196,7 @@ refresh_model_status_values(GtkColumnView *view, MainWindowUiState *widgets)
 // Refresh status cells and pending row colors currently realized by the virtualized view.
 // -----------------------------------------------------------------------------
 static void
-refresh_visible_status_labels(GtkWidget *widget, MainWindowUiState *widgets)
+refresh_visible_status_labels(GtkWidget *widget, PackageTableView *table)
 {
   if (!widget) {
     return;
@@ -206,21 +205,21 @@ refresh_visible_status_labels(GtkWidget *widget, MainWindowUiState *widgets)
   PackageTableRow *row = static_cast<PackageTableRow *>(g_object_get_data(G_OBJECT(widget), "package-context-row"));
   if (row) {
     const bool exact_installonly_actions =
-        displayed_package_query_uses_exact_installonly_actions(widgets->query_state.displayed_query);
+        displayed_package_query_uses_exact_installonly_actions(table->status.displayed_query);
     PendingTransactionActionRows action_rows =
         pending_transaction_action_rows_for_selection_with_pending(row->row,
                                                                    row->upgrade_target(),
                                                                    row->upgrade_generation(),
                                                                    exact_installonly_actions,
-                                                                   widgets->transaction_state.actions);
-    update_pending_action_css_for_cell(widget, widgets, *row, action_rows);
+                                                                   table->status.pending_actions);
+    update_pending_action_css_for_cell(widget, table, *row, action_rows);
     if (g_object_get_data(G_OBJECT(widget), "package-status-cell")) {
-      package_table_update_resolved_status_label(widget, widgets, *row, action_rows);
+      package_table_update_resolved_status_label(widget, table->status, *row, action_rows);
     }
   }
 
   for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
-    refresh_visible_status_labels(child, widgets);
+    refresh_visible_status_labels(child, table);
   }
 }
 
@@ -415,12 +414,12 @@ clear_pending_row_css_for_cell(GtkWidget *cell)
 // Return the pending row CSS class for one package row.
 // -----------------------------------------------------------------------------
 static const char *
-pending_row_css_class(MainWindowUiState *widgets,
+pending_row_css_class(PackageTableView *table,
                       const PackageTableRow &row,
                       const PendingTransactionActionRows &action_rows)
 {
   PendingAction::Type action_type;
-  if (!package_table_pending_action_for_resolved_row(widgets, row, action_rows, action_type)) {
+  if (!package_table_pending_action_for_resolved_row(table->status, row, action_rows, action_type)) {
     return nullptr;
   }
 
@@ -446,11 +445,11 @@ pending_row_css_class(MainWindowUiState *widgets,
 // -----------------------------------------------------------------------------
 static void
 update_pending_action_css_for_cell(GtkWidget *cell,
-                                   MainWindowUiState *widgets,
+                                   PackageTableView *table,
                                    const PackageTableRow &row,
                                    const PendingTransactionActionRows &action_rows)
 {
-  const char *pending_class = pending_row_css_class(widgets, row, action_rows);
+  const char *pending_class = pending_row_css_class(table, row, action_rows);
   GtkWidget *target = table_cell_color_target(cell);
 
   clear_pending_row_css(cell);
@@ -654,11 +653,11 @@ package_table_apply_column_visibility(GtkColumnView *view)
 // Build one text column for the package table.
 // -----------------------------------------------------------------------------
 static GtkColumnViewColumn *
-create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinition &definition)
+create_text_column(PackageTableView *table, const PackageTableColumnDefinition &definition)
 {
   GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
   g_object_set_data(G_OBJECT(factory), "package-column-kind", GINT_TO_POINTER(static_cast<int>(definition.kind)));
-  g_object_set_data(G_OBJECT(factory), "package-table-widgets", widgets);
+  g_object_set_data(G_OBJECT(factory), "package-table-view-state", table);
 
   g_signal_connect(
       factory,
@@ -703,7 +702,7 @@ create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinitio
         g_signal_connect(context_click,
                          "pressed",
                          G_CALLBACK(+[](GtkGestureClick *gesture, int, double x, double y, gpointer user_data) {
-                           MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+                           PackageTableView *table = static_cast<PackageTableView *>(user_data);
                            GtkWidget *cell = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
                            PackageTableRow *row =
                                static_cast<PackageTableRow *>(g_object_get_data(G_OBJECT(cell), "package-context-row"));
@@ -716,16 +715,16 @@ create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinitio
                              return;
                            }
 
-                           if (!widgets->results.table_callbacks.context_menu_requested) {
+                           if (!table->callbacks.context_menu_requested) {
                              return;
                            }
 
                            PackageTableRow selected = *row;
                            if (select_package_table_row(GTK_COLUMN_VIEW(view), selected.row.nevra)) {
-                             widgets->results.table_callbacks.context_menu_requested(cell, selected, x, y);
+                             table->callbacks.context_menu_requested(cell, selected, x, y);
                            }
                          }),
-                         g_object_get_data(G_OBJECT(factory), "package-table-widgets"));
+                         g_object_get_data(G_OBJECT(factory), "package-table-view-state"));
         gtk_widget_add_controller(cell, GTK_EVENT_CONTROLLER(context_click));
 
         gtk_list_item_set_child(item, cell);
@@ -740,8 +739,8 @@ create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinitio
   g_signal_connect(factory,
                    "bind",
                    G_CALLBACK(+[](GtkSignalListItemFactory *factory, GtkListItem *item, gpointer) {
-                     MainWindowUiState *widgets = static_cast<MainWindowUiState *>(
-                         g_object_get_data(G_OBJECT(factory), "package-table-widgets"));
+                     PackageTableView *table = static_cast<PackageTableView *>(
+                         g_object_get_data(G_OBJECT(factory), "package-table-view-state"));
                      PackageColumnKind kind = static_cast<PackageColumnKind>(
                          GPOINTER_TO_INT(g_object_get_data(G_OBJECT(factory), "package-column-kind")));
 
@@ -769,16 +768,16 @@ create_text_column(MainWindowUiState *widgets, const PackageTableColumnDefinitio
                          });
 
                      const bool exact_installonly_actions =
-                         displayed_package_query_uses_exact_installonly_actions(widgets->query_state.displayed_query);
+                         displayed_package_query_uses_exact_installonly_actions(table->status.displayed_query);
                      PendingTransactionActionRows action_rows =
                          pending_transaction_action_rows_for_selection_with_pending(table_row.row,
                                                                                     table_row.upgrade_target(),
                                                                                     table_row.upgrade_generation(),
                                                                                     exact_installonly_actions,
-                                                                                    widgets->transaction_state.actions);
-                     update_pending_action_css_for_cell(frame, widgets, table_row, action_rows);
+                                                                                    table->status.pending_actions);
+                     update_pending_action_css_for_cell(frame, table, table_row, action_rows);
                      if (kind == PackageColumnKind::STATUS) {
-                       package_table_update_resolved_status_label(cell, widgets, table_row, action_rows);
+                       package_table_update_resolved_status_label(cell, table->status, table_row, action_rows);
                      } else {
                        std::string text = package_table_column_text(*package_item, kind);
                        gtk_label_set_text(GTK_LABEL(label), text.c_str());
@@ -820,13 +819,13 @@ append_package_column(GtkColumnView *view, GtkColumnViewColumn *column)
 // Read the current primary package table sort before rebuilding the GTK view.
 // -----------------------------------------------------------------------------
 static bool
-get_package_view_sort_state(MainWindowUiState *widgets, PackageColumnKind &out_kind, GtkSortType &out_order)
+get_package_view_sort_state(PackageTableView *table, PackageColumnKind &out_kind, GtkSortType &out_order)
 {
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return false;
   }
@@ -880,13 +879,13 @@ restore_package_view_sort_state(GtkColumnView *view, PackageColumnKind kind, Gtk
 // Return the selected package table row from the current package table.
 // -----------------------------------------------------------------------------
 bool
-package_table_get_selected_package(MainWindowUiState *widgets, PackageTableRow &out_pkg)
+package_table_get_selected_package(PackageTableView *table, PackageTableRow &out_pkg)
 {
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return false;
   }
@@ -921,14 +920,14 @@ package_table_get_selected_package(MainWindowUiState *widgets, PackageTableRow &
 // Return all package table rows currently displayed in the package table.
 // -----------------------------------------------------------------------------
 std::vector<PackageTableRow>
-package_table_get_displayed_packages(MainWindowUiState *widgets)
+package_table_get_displayed_packages(PackageTableView *table)
 {
   std::vector<PackageTableRow> rows;
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return rows;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return rows;
   }
@@ -962,32 +961,32 @@ package_table_get_displayed_packages(MainWindowUiState *widgets)
 // Refresh package status text and colors without rebuilding the package table.
 // -----------------------------------------------------------------------------
 void
-package_table_refresh_statuses(MainWindowUiState *widgets)
+package_table_refresh_statuses(PackageTableView *table)
 {
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return;
   }
 
-  refresh_model_status_values(GTK_COLUMN_VIEW(child), widgets);
-  refresh_visible_status_labels(child, widgets);
+  refresh_model_status_values(GTK_COLUMN_VIEW(child), table);
+  refresh_visible_status_labels(child, table);
 }
 
 // -----------------------------------------------------------------------------
 // Return true when one package table column is visible in the current GTK view.
 // -----------------------------------------------------------------------------
 bool
-package_table_column_is_visible(MainWindowUiState *widgets, PackageColumnKind kind)
+package_table_column_is_visible(PackageTableView *table, PackageColumnKind kind)
 {
-  if (!widgets || !widgets->results.list_scroller) {
+  if (!table || !table->list_scroller) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
   if (!child || !GTK_IS_COLUMN_VIEW(child)) {
     return false;
   }
@@ -1011,7 +1010,7 @@ package_table_column_is_visible(MainWindowUiState *widgets, PackageColumnKind ki
 // Change one package table column setting and update the current table if shown.
 // -----------------------------------------------------------------------------
 PackageTableColumnChangeResult
-package_table_set_column_visible(MainWindowUiState *widgets, const char *column_id, bool visible)
+package_table_set_column_visible(PackageTableView *table, const char *column_id, bool visible)
 {
   if (!package_table_column_definition_by_id(column_id)) {
     return PackageTableColumnChangeResult::UNKNOWN_COLUMN;
@@ -1026,8 +1025,8 @@ package_table_set_column_visible(MainWindowUiState *widgets, const char *column_
     return PackageTableColumnChangeResult::SAVE_FAILED;
   }
 
-  if (widgets && widgets->results.list_scroller) {
-    GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  if (table && table->list_scroller) {
+    GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
     if (child && GTK_IS_COLUMN_VIEW(child)) {
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
@@ -1040,14 +1039,14 @@ package_table_set_column_visible(MainWindowUiState *widgets, const char *column_
 // Reset package table columns to their default visibility and update the table.
 // -----------------------------------------------------------------------------
 bool
-package_table_reset_columns_to_default(MainWindowUiState *widgets)
+package_table_reset_columns_to_default(PackageTableView *table)
 {
   if (!package_table_reset_visible_column_ids()) {
     return false;
   }
 
-  if (widgets && widgets->results.list_scroller) {
-    GtkWidget *child = gtk_scrolled_window_get_child(widgets->results.list_scroller);
+  if (table && table->list_scroller) {
+    GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
     if (child && GTK_IS_COLUMN_VIEW(child)) {
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
@@ -1056,12 +1055,13 @@ package_table_reset_columns_to_default(MainWindowUiState *widgets)
 }
 
 static void
-finish_package_table_view(MainWindowUiState *widgets,
+finish_package_table_view(PackageTableView *table,
                           GListStore *store,
                           size_t item_count,
                           PackageColumnKind sort_kind,
                           GtkSortType sort_order,
-                          bool have_sort_state)
+                          bool have_sort_state,
+                          const std::string &restore_nevra)
 {
   GtkColumnView *view = GTK_COLUMN_VIEW(gtk_column_view_new(nullptr));
   gtk_widget_add_css_class(GTK_WIDGET(view), "package-table-view");
@@ -1072,7 +1072,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   gtk_column_view_set_show_column_separators(view, FALSE);
 
   for (const auto &column : package_table_column_definitions()) {
-    append_package_column(view, create_text_column(widgets, column));
+    append_package_column(view, create_text_column(table, column));
   }
   package_table_apply_column_visibility(view);
 
@@ -1080,8 +1080,8 @@ finish_package_table_view(MainWindowUiState *widgets,
   GtkFilterListModel *filtered_model = gtk_filter_list_model_new(nullptr, nullptr);
   gtk_filter_list_model_set_model(filtered_model, G_LIST_MODEL(store));
   gtk_filter_list_model_set_incremental(filtered_model, TRUE);
-  g_signal_connect(filtered_model, "items-changed", G_CALLBACK(on_quick_filter_items_changed), widgets);
-  g_signal_connect(filtered_model, "notify::pending", G_CALLBACK(on_quick_filter_pending_changed), widgets);
+  g_signal_connect(filtered_model, "items-changed", G_CALLBACK(on_quick_filter_items_changed), table);
+  g_signal_connect(filtered_model, "notify::pending", G_CALLBACK(on_quick_filter_pending_changed), table);
   g_object_unref(store);
 
   GtkSortListModel *sort_model = gtk_sort_list_model_new(nullptr, nullptr);
@@ -1098,11 +1098,11 @@ finish_package_table_view(MainWindowUiState *widgets,
   g_signal_connect(sel,
                    "selection-changed",
                    G_CALLBACK(+[](GtkSingleSelection *self, guint, guint, gpointer user_data) {
-                     MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+                     PackageTableView *table = static_cast<PackageTableView *>(user_data);
                      guint index = gtk_single_selection_get_selected(self);
 
                      if (index == GTK_INVALID_LIST_POSITION) {
-                       notify_selection_changed(widgets, nullptr);
+                       notify_selection_changed(table, nullptr);
                        return;
                      }
 
@@ -1110,15 +1110,15 @@ finish_package_table_view(MainWindowUiState *widgets,
                      const PackageItem *item = package_item_from_object(obj);
                      if (!item) {
                        g_object_unref(obj);
-                       notify_selection_changed(widgets, nullptr);
+                       notify_selection_changed(table, nullptr);
                        return;
                      }
 
                      PackageTableRow selected = package_table_row_from_item(*item);
                      g_object_unref(obj);
-                     notify_selection_changed(widgets, &selected);
+                     notify_selection_changed(table, &selected);
                    }),
-                   widgets);
+                   table);
 
   gtk_column_view_set_model(view, GTK_SELECTION_MODEL(sel));
 
@@ -1129,7 +1129,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   g_signal_connect(view,
                    "activate",
                    G_CALLBACK(+[](GtkColumnView *self, guint position, gpointer user_data) {
-                     MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+                     PackageTableView *table = static_cast<PackageTableView *>(user_data);
                      GtkSelectionModel *model = gtk_column_view_get_model(self);
                      if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
                        return;
@@ -1156,29 +1156,29 @@ finish_package_table_view(MainWindowUiState *widgets,
                      gtk_single_selection_set_selected(sel, position);
                      g_object_unref(obj);
 
-                     if (widgets->results.table_callbacks.row_activated) {
-                       widgets->results.table_callbacks.row_activated(row);
+                     if (table->callbacks.row_activated) {
+                       table->callbacks.row_activated(row);
                      }
                    }),
-                   widgets);
+                   table);
 
-  gtk_scrolled_window_set_child(widgets->results.list_scroller, GTK_WIDGET(view));
-  gtk_search_bar_set_key_capture_widget(widgets->results.quick_filter_bar, GTK_WIDGET(view));
+  gtk_scrolled_window_set_child(table->list_scroller, GTK_WIDGET(view));
+  gtk_search_bar_set_key_capture_widget(table->quick_filter_bar, GTK_WIDGET(view));
 
   // Update count label
   std::string count_msg = dnfui_i18n_format_count(item_count, "Item: %zu", "Items: %zu");
-  gtk_label_set_text(widgets->results.count_label, count_msg.c_str());
+  gtk_label_set_text(table->count_label, count_msg.c_str());
 
   // Restore selection when the same package is still present after a refresh.
   bool restored = false;
-  if (!widgets->results.selected_nevra.empty()) {
+  if (!restore_nevra.empty()) {
     GListModel *selected_model = gtk_single_selection_get_model(sel);
     guint n_items = g_list_model_get_n_items(selected_model);
 
     for (guint i = 0; i < n_items; ++i) {
       GObject *obj = G_OBJECT(g_list_model_get_item(selected_model, i));
       const PackageRow *row = package_row_from_object(obj);
-      bool match = row && row->nevra == widgets->results.selected_nevra;
+      bool match = row && row->nevra == restore_nevra;
       g_object_unref(obj);
 
       if (match) {
@@ -1190,7 +1190,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   }
 
   if (!restored) {
-    notify_selection_changed(widgets, nullptr);
+    notify_selection_changed(table, nullptr);
   }
 
   g_object_unref(sort_model);
@@ -1204,27 +1204,30 @@ finish_package_table_view(MainWindowUiState *widgets,
 // -----------------------------------------------------------------------------
 template <typename Row>
 static void
-fill_package_view(MainWindowUiState *widgets, std::vector<Row> items, PackageTableEmptyState empty_state)
+fill_package_view(PackageTableView *table,
+                  std::vector<Row> items,
+                  const std::string &restore_nevra,
+                  PackageTableEmptyState empty_state)
 {
-  reset_quick_filter(widgets);
+  reset_quick_filter(table);
   if (items.empty()) {
-    gtk_scrolled_window_set_child(widgets->results.list_scroller, create_empty_package_view(empty_state));
-    gtk_label_set_text(widgets->results.count_label, _("Items: 0"));
-    notify_selection_changed(widgets, nullptr);
+    gtk_scrolled_window_set_child(table->list_scroller, create_empty_package_view(empty_state));
+    gtk_label_set_text(table->count_label, _("Items: 0"));
+    notify_selection_changed(table, nullptr);
     return;
   }
 
   PackageColumnKind sort_kind = PackageColumnKind::STATUS;
   GtkSortType sort_order = GTK_SORT_ASCENDING;
-  bool have_sort_state = get_package_view_sort_state(widgets, sort_kind, sort_order);
+  bool have_sort_state = get_package_view_sort_state(table, sort_kind, sort_order);
 
   // Release the old table before allocating the new row model.
   // Large package lists otherwise keep the old and new row objects alive at the same time.
-  gtk_scrolled_window_set_child(widgets->results.list_scroller, nullptr);
+  gtk_scrolled_window_set_child(table->list_scroller, nullptr);
 
   GListStore *store = g_list_store_new(G_TYPE_OBJECT);
   for (auto &row : items) {
-    GObject *obj = make_package_object(widgets, std::move(row));
+    GObject *obj = make_package_object(table->status, std::move(row));
     g_list_store_append(store, obj);
     g_object_unref(obj);
   }
@@ -1233,15 +1236,16 @@ fill_package_view(MainWindowUiState *widgets, std::vector<Row> items, PackageTab
   // The row data now belongs to the store. Release the vector storage before building the view.
   items = std::vector<Row>();
 
-  finish_package_table_view(widgets, store, item_count, sort_kind, sort_order, have_sort_state);
+  finish_package_table_view(table, store, item_count, sort_kind, sort_order, have_sort_state, restore_nevra);
 }
 
 void
-package_table_fill_package_view(MainWindowUiState *widgets,
+package_table_fill_package_view(PackageTableView *table,
                                 std::vector<PackageRow> items,
+                                const std::string &restore_nevra,
                                 PackageTableEmptyState empty_state)
 {
-  fill_package_view(widgets, std::move(items), empty_state);
+  fill_package_view(table, std::move(items), restore_nevra, empty_state);
 }
 
 // -----------------------------------------------------------------------------
@@ -1250,13 +1254,14 @@ package_table_fill_package_view(MainWindowUiState *widgets,
 // Preserves the selected NEVRA across list refreshes when possible.
 // -----------------------------------------------------------------------------
 void
-package_table_fill_package_view(MainWindowUiState *widgets,
+package_table_fill_package_view(PackageTableView *table,
                                 std::vector<PackageTableRow> items,
+                                const std::string &restore_nevra,
                                 PackageTableEmptyState empty_state)
 {
   // Release the old table before allocating the new row model.
   // Large package lists otherwise keep the old and new row objects alive at the same time.
-  fill_package_view(widgets, std::move(items), empty_state);
+  fill_package_view(table, std::move(items), restore_nevra, empty_state);
 }
 
 // -----------------------------------------------------------------------------

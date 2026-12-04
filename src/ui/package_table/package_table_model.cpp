@@ -6,7 +6,6 @@
 #include "ui/package_table/package_table_view_internal.hpp"
 
 #include "ui/package_table/package_table_status.hpp"
-#include "ui/common/widgets.hpp"
 
 #include <utility>
 
@@ -64,25 +63,25 @@ sort_evr_from_daemon_target(const DaemonUpgradeTarget &target)
 // Return true when the current table uses compact package rows.
 // -----------------------------------------------------------------------------
 static bool
-package_table_uses_compact_rows(const MainWindowUiState *widgets)
+package_table_uses_compact_rows(const PackageTableStatusContext &context)
 {
-  return widgets && displayed_package_query_uses_compact_rows(widgets->query_state.displayed_query);
+  return displayed_package_query_uses_compact_rows(context.displayed_query);
 }
 
 // -----------------------------------------------------------------------------
 // Return true when the current table shows exact available repository rows.
 // -----------------------------------------------------------------------------
 static bool
-package_table_uses_exact_available_rows(const MainWindowUiState *widgets)
+package_table_uses_exact_available_rows(const PackageTableStatusContext &context)
 {
-  return widgets && displayed_package_query_uses_exact_available_rows(widgets->query_state.displayed_query);
+  return displayed_package_query_uses_exact_available_rows(context.displayed_query);
 }
 
 // -----------------------------------------------------------------------------
 // Snapshot the visible status text and its sort order for one package row.
 // -----------------------------------------------------------------------------
 void
-package_table_fill_item_status(MainWindowUiState *widgets,
+package_table_fill_item_status(const PackageTableStatusContext &context,
                                PackageItem &item,
                                const InstalledPackageResolution &resolution)
 {
@@ -91,8 +90,8 @@ package_table_fill_item_status(MainWindowUiState *widgets,
   PackageInstallState install_state = item.upgrade_target() ? PackageInstallState::UPGRADEABLE : resolution.state;
   item.status_rank = dnf_backend_get_install_state_sort_rank(install_state);
 
-  const bool exact_available_rows = package_table_uses_exact_available_rows(widgets);
-  const bool has_pending_actions = widgets && !widgets->transaction_state.actions.empty();
+  const bool exact_available_rows = package_table_uses_exact_available_rows(context);
+  const bool has_pending_actions = !context.pending_actions.empty();
 
   // Only exact upgrade rows and pending actions need resolved transaction rows.
   if (!has_pending_actions && (!exact_available_rows || install_state != PackageInstallState::UPGRADEABLE)) {
@@ -105,12 +104,12 @@ package_table_fill_item_status(MainWindowUiState *widgets,
     .daemon_upgrade = item.daemon_upgrade,
   };
   const bool exact_installonly_actions =
-      widgets && displayed_package_query_uses_exact_installonly_actions(widgets->query_state.displayed_query);
-  const std::vector<PendingAction> &actions = widgets->transaction_state.actions;
+      displayed_package_query_uses_exact_installonly_actions(context.displayed_query);
+  const std::vector<PendingAction> &actions = context.pending_actions;
   PendingTransactionActionRows action_rows = pending_transaction_action_rows_for_resolved_selection_with_pending(
       item.row, item.upgrade_target(), table_row.upgrade_generation(), resolution, exact_installonly_actions, actions);
   PendingAction::Type action_type;
-  if (package_table_pending_action_for_resolved_row(widgets, table_row, action_rows, action_type)) {
+  if (package_table_pending_action_for_resolved_row(context, table_row, action_rows, action_type)) {
     item.status_text = package_table_pending_action_status_text(action_type, install_state);
     return;
   }
@@ -205,14 +204,14 @@ package_table_fill_item_display_values(PackageItem &item,
 // Wrap one package row in a GObject so GTK list models can sort and select it.
 // -----------------------------------------------------------------------------
 GObject *
-make_package_object(MainWindowUiState *widgets, PackageRow row)
+make_package_object(const PackageTableStatusContext &context, PackageRow row)
 {
   GObject *obj = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
   auto *item = new PackageItem;
   item->row = std::move(row);
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item->row);
-  package_table_fill_item_display_values(*item, resolution, package_table_uses_compact_rows(widgets));
-  package_table_fill_item_status(widgets, *item, resolution);
+  package_table_fill_item_display_values(*item, resolution, package_table_uses_compact_rows(context));
+  package_table_fill_item_status(context, *item, resolution);
   g_object_set_qdata_full(obj, package_row_quark(), item, +[](gpointer p) { delete static_cast<PackageItem *>(p); });
 
   return obj;
@@ -222,15 +221,15 @@ make_package_object(MainWindowUiState *widgets, PackageRow row)
 // Wrap one package row in a GObject so the ColumnView can sort and select rows without owning backend data directly.
 // -----------------------------------------------------------------------------
 GObject *
-make_package_object(MainWindowUiState *widgets, PackageTableRow row)
+make_package_object(const PackageTableStatusContext &context, PackageTableRow row)
 {
   GObject *obj = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
   auto *item = new PackageItem;
   item->row = std::move(row.row);
   item->daemon_upgrade = std::move(row.daemon_upgrade);
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item->row);
-  package_table_fill_item_display_values(*item, resolution, package_table_uses_compact_rows(widgets));
-  package_table_fill_item_status(widgets, *item, resolution);
+  package_table_fill_item_display_values(*item, resolution, package_table_uses_compact_rows(context));
+  package_table_fill_item_status(context, *item, resolution);
   g_object_set_qdata_full(obj, package_row_quark(), item, +[](gpointer p) { delete static_cast<PackageItem *>(p); });
 
   return obj;

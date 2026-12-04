@@ -89,7 +89,7 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
 
   // Read the selected package from the current package table.
   PackageTableRow selected;
-  if (!package_table_get_selected_package(widgets, selected)) {
+  if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
     return;
   }
@@ -150,7 +150,7 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   pending_transaction_invalidate_service_preview(widgets);
 
   // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 }
 
@@ -167,7 +167,7 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
 
   // Read the selected package from the current package table.
   PackageTableRow selected;
-  if (!package_table_get_selected_package(widgets, selected)) {
+  if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
     return;
   }
@@ -210,7 +210,7 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
   pending_transaction_invalidate_service_preview(widgets);
 
   // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 }
 
@@ -226,7 +226,7 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
   }
 
   PackageTableRow selected;
-  if (!package_table_get_selected_package(widgets, selected)) {
+  if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
     return;
   }
@@ -273,7 +273,7 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
 
   pending_transaction_invalidate_service_preview(widgets);
 
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 }
 
@@ -290,7 +290,7 @@ pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
     ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
     return false;
   }
-  if (package_table_quick_filter_is_pending(widgets)) {
+  if (package_table_quick_filter_is_pending(&widgets->table)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for package filtering to finish."), "blue");
     return false;
   }
@@ -309,7 +309,7 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
     return;
   }
 
-  std::vector<PackageTableRow> rows = package_table_get_displayed_packages(widgets);
+  std::vector<PackageTableRow> rows = package_table_get_displayed_packages(&widgets->table);
   const bool projects_upgrade_actions =
       displayed_package_query_projects_upgrade_actions(widgets->query_state.displayed_query);
   const bool exact_installonly_actions =
@@ -334,7 +334,7 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
 
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_tab(widgets);
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 
   std::string msg = dnfui_i18n_format_count(marked_count, "Marked %zu listed upgrade.", "Marked %zu listed upgrades.");
@@ -351,7 +351,7 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
     return;
   }
 
-  std::vector<PackageTableRow> rows = package_table_get_displayed_packages(widgets);
+  std::vector<PackageTableRow> rows = package_table_get_displayed_packages(&widgets->table);
   size_t marked_count = 0;
   for (const auto &row : rows) {
     PendingTransactionSelectionActions selection =
@@ -372,7 +372,7 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
 
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_tab(widgets);
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 
   std::string msg =
@@ -402,7 +402,7 @@ pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_d
   pending_transaction_refresh_pending_tab(widgets);
 
   // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(widgets);
+  package_table_refresh_statuses(&widgets->table);
   package_selection_refresh_actions(widgets);
 
   std::string msg = dnfui_i18n_format_count(count, "Cleared %zu pending action.", "Cleared %zu pending actions.");

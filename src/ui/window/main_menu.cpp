@@ -414,7 +414,7 @@ on_menu_column_visibility_changed(GSimpleAction *action, GVariant *value, gpoint
   }
 
   gboolean visible = g_variant_get_boolean(value);
-  switch (package_table_set_column_visible(data->widgets, column_id.c_str(), visible)) {
+  switch (package_table_set_column_visible(&data->widgets->table, column_id.c_str(), visible)) {
   case PackageTableColumnChangeResult::SAVED:
     package_selection_refresh_actions(data->widgets);
     g_simple_action_set_state(action, value);
@@ -442,7 +442,7 @@ on_menu_restore_default_columns(GSimpleAction *, GVariant *, gpointer user_data)
     return;
   }
 
-  if (!package_table_reset_columns_to_default(data->widgets)) {
+  if (!package_table_reset_columns_to_default(&data->widgets->table)) {
     ui_helpers_set_status(data->widgets->query.status_label, _("Could not save package table columns."), "red");
     return;
   }

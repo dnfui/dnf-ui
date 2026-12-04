@@ -7,7 +7,6 @@
 
 #include "i18n.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
-#include "ui/common/widgets.hpp"
 
 #include <string>
 
@@ -79,34 +78,34 @@ status_cell_icon(GtkWidget *cell)
 // Return true when the current table may show installed-row actions on update rows.
 // -----------------------------------------------------------------------------
 static bool
-displayed_view_projects_installed_actions(const MainWindowUiState *widgets)
+displayed_view_projects_installed_actions(const PackageTableStatusContext &context)
 {
-  return widgets && displayed_package_query_uses_compact_rows(widgets->query_state.displayed_query);
+  return displayed_package_query_uses_compact_rows(context.displayed_query);
 }
 
 // -----------------------------------------------------------------------------
 // Return true when the current table may show upgrade actions on installed rows.
 // -----------------------------------------------------------------------------
 static bool
-displayed_view_projects_upgrade_actions(const MainWindowUiState *widgets)
+displayed_view_projects_upgrade_actions(const PackageTableStatusContext &context)
 {
-  return widgets && displayed_package_query_projects_upgrade_actions(widgets->query_state.displayed_query);
+  return displayed_package_query_projects_upgrade_actions(context.displayed_query);
 }
 
 // -----------------------------------------------------------------------------
 // Return true when the current table shows exact available repository rows.
 // -----------------------------------------------------------------------------
 static bool
-displayed_view_uses_exact_available_rows(const MainWindowUiState *widgets)
+displayed_view_uses_exact_available_rows(const PackageTableStatusContext &context)
 {
-  return widgets && displayed_package_query_uses_exact_available_rows(widgets->query_state.displayed_query);
+  return displayed_package_query_uses_exact_available_rows(context.displayed_query);
 }
 
 // -----------------------------------------------------------------------------
 // Return true when one pending action matches one package table row.
 // -----------------------------------------------------------------------------
 static bool
-pending_action_matches_row(const MainWindowUiState *widgets,
+pending_action_matches_row(const PackageTableStatusContext &context,
                            const PendingAction &action,
                            const PackageTableRow &row,
                            const PendingTransactionActionRows &action_rows)
@@ -117,7 +116,7 @@ pending_action_matches_row(const MainWindowUiState *widgets,
     }
 
     return pending_transaction_selection_allows_installed_action(
-        row.row, action_rows, displayed_view_projects_installed_actions(widgets));
+        row.row, action_rows, displayed_view_projects_installed_actions(context));
   }
 
   if (action.type == PendingAction::INSTALL || action.type == PendingAction::DOWNGRADE) {
@@ -148,12 +147,12 @@ pending_action_matches_row(const MainWindowUiState *widgets,
 
   if (action_rows.has_install_row && action.nevra == action_rows.install_row.nevra) {
     return pending_transaction_selection_allows_install_action(
-        row.row, action_rows, displayed_view_projects_upgrade_actions(widgets));
+        row.row, action_rows, displayed_view_projects_upgrade_actions(context));
   }
 
   if (action_rows.has_installed_row && action.nevra == action_rows.installed_row.nevra) {
     return pending_transaction_selection_allows_install_action(
-        row.row, action_rows, displayed_view_projects_upgrade_actions(widgets));
+        row.row, action_rows, displayed_view_projects_upgrade_actions(context));
   }
 
   return false;
@@ -163,13 +162,13 @@ pending_action_matches_row(const MainWindowUiState *widgets,
 // Return the pending action for one package table row.
 // -----------------------------------------------------------------------------
 bool
-package_table_pending_action_for_resolved_row(MainWindowUiState *widgets,
+package_table_pending_action_for_resolved_row(const PackageTableStatusContext &context,
                                               const PackageTableRow &row,
                                               const PendingTransactionActionRows &action_rows,
                                               PendingAction::Type &out_type)
 {
-  for (const auto &action : widgets->transaction_state.actions) {
-    if (pending_action_matches_row(widgets, action, row, action_rows)) {
+  for (const auto &action : context.pending_actions) {
+    if (pending_action_matches_row(context, action, row, action_rows)) {
       out_type = action.type;
       return true;
     }
@@ -359,20 +358,20 @@ package_table_clear_pending_action_css(GtkWidget *cell)
 // -----------------------------------------------------------------------------
 void
 package_table_update_resolved_status_label(GtkWidget *cell,
-                                           MainWindowUiState *widgets,
+                                           const PackageTableStatusContext &context,
                                            const PackageTableRow &row,
                                            const PendingTransactionActionRows &action_rows)
 {
-  const bool exact_available_rows = displayed_view_uses_exact_available_rows(widgets);
+  const bool exact_available_rows = displayed_view_uses_exact_available_rows(context);
   const char *text = package_table_status_text_for_resolved_row(row, action_rows, exact_available_rows);
   std::optional<PendingAction::Type> pending_action;
   PendingAction::Type action_type;
-  if (package_table_pending_action_for_resolved_row(widgets, row, action_rows, action_type)) {
+  if (package_table_pending_action_for_resolved_row(context, row, action_rows, action_type)) {
     pending_action = action_type;
     text = package_table_pending_action_status_text(action_type, action_rows.state);
   }
 
-  package_table_apply_resolved_status_label(cell, widgets, row, action_rows, text, pending_action);
+  package_table_apply_resolved_status_label(cell, context, row, action_rows, text, pending_action);
 }
 
 // -----------------------------------------------------------------------------
@@ -380,14 +379,14 @@ package_table_update_resolved_status_label(GtkWidget *cell,
 // -----------------------------------------------------------------------------
 void
 package_table_apply_resolved_status_label(GtkWidget *cell,
-                                          MainWindowUiState *widgets,
+                                          const PackageTableStatusContext &context,
                                           const PackageTableRow &row,
                                           const PendingTransactionActionRows &action_rows,
                                           const char *text,
                                           std::optional<PendingAction::Type> pending_action)
 {
   PackageInstallState install_state = action_rows.state;
-  const bool exact_available_rows = displayed_view_uses_exact_available_rows(widgets);
+  const bool exact_available_rows = displayed_view_uses_exact_available_rows(context);
 
   GtkWidget *label = status_cell_label(cell);
   gtk_label_set_text(GTK_LABEL(label), text);

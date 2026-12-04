@@ -85,7 +85,7 @@ package_selection_refresh_actions(MainWindowUiState *widgets)
   }
 
   PackageTableRow selected;
-  if (widgets->results.selected_nevra.empty() || !package_table_get_selected_package(widgets, selected) ||
+  if (widgets->results.selected_nevra.empty() || !package_table_get_selected_package(&widgets->table, selected) ||
       selected.row.nevra != widgets->results.selected_nevra) {
     package_details_clear_status(widgets);
     update_selection_buttons(widgets, {});

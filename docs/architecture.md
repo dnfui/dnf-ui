@@ -113,7 +113,8 @@ The window layout is built in [main_window_layout.cpp](../src/ui/window/main_win
 The details panel builds its widgets in [package_details_view.cpp](../src/ui/details/package_details_view.cpp).
 [package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) resolves the selected package
 and coordinates the details panel and transaction buttons. The package table reports selection, activation,
-and context menu requests through callbacks supplied by the main window.
+and context menu requests through callbacks supplied by the main window. The table has its own view state and
+reads the displayed query and pending actions through a narrow status context.
 [window_action_availability.cpp](../src/ui/window/window_action_availability.cpp) applies operation and selection
 restrictions together. Controllers handle each part of the
 window, using shared widget state from [widgets.hpp](../src/ui/common/widgets.hpp).
