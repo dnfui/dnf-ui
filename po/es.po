@@ -398,6 +398,18 @@ msgstr "Repositorio"
 msgid "Installed From"
 msgstr "Instalado desde"
 
+msgid "Installed On"
+msgstr "Instalado el"
+
+msgid "Project Website"
+msgstr "Sitio web del proyecto"
+
+msgid "License"
+msgstr "Licencia"
+
+msgid "Source RPM"
+msgstr "RPM de origen"
+
 msgid "Install Size"
 msgstr "Tamaño instalado"
 

@@ -32,6 +32,7 @@ struct InfoTaskData {
   std::string selected_nevra;
   std::string details_query_nevra;
   std::optional<PackageRow> upgrade_row_override;
+  unsigned long long upgrade_download_size = 0;
   PackageDetailsContext details_context = PackageDetailsContext::INSTALLED_CONTEXT;
   uint64_t generation;
 };
@@ -156,6 +157,39 @@ set_details_text(GtkTextBuffer *buffer, const char *text)
   }
 
   gtk_text_buffer_set_text(buffer, text ? text : "", -1);
+}
+
+// -----------------------------------------------------------------------------
+// Make the project website a link when the package supplies a web address.
+// -----------------------------------------------------------------------------
+static void
+set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
+{
+  if (info.project_website_length == 0) {
+    gtk_label_set_text(label, info.name.empty() ? info.full_text.c_str() : info.common.c_str());
+    return;
+  }
+
+  const std::string website = info.common.substr(info.project_website_offset, info.project_website_length);
+  GUri *uri = g_uri_parse(website.c_str(), G_URI_FLAGS_ENCODED, nullptr);
+  bool is_web_address = false;
+  if (uri) {
+    const char *scheme = g_uri_get_scheme(uri);
+    const char *host = g_uri_get_host(uri);
+    is_web_address = host && *host && (g_str_equal(scheme, "http") || g_str_equal(scheme, "https"));
+    g_uri_unref(uri);
+  }
+  if (!is_web_address) {
+    gtk_label_set_text(label, info.common.c_str());
+    return;
+  }
+
+  const std::string before = info.common.substr(0, info.project_website_offset);
+  const std::string after = info.common.substr(info.project_website_offset + info.project_website_length);
+  char *markup = g_markup_printf_escaped(
+      "%s<a href=\"%s\">%s</a>%s", before.c_str(), website.c_str(), website.c_str(), after.c_str());
+  gtk_label_set_markup(label, markup);
+  g_free(markup);
 }
 
 static void
@@ -464,8 +498,10 @@ static std::optional<PackageRow>
 package_details_upgrade_override_for_selection(const PackageTableRow &selected,
                                                const InstalledPackageResolution &resolution)
 {
-  if (selected.upgrade_target()) {
-    return selected.row;
+  if (const DaemonUpgradeTarget *target = selected.upgrade_target()) {
+    PackageRow update_row = selected.row;
+    update_row.repo = target->repo_id;
+    return update_row;
   }
 
   const auto *candidate = selected.row.repo_candidate.get();
@@ -513,7 +549,7 @@ package_details_reset_details_view(MainWindowUiState *widgets)
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
   set_details_text(widgets->results.description_buffer, _("Select a package for details."));
-  set_details_text(widgets->results.details_buffer, _("Select a package for details."));
+  gtk_label_set_text(widgets->results.details_label, _("Select a package for details."));
   set_files_text(widgets->results.files_model, _("Select an installed package to view its file list."));
   set_details_text(widgets->results.deps_buffer, _("Select a package to view dependencies."));
   set_details_text(widgets->results.changelog_buffer, _("Select a package to view its changelog."));
@@ -664,7 +700,8 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
     PackageInfoPresentation info =
         dnf_backend_get_package_info_presentation(td ? td->details_query_nevra : "",
                                                   td ? td->details_context : PackageDetailsContext::INSTALLED_CONTEXT,
-                                                  upgrade_row_override);
+                                                  upgrade_row_override,
+                                                  td ? td->upgrade_download_size : 0);
     DNFUI_TRACE("Package info details loaded nevra=%s bytes=%zu",
                 td ? td->details_query_nevra.c_str() : "",
                 info.full_text.size());
@@ -731,7 +768,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
   if (!info) {
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error loading info."), "red");
     set_details_text(widgets->results.description_buffer, error ? error->message : _("Error loading info."));
-    set_details_text(widgets->results.details_buffer, error ? error->message : _("Error loading info."));
+    gtk_label_set_text(widgets->results.details_label, error ? error->message : _("Error loading info."));
     if (error) {
       g_error_free(error);
     }
@@ -742,8 +779,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
   set_package_description_header(widgets, info->name, info->summary);
   set_details_text(widgets->results.description_buffer,
                    info->name.empty() ? info->full_text.c_str() : info->description.c_str());
-  set_details_text(widgets->results.details_buffer,
-                   info->name.empty() ? info->full_text.c_str() : info->common.c_str());
+  set_package_details_label(widgets->results.details_label, *info);
   if (!info->name.empty()) {
     set_package_copy_button_sensitive(widgets, true);
   }
@@ -988,12 +1024,11 @@ package_details_load_selected_package_info(MainWindowUiState *widgets, const Pac
   PackageDetailsContext details_context = package_details_context_for_selection(widgets, selected, selected_resolution);
   std::optional<PackageRow> upgrade_row_override =
       package_details_upgrade_override_for_selection(selected, selected_resolution);
-  if (const DaemonUpgradeTarget *target = selected.upgrade_target()) {
-    if (!target->nevra.empty()) {
-      changelog_query_nevra = target->nevra;
-    }
+  const DaemonUpgradeTarget *target = selected.upgrade_target();
+  if (target && !target->nevra.empty()) {
+    changelog_query_nevra = target->nevra;
   }
-  if (selected.upgrade_target() && selected_resolution.has_installed_row) {
+  if (target && selected_resolution.has_installed_row) {
     details_query_nevra = selected_resolution.installed_row.nevra;
   }
 
@@ -1011,7 +1046,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets, const Pac
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
   set_details_text(widgets->results.description_buffer, _("Fetching package info..."));
-  set_details_text(widgets->results.details_buffer, _("Fetching package info..."));
+  gtk_label_set_text(widgets->results.details_label, _("Fetching package info..."));
   set_files_text(widgets->results.files_model, _("Open the Files tab to load the file list."));
   set_details_text(widgets->results.deps_buffer, _("Open the Dependencies tab to load dependencies."));
   set_details_text(widgets->results.changelog_buffer, _("Open the Changelog tab to load the changelog."));
@@ -1026,6 +1061,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets, const Pac
   td->selected_nevra = selected.row.nevra;
   td->details_query_nevra = details_query_nevra;
   td->upgrade_row_override = upgrade_row_override;
+  td->upgrade_download_size = target ? target->download_size : 0;
   td->details_context = details_context;
   td->generation = BaseManager::instance().current_generation();
   g_task_set_task_data(task, td, info_task_data_free);

@@ -419,11 +419,15 @@ struct PackageInfoPresentation {
   std::string common;
   std::string description;
   std::string full_text;
+  size_t project_website_offset = 0;
+  size_t project_website_length = 0;
 };
 
-PackageInfoPresentation dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
-                                                                  PackageDetailsContext context,
-                                                                  const PackageRow *upgrade_row_override = nullptr);
+PackageInfoPresentation
+dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
+                                          PackageDetailsContext context,
+                                          const PackageRow *upgrade_row_override = nullptr,
+                                          unsigned long long upgrade_download_size_override = 0);
 std::string dnf_backend_get_package_info(const std::string &pkg_nevra);
 std::string dnf_backend_get_package_info(const std::string &pkg_nevra, const PackageRow *upgrade_row_override);
 std::string dnf_backend_get_package_info(const std::string &pkg_nevra,

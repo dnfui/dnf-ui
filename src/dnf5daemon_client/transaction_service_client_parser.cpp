@@ -125,6 +125,10 @@ transaction_service_client_upgrade_target_from_daemon_object(GVariant *object,
   target.nevra = map_lookup_string(object, "nevra");
   target.full_nevra = map_lookup_string(object, "full_nevra");
   target.summary = map_lookup_string(object, "summary");
+  guint64 download_size = 0;
+  if (object && g_variant_lookup(object, "download_size", "t", &download_size)) {
+    target.download_size = download_size;
+  }
 
   if (target.name.empty() || target.version.empty() || target.release.empty() || target.arch.empty()) {
     error_out = _("dnf5daemon returned an incomplete upgrade item.");

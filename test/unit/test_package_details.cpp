@@ -111,13 +111,23 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(!results.empty());
 
   std::string installed_from_repo;
+  std::string installed_on;
   {
     auto read = BaseManager::instance().acquire_read();
     libdnf5::rpm::PackageQuery installed(read.base);
     installed.filter_installed();
     installed.filter_nevra(results.front().nevra);
     REQUIRE(!installed.empty());
-    installed_from_repo = (*installed.begin()).get_from_repo_id();
+    const auto package = *installed.begin();
+    installed_from_repo = package.get_from_repo_id();
+    if (const auto timestamp = package.get_install_time(); timestamp > 0) {
+      GDateTime *date = g_date_time_new_from_unix_local(static_cast<gint64>(timestamp));
+      REQUIRE(date != nullptr);
+      char *text = g_date_time_format(date, "%Y-%m-%d %H:%M");
+      installed_on = text;
+      g_free(text);
+      g_date_time_unref(date);
+    }
   }
 
   auto info = dnf_backend_get_package_info(results.front().nevra);
@@ -130,6 +140,11 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(info.find("Installed From: " + installed_from_repo + "\n") != std::string::npos);
   REQUIRE(info.find("Install Size: ") != std::string::npos);
   REQUIRE(info.find("Install Reason: ") != std::string::npos);
+  if (installed_on.empty()) {
+    REQUIRE(info.find("Installed On: ") == std::string::npos);
+  } else {
+    REQUIRE(info.find("Installed On: " + installed_on + "\n") != std::string::npos);
+  }
   REQUIRE(info.find("Summary:") != std::string::npos);
   REQUIRE(info.find("Description:") != std::string::npos);
 
@@ -164,6 +179,33 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   REQUIRE(info.find("Package ID: " + installed_row.nevra) != std::string::npos);
   REQUIRE(info.find("Installed Version: " + installed_row.display_version()) != std::string::npos);
   REQUIRE(info.find("Upgradable Version: " + daemon_target.display_version()) != std::string::npos);
+  REQUIRE(info.find("Download Size: ") == std::string::npos);
+
+  const auto with_size = dnf_backend_get_package_info_presentation(
+      installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target, 3200000);
+  char *download_size = g_format_size(3200000);
+  const std::string expected_size = std::string("Download Size: ") + download_size + "\n";
+  g_free(download_size);
+  REQUIRE(with_size.common.find(expected_size) != std::string::npos);
+}
+
+// -----------------------------------------------------------------------------
+// Verify that an available package shows its repository metadata and download size.
+// -----------------------------------------------------------------------------
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include RPM metadata and download size")
+{
+  auto results = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
+  REQUIRE(results.size() == 1);
+
+  const auto info =
+      dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::SELECTED_VERSION);
+  REQUIRE(info.common.find("Download Size: 1 byte\n") != std::string::npos);
+  REQUIRE(info.common.find("Project Website: https://example.invalid/\n") != std::string::npos);
+  REQUIRE(info.common.substr(info.project_website_offset, info.project_website_length) == "https://example.invalid/");
+  REQUIRE(info.common.find("License: MIT\n") != std::string::npos);
+  REQUIRE(info.common.find("Source RPM: dnfui-filelists-fixture-1-1.src.rpm\n") != std::string::npos);
+  REQUIRE(info.common.find("Installed On: ") == std::string::npos);
 }
 
 // -----------------------------------------------------------------------------

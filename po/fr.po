@@ -398,6 +398,18 @@ msgstr "Dépôt"
 msgid "Installed From"
 msgstr "Installé depuis"
 
+msgid "Installed On"
+msgstr "Installé le"
+
+msgid "Project Website"
+msgstr "Site web du projet"
+
+msgid "License"
+msgstr "Licence"
+
+msgid "Source RPM"
+msgstr "RPM source"
+
 msgid "Install Size"
 msgstr "Taille installée"
 

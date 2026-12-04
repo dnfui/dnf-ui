@@ -16,6 +16,7 @@ struct DaemonUpgradeTarget {
   std::string full_nevra;
   std::string repo_id;
   std::string summary;
+  unsigned long long download_size = 0;
 
   std::string name_arch_key() const
   {

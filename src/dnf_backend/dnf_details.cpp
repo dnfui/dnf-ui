@@ -94,24 +94,18 @@ dnf_backend_get_package_info(const std::string &pkg_nevra,
 PackageInfoPresentation
 dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,
-                                          const PackageRow *upgrade_row_override)
+                                          const PackageRow *upgrade_row_override,
+                                          unsigned long long upgrade_download_size_override)
 {
-  PackageRow selected_row;
-  unsigned long long selected_install_size = 0;
-  std::string selected_summary, selected_description;
-
   PackageRow installed_row;
-  bool have_installed_counterpart = false;
-  unsigned long long installed_install_size = 0;
-  std::string installed_summary, installed_description;
-  std::string installed_from_repo;
+  std::optional<libdnf5::rpm::Package> installed_package;
 
   PackageRow upgrade_row;
   PackageRow upgrade_baseline_row;
   bool have_upgrade = false;
   bool have_upgrade_baseline = false;
   bool selected_installed_is_newest = true;
-  unsigned long long upgrade_download_size = 0;
+  unsigned long long download_size = 0;
 
   auto read = BaseManager::instance().acquire_read();
   libdnf5::Base &base = read.base;
@@ -135,19 +129,12 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   best_candidate.filter_latest_evr();
   auto pkg = *best_candidate.begin();
 
-  selected_row = make_package_row(pkg);
-  selected_install_size = static_cast<unsigned long long>(pkg.get_install_size());
-  selected_summary = pkg.get_summary();
-  selected_description = pkg.get_description();
+  const PackageRow selected_row = make_package_row(pkg);
 
   if (use_installed_context) {
     if (pkg.is_installed()) {
       installed_row = selected_row;
-      installed_install_size = selected_install_size;
-      installed_summary = selected_summary;
-      installed_description = selected_description;
-      installed_from_repo = pkg.get_from_repo_id();
-      have_installed_counterpart = true;
+      installed_package = pkg;
 
       libdnf5::rpm::PackageQuery installed_by_name(base);
       installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
@@ -176,13 +163,9 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
           continue;
         }
         PackageRow row = make_package_row(installed_pkg);
-        if (!have_installed_counterpart || libdnf5::rpm::evrcmp(row, installed_row) > 0) {
+        if (!installed_package || libdnf5::rpm::evrcmp(row, installed_row) > 0) {
           installed_row = row;
-          installed_install_size = static_cast<unsigned long long>(installed_pkg.get_install_size());
-          installed_summary = installed_pkg.get_summary();
-          installed_description = installed_pkg.get_description();
-          installed_from_repo = installed_pkg.get_from_repo_id();
-          have_installed_counterpart = true;
+          installed_package = installed_pkg;
           upgrade_baseline_row = row;
           have_upgrade_baseline = true;
         }
@@ -193,6 +176,16 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   if (have_upgrade_baseline && selected_installed_is_newest && upgrade_row_override &&
       libdnf5::rpm::evrcmp(*upgrade_row_override, upgrade_baseline_row) > 0) {
     upgrade_row = *upgrade_row_override;
+    download_size = upgrade_download_size_override;
+    if (download_size == 0 && !upgrade_row.nevra.empty() && !upgrade_row.repo.empty()) {
+      libdnf5::rpm::PackageQuery upgrade_query(base);
+      upgrade_query.filter_available();
+      upgrade_query.filter_nevra(upgrade_row.nevra);
+      upgrade_query.filter_repo_id(upgrade_row.repo);
+      if (!upgrade_query.empty()) {
+        download_size = (*upgrade_query.begin()).get_download_size();
+      }
+    }
     have_upgrade = true;
   } else if (have_upgrade_baseline && selected_installed_is_newest) {
     // Find the newest available package with the same name and architecture.
@@ -212,7 +205,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
       }
       if (!have_upgrade || libdnf5::rpm::evrcmp(row, upgrade_row) > 0) {
         upgrade_row = row;
-        upgrade_download_size = static_cast<unsigned long long>(available_pkg.get_download_size());
+        download_size = available_pkg.get_download_size();
         have_upgrade = true;
       }
     }
@@ -220,12 +213,15 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 
   // Installed context uses installed metadata for the header when the package is installed.
   // This keeps version, repo, install size, and install reason consistent across different lists.
-  const bool show_installed_context = use_installed_context && have_installed_counterpart;
+  const bool show_installed_context = use_installed_context && installed_package.has_value();
   const PackageRow &display_row = show_installed_context ? installed_row : selected_row;
-  const unsigned long long display_install_size =
-      show_installed_context ? installed_install_size : selected_install_size;
-  const std::string &display_summary = show_installed_context ? installed_summary : selected_summary;
-  const std::string &display_description = show_installed_context ? installed_description : selected_description;
+  const auto &display_package = show_installed_context ? *installed_package : pkg;
+  const std::string display_summary = display_package.get_summary();
+  const std::string display_description = display_package.get_description();
+
+  if (!display_package.is_installed()) {
+    download_size = display_package.get_download_size();
+  }
 
   std::ostringstream metadata;
   metadata << _("Package ID") << ": " << display_row.nevra << "\n"
@@ -235,18 +231,27 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
            << _("Repo") << ": " << display_row.repo << "\n";
 
   if (show_installed_context) {
-    metadata << _("Installed From") << ": " << installed_from_repo << "\n";
+    metadata << _("Installed From") << ": " << display_package.get_from_repo_id() << "\n";
   }
 
-  metadata << _("Install Size") << ": " << format_package_size(display_install_size) << "\n";
+  metadata << _("Install Size") << ": " << format_package_size(display_package.get_install_size()) << "\n";
 
   if (show_installed_context) {
     metadata << _("Install Reason") << ": " << dnf_backend_install_reason_to_string(installed_row.install_reason)
              << "\n";
   }
 
-  if (upgrade_download_size > 0) {
-    metadata << _("Download Size") << ": " << format_package_size(upgrade_download_size) << "\n";
+  const auto install_time = display_package.get_install_time();
+  if (install_time > 0) {
+    const auto timestamp = static_cast<std::time_t>(install_time);
+    std::tm local_time {};
+    if (localtime_r(&timestamp, &local_time)) {
+      metadata << _("Installed On") << ": " << std::put_time(&local_time, "%Y-%m-%d %H:%M") << "\n";
+    }
+  }
+
+  if (download_size > 0) {
+    metadata << _("Download Size") << ": " << format_package_size(download_size) << "\n";
   }
 
   if (have_upgrade) {
@@ -254,12 +259,29 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     metadata << _("Upgradable Version") << ": " << upgrade_row.display_version() << "\n";
   }
 
+  const std::string website = display_package.get_url();
+  size_t website_offset = 0;
+  if (!website.empty()) {
+    metadata << _("Project Website") << ": ";
+    website_offset = static_cast<size_t>(metadata.tellp());
+    metadata << website << "\n";
+  }
+  const std::string license = display_package.get_license();
+  if (!license.empty()) {
+    metadata << _("License") << ": " << license << "\n";
+  }
+  const std::string source_rpm = display_package.get_sourcerpm();
+  if (!source_rpm.empty()) {
+    metadata << _("Source RPM") << ": " << source_rpm << "\n";
+  }
+
   std::string metadata_text = metadata.str();
   std::string description_text = std::string(_("Description")) + ":\n" + display_description;
   std::string full_text = std::string(_("Name")) + ": " + display_row.name + "\n" + metadata_text + "\n" +
       _("Summary") + ":\n" + display_summary + "\n\n" + description_text;
 
-  return { display_row.name, display_summary, metadata_text, display_description, full_text };
+  return { display_row.name, display_summary, metadata_text, display_description,
+           full_text,        website_offset,  website.size() };
 }
 
 // -----------------------------------------------------------------------------

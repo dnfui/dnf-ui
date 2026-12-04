@@ -62,7 +62,7 @@ struct AppWidgets {
   GtkWidget *copy_description_button = NULL;
 
   GtkTextBuffer *description_buffer = NULL;
-  GtkTextBuffer *details_buffer = NULL;
+  GtkLabel *details_label = NULL;
   GtkStringList *files_model = NULL;
   GtkFilterListModel *filtered_files_model = NULL;
   GtkSearchEntry *files_search_entry = NULL;

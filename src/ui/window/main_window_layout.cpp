@@ -573,10 +573,23 @@ main_window_build_layout(AppWidgets *ui)
   gtk_stack_add_titled(GTK_STACK(details_stack), description_box, "description", _("Description"));
 
   // Package details tab.
-  GtkTextBuffer *details_buffer = NULL;
-  GtkWidget *scrolled_details =
-      create_scrolled_text_view(_("Select a package for details."), GTK_WRAP_WORD, &details_buffer);
-  ui->details_buffer = details_buffer;
+  GtkWidget *scrolled_details = gtk_scrolled_window_new();
+  gtk_widget_set_hexpand(scrolled_details, TRUE);
+  gtk_widget_set_vexpand(scrolled_details, TRUE);
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled_details), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+
+  GtkWidget *details_label = gtk_label_new(_("Select a package for details."));
+  gtk_label_set_selectable(GTK_LABEL(details_label), TRUE);
+  gtk_label_set_wrap(GTK_LABEL(details_label), TRUE);
+  gtk_label_set_wrap_mode(GTK_LABEL(details_label), PANGO_WRAP_WORD_CHAR);
+  gtk_label_set_xalign(GTK_LABEL(details_label), 0.0f);
+  gtk_label_set_yalign(GTK_LABEL(details_label), 0.0f);
+  gtk_widget_set_margin_start(details_label, 10);
+  gtk_widget_set_margin_end(details_label, 10);
+  gtk_widget_set_margin_top(details_label, 10);
+  gtk_widget_set_margin_bottom(details_label, 10);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_details), details_label);
+  ui->details_label = GTK_LABEL(details_label);
 
   gtk_stack_add_titled(GTK_STACK(details_stack), scrolled_details, "common", _("Details"));
 

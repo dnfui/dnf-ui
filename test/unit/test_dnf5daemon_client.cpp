@@ -558,12 +558,13 @@ TEST_CASE("dnf5daemon upgrade target parser keeps normal and full NEVRA")
   REQUIRE(target.nevra == "demo-1.2.3-4.fc44.x86_64");
   REQUIRE(target.full_nevra == "demo-0:1.2.3-4.fc44.x86_64");
   REQUIRE(target.repo_id == "updates");
+  REQUIRE(target.download_size == 0);
 }
 
 // -----------------------------------------------------------------------------
 // Verify that daemon summaries are retained for the upgrade table.
 // -----------------------------------------------------------------------------
-TEST_CASE("dnf5daemon upgrade target parser keeps summary")
+TEST_CASE("dnf5daemon upgrade target parser keeps summary and download size")
 {
   GVariantBuilder fields;
   g_variant_builder_init(&fields, G_VARIANT_TYPE("a{sv}"));
@@ -572,6 +573,7 @@ TEST_CASE("dnf5daemon upgrade target parser keeps summary")
   g_variant_builder_add(&fields, "{sv}", "release", g_variant_new_string("4.fc44"));
   g_variant_builder_add(&fields, "{sv}", "arch", g_variant_new_string("x86_64"));
   g_variant_builder_add(&fields, "{sv}", "summary", g_variant_new_string("Package summary"));
+  g_variant_builder_add(&fields, "{sv}", "download_size", g_variant_new_uint64(3200000));
   GVariant *object = g_variant_ref_sink(g_variant_builder_end(&fields));
 
   DaemonUpgradeTarget target;
@@ -582,6 +584,7 @@ TEST_CASE("dnf5daemon upgrade target parser keeps summary")
   REQUIRE(parsed);
   REQUIRE(error.empty());
   REQUIRE(target.summary == "Package summary");
+  REQUIRE(target.download_size == 3200000);
 }
 
 // -----------------------------------------------------------------------------

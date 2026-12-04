@@ -305,7 +305,7 @@ create_main_window_ui_state(const AppWidgets *ui)
   widgets->results.description_summary_label = GTK_LABEL(ui->description_summary_label);
   widgets->results.copy_description_button = GTK_BUTTON(ui->copy_description_button);
   widgets->results.description_buffer = ui->description_buffer;
-  widgets->results.details_buffer = ui->details_buffer;
+  widgets->results.details_label = ui->details_label;
   widgets->results.files_model = ui->files_model;
   widgets->results.filtered_files_model = ui->filtered_files_model;
   widgets->results.files_search_entry = ui->files_search_entry;

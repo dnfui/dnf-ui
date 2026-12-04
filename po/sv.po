@@ -432,6 +432,18 @@ msgstr "Förråd"
 msgid "Installed From"
 msgstr "Installerad från"
 
+msgid "Installed On"
+msgstr "Installerad den"
+
+msgid "Project Website"
+msgstr "Projektets webbplats"
+
+msgid "License"
+msgstr "Licens"
+
+msgid "Source RPM"
+msgstr "Käll-RPM"
+
 msgid "Install Size"
 msgstr "Installationsstorlek"
 
