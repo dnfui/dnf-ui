@@ -36,7 +36,7 @@ struct MainWindowCleanupData {
 static GtkWidget *create_window(GtkApplication *app);
 static gboolean toggle_stateful_window_action(GtkWidget *widget, const char *action_name);
 static void setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets);
-static std::shared_ptr<MainWindowUiState> create_main_window_ui_state(const AppWidgets *ui);
+static void initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets);
 static void setup_css(MainWindowUiState *widgets);
 static void initialize_ui_state(MainWindowUiState *widgets);
 static void connect_signals(const AppWidgets *ui, MainWindowUiState *widgets);
@@ -271,13 +271,12 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Create shared MainWindowUiState state from UI handles
+// Store the remaining window widget handles in MainWindowUiState
 // Kept alive by the main window cleanup data and running UI tasks
 // -----------------------------------------------------------------------------
-static std::shared_ptr<MainWindowUiState>
-create_main_window_ui_state(const AppWidgets *ui)
+static void
+initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
 {
-  auto widgets = std::make_shared<MainWindowUiState>();
   widgets->query.entry = GTK_ENTRY(ui->entry);
   widgets->query.mode_dropdown = GTK_DROP_DOWN(ui->mode_dropdown);
   widgets->query.options_button = GTK_MENU_BUTTON(ui->options_button);
@@ -297,22 +296,6 @@ create_main_window_ui_state(const AppWidgets *ui)
   widgets->results.quick_filter_bar = GTK_SEARCH_BAR(ui->quick_filter_bar);
   widgets->results.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
   widgets->results.inner_paned = GTK_PANED(ui->inner_paned);
-  widgets->results.details_stack = GTK_STACK(ui->details_stack);
-  widgets->results.details_status_box = ui->details_status_box;
-  widgets->results.details_status_label = GTK_LABEL(ui->details_status_label);
-  widgets->results.description_header = ui->description_header;
-  widgets->results.description_name_label = GTK_LABEL(ui->description_name_label);
-  widgets->results.description_summary_label = GTK_LABEL(ui->description_summary_label);
-  widgets->results.copy_description_button = GTK_BUTTON(ui->copy_description_button);
-  widgets->results.description_buffer = ui->description_buffer;
-  widgets->results.details_label = ui->details_label;
-  widgets->results.files_model = ui->files_model;
-  widgets->results.filtered_files_model = ui->filtered_files_model;
-  widgets->results.files_search_entry = ui->files_search_entry;
-  widgets->results.files_count_label = ui->files_count_label;
-  widgets->results.deps_buffer = ui->deps_buffer;
-  widgets->results.deps_view = ui->deps_view;
-  widgets->results.changelog_buffer = ui->changelog_buffer;
   widgets->results.count_label = GTK_LABEL(ui->count_label);
 
   widgets->transaction_widgets.install_button = GTK_BUTTON(ui->install_button);
@@ -327,8 +310,6 @@ create_main_window_ui_state(const AppWidgets *ui)
   widgets->window_state.prepared_updates_banner = ui->prepared_updates_banner;
   widgets->window_state.backend_warmup_label = GTK_LABEL(ui->warmup_label);
   widgets->window_state.query_duration_label = GTK_LABEL(ui->query_duration_label);
-
-  return widgets;
 }
 
 // -----------------------------------------------------------------------------
@@ -688,46 +669,6 @@ initialize_ui_state(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Show matching and total file counts while the Files tab is filtered.
-// -----------------------------------------------------------------------------
-static void
-update_files_count(MainWindowUiState *widgets)
-{
-  if (!widgets->results.files_total_count) {
-    return;
-  }
-
-  size_t total = *widgets->results.files_total_count;
-  size_t matching = total == 0 ? 0 : g_list_model_get_n_items(G_LIST_MODEL(widgets->results.filtered_files_model));
-  bool filtering = total > 0 && gtk_filter_list_model_get_pending(widgets->results.filtered_files_model) > 0;
-  std::string text;
-  if (filtering) {
-    text = dnfui_i18n_format_two_counts(matching, total, "%zu of %zu file (filtering)", "%zu of %zu files (filtering)");
-  } else {
-    text = dnfui_i18n_format_two_counts(matching, total, "%zu of %zu file", "%zu of %zu files");
-  }
-  gtk_label_set_text(widgets->results.files_count_label, text.c_str());
-}
-
-// -----------------------------------------------------------------------------
-// Refresh the file count after either file model changes.
-// -----------------------------------------------------------------------------
-static void
-on_files_model_changed(GListModel *, guint, guint, guint, gpointer user_data)
-{
-  update_files_count(static_cast<MainWindowUiState *>(user_data));
-}
-
-// -----------------------------------------------------------------------------
-// Refresh the file count when incremental filtering finishes.
-// -----------------------------------------------------------------------------
-static void
-on_files_filter_pending_changed(GObject *, GParamSpec *, gpointer user_data)
-{
-  update_files_count(static_cast<MainWindowUiState *>(user_data));
-}
-
-// -----------------------------------------------------------------------------
 // Show the clear icon only while the main search entry contains text.
 // -----------------------------------------------------------------------------
 static void
@@ -747,36 +688,6 @@ on_search_entry_icon_pressed(GtkEntry *entry, GtkEntryIconPosition position, gpo
   if (position == GTK_ENTRY_ICON_SECONDARY) {
     gtk_editable_set_text(GTK_EDITABLE(entry), "");
   }
-}
-
-static void
-on_copy_description_clicked(GtkButton *button, gpointer user_data)
-{
-  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (!widgets || !widgets->results.description_name_label || !widgets->results.description_summary_label ||
-      !widgets->results.description_buffer) {
-    return;
-  }
-
-  GtkTextIter start;
-  GtkTextIter end;
-  gtk_text_buffer_get_bounds(widgets->results.description_buffer, &start, &end);
-  char *description = gtk_text_buffer_get_text(widgets->results.description_buffer, &start, &end, FALSE);
-
-  std::string text = gtk_label_get_text(widgets->results.description_name_label);
-  const char *summary = gtk_label_get_text(widgets->results.description_summary_label);
-  if (*summary) {
-    text += "\n";
-    text += summary;
-  }
-  if (*description) {
-    text += "\n\n";
-    text += description;
-  }
-
-  GdkClipboard *clipboard = gdk_display_get_clipboard(gtk_widget_get_display(GTK_WIDGET(button)));
-  gdk_clipboard_set_text(clipboard, text.c_str());
-  g_free(description);
 }
 
 // -----------------------------------------------------------------------------
@@ -869,13 +780,10 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
 
   g_signal_connect(ui->refresh_button, "clicked", G_CALLBACK(repository_refresh_on_button_clicked), widgets);
 
-  g_signal_connect(
-      ui->details_stack, "notify::visible-child-name", G_CALLBACK(package_details_on_details_page_changed), widgets);
-  g_signal_connect(ui->copy_description_button, "clicked", G_CALLBACK(on_copy_description_clicked), widgets);
-
-  g_signal_connect(ui->files_model, "items-changed", G_CALLBACK(on_files_model_changed), widgets);
-  g_signal_connect(ui->filtered_files_model, "items-changed", G_CALLBACK(on_files_model_changed), widgets);
-  g_signal_connect(ui->filtered_files_model, "notify::pending", G_CALLBACK(on_files_filter_pending_changed), widgets);
+  g_signal_connect(widgets->results.details.details_stack,
+                   "notify::visible-child-name",
+                   G_CALLBACK(package_details_on_details_page_changed),
+                   widgets);
 
   package_details_connect_requirement_links(widgets);
 
@@ -1073,9 +981,9 @@ main_window_create(GtkApplication *app)
   AppWidgets ui = {};
   ui.window = create_window(app);
 
-  main_window_build_layout(&ui);
-
-  std::shared_ptr<MainWindowUiState> widgets = create_main_window_ui_state(&ui);
+  auto widgets = std::make_shared<MainWindowUiState>();
+  main_window_build_layout(&ui, widgets->results.details);
+  initialize_main_window_widgets(&ui, widgets.get());
   GCancellable *startup_cancellable = g_cancellable_new();
 
   setup_shortcuts(ui.window, ui.entry, widgets.get());

@@ -8,7 +8,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 #include <memory>
@@ -16,6 +15,7 @@
 #include <gtk/gtk.h>
 
 #include "dnf_backend/dnf_backend.hpp"
+#include "ui/details/package_details_view.hpp"
 #include "ui/package_query/package_query_state.hpp"
 #include "ui/transaction/pending_transaction_state.hpp"
 
@@ -47,28 +47,11 @@ struct PackageResultsWidgets {
   GtkSearchBar *quick_filter_bar = nullptr;
   GtkSearchEntry *quick_filter_entry = nullptr;
   GtkPaned *inner_paned = nullptr;
-  GtkStack *details_stack = nullptr;
-  GtkWidget *details_status_box = nullptr;
-  GtkLabel *details_status_label = nullptr;
-  GtkWidget *description_header = nullptr;
-  GtkLabel *description_name_label = nullptr;
-  GtkLabel *description_summary_label = nullptr;
-  GtkButton *copy_description_button = nullptr;
-  // Text buffers owned by the details panel text views.
-  GtkTextBuffer *description_buffer = nullptr;
-  GtkLabel *details_label = nullptr;
-  GtkStringList *files_model = nullptr;
-  GtkFilterListModel *filtered_files_model = nullptr;
-  GtkSearchEntry *files_search_entry = nullptr;
-  GtkLabel *files_count_label = nullptr;
-  std::optional<size_t> files_total_count;
-  GtkTextBuffer *deps_buffer = nullptr;
-  GtkTextView *deps_view = nullptr;
+  PackageDetailsView details;
   std::vector<PackageRequirementLink> requirement_links;
   int pressed_requirement_start = -1;
   int pressed_requirement_x = 0;
   int pressed_requirement_y = 0;
-  GtkTextBuffer *changelog_buffer = nullptr;
   GtkLabel *count_label = nullptr;
   std::string selected_nevra;
   std::string details_query_nevra;

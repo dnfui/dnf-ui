@@ -10,6 +10,8 @@
 
 #include <gtk/gtk.h>
 
+struct PackageDetailsView;
+
 // -----------------------------------------------------------------------------
 // Internal UI handles used only during application setup.
 // Keeps widget construction readable without extending MainWindowUiState.
@@ -53,23 +55,6 @@ struct AppWidgets {
   GtkWidget *quick_filter_entry = NULL;
   GtkWidget *details_panel = NULL;
   GtkWidget *info_toggle_button = NULL;
-  GtkWidget *details_stack = NULL;
-  GtkWidget *details_status_box = NULL;
-  GtkWidget *details_status_label = NULL;
-  GtkWidget *description_header = NULL;
-  GtkWidget *description_name_label = NULL;
-  GtkWidget *description_summary_label = NULL;
-  GtkWidget *copy_description_button = NULL;
-
-  GtkTextBuffer *description_buffer = NULL;
-  GtkLabel *details_label = NULL;
-  GtkStringList *files_model = NULL;
-  GtkFilterListModel *filtered_files_model = NULL;
-  GtkSearchEntry *files_search_entry = NULL;
-  GtkLabel *files_count_label = NULL;
-  GtkTextBuffer *deps_buffer = NULL;
-  GtkTextView *deps_view = NULL;
-  GtkTextBuffer *changelog_buffer = NULL;
   GtkWidget *pending_list = NULL;
 
   GtkWidget *count_label = NULL;
@@ -78,9 +63,9 @@ struct AppWidgets {
 };
 
 // -----------------------------------------------------------------------------
-// Build all GTK widgets and fill AppWidgets with the handles used later.
+// Build the window layout and fill the remaining setup handles.
 // -----------------------------------------------------------------------------
-void main_window_build_layout(AppWidgets *ui);
+void main_window_build_layout(AppWidgets *ui, PackageDetailsView &details);
 
 // -----------------------------------------------------------------------------
 // EOF

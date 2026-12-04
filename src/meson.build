@@ -35,6 +35,7 @@ app_sources = files(
   'ui/history/transaction_history_view.cpp',
   'ui/transaction/pending_transaction_action_rows.cpp',
   'ui/details/package_details_controller.cpp',
+  'ui/details/package_details_view.cpp',
   'ui/package_query/package_query_cache.cpp',
   'ui/package_query/package_query_controls.cpp',
   'ui/package_query/package_query_controller.cpp',

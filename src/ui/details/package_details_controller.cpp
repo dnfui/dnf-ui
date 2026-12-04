@@ -99,17 +99,17 @@ deferred_details_ui_state(MainWindowUiState *widgets, DeferredDetailsPage page)
   switch (page) {
   case DeferredDetailsPage::FILES:
     return { nullptr,
-             widgets->results.files_model,
+             widgets->results.details.files_model,
              &widgets->results.files_loaded_nevra,
              &widgets->results.package_files_cancellable,
              _("Fetching file list..."),
              _("Error loading file list.") };
   case DeferredDetailsPage::DEPENDENCIES:
-    return { widgets->results.deps_buffer,        nullptr,
-             &widgets->results.deps_loaded_nevra, &widgets->results.package_deps_cancellable,
-             _("Fetching dependencies..."),       _("Error loading dependencies.") };
+    return { widgets->results.details.deps_buffer, nullptr,
+             &widgets->results.deps_loaded_nevra,  &widgets->results.package_deps_cancellable,
+             _("Fetching dependencies..."),        _("Error loading dependencies.") };
   case DeferredDetailsPage::CHANGELOG:
-    return { widgets->results.changelog_buffer,
+    return { widgets->results.details.changelog_buffer,
              nullptr,
              &widgets->results.changelog_loaded_nevra,
              &widgets->results.package_changelog_cancellable,
@@ -195,13 +195,13 @@ set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
 static void
 set_package_description_header(MainWindowUiState *widgets, const std::string &name, const std::string &summary)
 {
-  if (!widgets || !widgets->results.description_header) {
+  if (!widgets || !widgets->results.details.description_header) {
     return;
   }
 
-  gtk_label_set_text(widgets->results.description_name_label, name.c_str());
-  gtk_label_set_text(widgets->results.description_summary_label, summary.c_str());
-  gtk_widget_set_visible(widgets->results.description_header, !name.empty());
+  gtk_label_set_text(widgets->results.details.description_name_label, name.c_str());
+  gtk_label_set_text(widgets->results.details.description_summary_label, summary.c_str());
+  gtk_widget_set_visible(widgets->results.details.description_header, !name.empty());
 }
 
 static void
@@ -211,8 +211,8 @@ set_package_copy_button_sensitive(MainWindowUiState *widgets, bool available)
     return;
   }
 
-  if (widgets->results.copy_description_button) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.copy_description_button), available);
+  if (widgets->results.details.copy_description_button) {
+    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.copy_description_button), available);
   }
 }
 
@@ -285,7 +285,7 @@ apply_requirement_link_tags(GtkTextBuffer *buffer, const std::vector<PackageRequ
 static const PackageRequirementLink *
 requirement_link_at_position(MainWindowUiState *widgets, gdouble x, gdouble y)
 {
-  GtkTextView *view = widgets->results.deps_view;
+  GtkTextView *view = widgets->results.details.deps_view;
   int buffer_x = 0;
   int buffer_y = 0;
   gtk_text_view_window_to_buffer_coords(
@@ -312,7 +312,7 @@ static void
 on_requirement_motion(GtkEventControllerMotion *, gdouble x, gdouble y, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  GtkWidget *view = GTK_WIDGET(widgets->results.deps_view);
+  GtkWidget *view = GTK_WIDGET(widgets->results.details.deps_view);
   bool linked =
       gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.mode_dropdown)) && requirement_link_at_position(widgets, x, y);
   const char *cursor_name = linked ? "pointer" : "text";
@@ -329,7 +329,7 @@ static void
 on_requirement_motion_left(GtkEventControllerMotion *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.deps_view), nullptr);
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.details.deps_view), nullptr);
 }
 
 // -----------------------------------------------------------------------------
@@ -340,7 +340,7 @@ on_dependencies_changed(GtkTextBuffer *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   widgets->results.pressed_requirement_start = -1;
-  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.deps_view), "text");
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.details.deps_view), "text");
 }
 
 // -----------------------------------------------------------------------------
@@ -373,7 +373,7 @@ on_requirement_released(GtkGestureClick *, gint n_press, gdouble x, gdouble y, g
   int pressed_start = widgets->results.pressed_requirement_start;
   widgets->results.pressed_requirement_start = -1;
   if (n_press != 1 || pressed_start < 0 || !gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.mode_dropdown)) ||
-      gtk_drag_check_threshold(GTK_WIDGET(widgets->results.deps_view),
+      gtk_drag_check_threshold(GTK_WIDGET(widgets->results.details.deps_view),
                                widgets->results.pressed_requirement_x,
                                widgets->results.pressed_requirement_y,
                                static_cast<int>(x),
@@ -404,13 +404,13 @@ package_details_connect_requirement_links(MainWindowUiState *widgets)
   gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
   g_signal_connect(click, "pressed", G_CALLBACK(on_requirement_pressed), widgets);
   g_signal_connect(click, "released", G_CALLBACK(on_requirement_released), widgets);
-  gtk_widget_add_controller(GTK_WIDGET(widgets->results.deps_view), GTK_EVENT_CONTROLLER(click));
+  gtk_widget_add_controller(GTK_WIDGET(widgets->results.details.deps_view), GTK_EVENT_CONTROLLER(click));
 
   GtkEventController *motion = gtk_event_controller_motion_new();
   g_signal_connect(motion, "motion", G_CALLBACK(on_requirement_motion), widgets);
   g_signal_connect(motion, "leave", G_CALLBACK(on_requirement_motion_left), widgets);
-  gtk_widget_add_controller(GTK_WIDGET(widgets->results.deps_view), motion);
-  g_signal_connect(widgets->results.deps_buffer, "changed", G_CALLBACK(on_dependencies_changed), widgets);
+  gtk_widget_add_controller(GTK_WIDGET(widgets->results.details.deps_view), motion);
+  g_signal_connect(widgets->results.details.deps_buffer, "changed", G_CALLBACK(on_dependencies_changed), widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -432,18 +432,18 @@ set_deferred_details_text(const DeferredDetailsUiState &ui, const char *text)
 static void
 set_details_status_text(MainWindowUiState *widgets, const char *status_text)
 {
-  if (!widgets || !widgets->results.details_status_box || !widgets->results.details_status_label) {
+  if (!widgets || !widgets->results.details.details_status_box || !widgets->results.details.details_status_label) {
     return;
   }
 
   if (package_table_column_is_visible(widgets, PackageColumnKind::STATUS) || !status_text || !*status_text) {
-    gtk_label_set_text(widgets->results.details_status_label, "");
-    gtk_widget_set_visible(widgets->results.details_status_box, FALSE);
+    gtk_label_set_text(widgets->results.details.details_status_label, "");
+    gtk_widget_set_visible(widgets->results.details.details_status_box, FALSE);
     return;
   }
 
-  gtk_label_set_text(widgets->results.details_status_label, status_text);
-  gtk_widget_set_visible(widgets->results.details_status_box, TRUE);
+  gtk_label_set_text(widgets->results.details.details_status_label, status_text);
+  gtk_widget_set_visible(widgets->results.details.details_status_box, TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -541,18 +541,18 @@ package_details_reset_details_view(MainWindowUiState *widgets)
   widgets->results.details_query_nevra.clear();
   widgets->results.changelog_query_nevra.clear();
   set_details_status_text(widgets, nullptr);
-  widgets->results.files_total_count.reset();
+  widgets->results.details.files_total_count.reset();
   widgets->results.requirement_links.clear();
-  gtk_widget_set_visible(GTK_WIDGET(widgets->results.files_count_label), FALSE);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.files_search_entry), FALSE);
-  gtk_editable_set_text(GTK_EDITABLE(widgets->results.files_search_entry), "");
+  gtk_widget_set_visible(GTK_WIDGET(widgets->results.details.files_count_label), FALSE);
+  gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.files_search_entry), FALSE);
+  gtk_editable_set_text(GTK_EDITABLE(widgets->results.details.files_search_entry), "");
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
-  set_details_text(widgets->results.description_buffer, _("Select a package for details."));
-  gtk_label_set_text(widgets->results.details_label, _("Select a package for details."));
-  set_files_text(widgets->results.files_model, _("Select an installed package to view its file list."));
-  set_details_text(widgets->results.deps_buffer, _("Select a package to view dependencies."));
-  set_details_text(widgets->results.changelog_buffer, _("Select a package to view its changelog."));
+  set_details_text(widgets->results.details.description_buffer, _("Select a package for details."));
+  gtk_label_set_text(widgets->results.details.details_label, _("Select a package for details."));
+  set_files_text(widgets->results.details.files_model, _("Select an installed package to view its file list."));
+  set_details_text(widgets->results.details.deps_buffer, _("Select a package to view dependencies."));
+  set_details_text(widgets->results.details.changelog_buffer, _("Select a package to view its changelog."));
 }
 
 // -----------------------------------------------------------------------------
@@ -575,9 +575,9 @@ package_details_clear_selected_package_state(MainWindowUiState *widgets)
   widgets->results.pressed_requirement_start = -1;
   GtkTextIter start;
   GtkTextIter end;
-  gtk_text_buffer_get_bounds(widgets->results.deps_buffer, &start, &end);
-  gtk_text_buffer_remove_tag_by_name(widgets->results.deps_buffer, "requirement-link", &start, &end);
-  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.deps_view), "text");
+  gtk_text_buffer_get_bounds(widgets->results.details.deps_buffer, &start, &end);
+  gtk_text_buffer_remove_tag_by_name(widgets->results.details.deps_buffer, "requirement-link", &start, &end);
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(widgets->results.details.deps_view), "text");
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
   set_details_status_text(widgets, nullptr);
@@ -651,9 +651,9 @@ update_selected_package_actions(MainWindowUiState *widgets,
   std::optional<PendingAction::Type> pending_action;
   const char *status_text = selected_package_status_text(widgets, selected, actions.rows, pending_action);
   set_details_status_text(widgets, status_text);
-  if (gtk_widget_get_visible(widgets->results.details_status_box)) {
+  if (gtk_widget_get_visible(widgets->results.details.details_status_box)) {
     package_table_apply_resolved_status_label(
-        widgets->results.details_status_box, widgets, selected, actions.rows, status_text, pending_action);
+        widgets->results.details.details_status_box, widgets, selected, actions.rows, status_text, pending_action);
   }
 }
 
@@ -767,8 +767,8 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 
   if (!info) {
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error loading info."), "red");
-    set_details_text(widgets->results.description_buffer, error ? error->message : _("Error loading info."));
-    gtk_label_set_text(widgets->results.details_label, error ? error->message : _("Error loading info."));
+    set_details_text(widgets->results.details.description_buffer, error ? error->message : _("Error loading info."));
+    gtk_label_set_text(widgets->results.details.details_label, error ? error->message : _("Error loading info."));
     if (error) {
       g_error_free(error);
     }
@@ -777,17 +777,17 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 
   // Display general package information.
   set_package_description_header(widgets, info->name, info->summary);
-  set_details_text(widgets->results.description_buffer,
+  set_details_text(widgets->results.details.description_buffer,
                    info->name.empty() ? info->full_text.c_str() : info->description.c_str());
-  set_package_details_label(widgets->results.details_label, *info);
+  set_package_details_label(widgets->results.details.details_label, *info);
   if (!info->name.empty()) {
     set_package_copy_button_sensitive(widgets, true);
   }
 
   ui_helpers_set_status(widgets->query.status_label, _("Package info loaded."), "gray");
 
-  if (widgets->results.details_stack) {
-    load_visible_package_details_page(widgets, widgets->results.details_stack);
+  if (widgets->results.details.details_stack) {
+    load_visible_package_details_page(widgets, widgets->results.details.details_stack);
   }
 }
 
@@ -886,8 +886,8 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   if (!text) {
     if (td->page == DeferredDetailsPage::FILES) {
-      widgets->results.files_total_count.reset();
-      gtk_widget_set_visible(GTK_WIDGET(widgets->results.files_count_label), FALSE);
+      widgets->results.details.files_total_count.reset();
+      gtk_widget_set_visible(GTK_WIDGET(widgets->results.details.files_count_label), FALSE);
     }
     if (td->page == DeferredDetailsPage::DEPENDENCIES) {
       widgets->results.requirement_links.clear();
@@ -905,9 +905,9 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   *ui.loaded_nevra = td->details_query_nevra;
   if (td->page == DeferredDetailsPage::FILES) {
     if (td->file_paths) {
-      widgets->results.files_total_count = td->file_paths->size();
+      widgets->results.details.files_total_count = td->file_paths->size();
     } else {
-      widgets->results.files_total_count.reset();
+      widgets->results.details.files_total_count.reset();
     }
   }
   if (td->page == DeferredDetailsPage::DEPENDENCIES) {
@@ -922,8 +922,8 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     apply_requirement_link_tags(ui.buffer, td->requirement_links);
   }
   if (td->page == DeferredDetailsPage::FILES) {
-    gtk_widget_set_visible(GTK_WIDGET(widgets->results.files_count_label), td->file_paths.has_value());
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.files_search_entry),
+    gtk_widget_set_visible(GTK_WIDGET(widgets->results.details.files_count_label), td->file_paths.has_value());
+    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.files_search_entry),
                              td->file_paths && !td->file_paths->empty());
   }
   g_free(text);
@@ -958,16 +958,16 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   }
 
   if (page == DeferredDetailsPage::FILES) {
-    widgets->results.files_total_count.reset();
-    gtk_widget_set_visible(GTK_WIDGET(widgets->results.files_count_label), FALSE);
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.files_search_entry), FALSE);
+    widgets->results.details.files_total_count.reset();
+    gtk_widget_set_visible(GTK_WIDGET(widgets->results.details.files_count_label), FALSE);
+    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.files_search_entry), FALSE);
   }
   if (page == DeferredDetailsPage::DEPENDENCIES) {
     widgets->results.requirement_links.clear();
   }
   set_deferred_details_text(ui, ui.loading_text);
   if (page == DeferredDetailsPage::FILES) {
-    gtk_editable_set_text(GTK_EDITABLE(widgets->results.files_search_entry), "");
+    gtk_editable_set_text(GTK_EDITABLE(widgets->results.details.files_search_entry), "");
   }
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
@@ -1038,18 +1038,18 @@ package_details_load_selected_package_info(MainWindowUiState *widgets, const Pac
   widgets->results.files_loaded_nevra.clear();
   widgets->results.deps_loaded_nevra.clear();
   widgets->results.changelog_loaded_nevra.clear();
-  widgets->results.files_total_count.reset();
+  widgets->results.details.files_total_count.reset();
   widgets->results.requirement_links.clear();
-  gtk_widget_set_visible(GTK_WIDGET(widgets->results.files_count_label), FALSE);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.files_search_entry), FALSE);
-  gtk_editable_set_text(GTK_EDITABLE(widgets->results.files_search_entry), "");
+  gtk_widget_set_visible(GTK_WIDGET(widgets->results.details.files_count_label), FALSE);
+  gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.files_search_entry), FALSE);
+  gtk_editable_set_text(GTK_EDITABLE(widgets->results.details.files_search_entry), "");
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
-  set_details_text(widgets->results.description_buffer, _("Fetching package info..."));
-  gtk_label_set_text(widgets->results.details_label, _("Fetching package info..."));
-  set_files_text(widgets->results.files_model, _("Open the Files tab to load the file list."));
-  set_details_text(widgets->results.deps_buffer, _("Open the Dependencies tab to load dependencies."));
-  set_details_text(widgets->results.changelog_buffer, _("Open the Changelog tab to load the changelog."));
+  set_details_text(widgets->results.details.description_buffer, _("Fetching package info..."));
+  gtk_label_set_text(widgets->results.details.details_label, _("Fetching package info..."));
+  set_files_text(widgets->results.details.files_model, _("Open the Files tab to load the file list."));
+  set_details_text(widgets->results.details.deps_buffer, _("Open the Dependencies tab to load dependencies."));
+  set_details_text(widgets->results.details.changelog_buffer, _("Open the Changelog tab to load the changelog."));
   ui_helpers_set_status(widgets->query.status_label, _("Fetching package info..."), "blue");
   update_selected_package_actions(widgets, selected, selected_resolution);
 

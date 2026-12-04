@@ -6,8 +6,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_gtk_utils.hpp"
+#include "i18n.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets_internal.hpp"
+#include "ui/details/package_details_view.hpp"
+
+#include <string>
 
 // -----------------------------------------------------------------------------
 // A narrow toolbar needs more rows without changing the buttons' natural sizes.
@@ -260,4 +264,40 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   CHECK(active_natural == natural);
 
   g_object_unref(row);
+}
+
+// -----------------------------------------------------------------------------
+// Each details panel has its own widgets and file count.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package details views keep their file counts separate", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView first;
+  PackageDetailsView second;
+  GtkWidget *first_panel = package_details_view_create(first);
+  GtkWidget *second_panel = package_details_view_create(second);
+  g_object_ref_sink(first_panel);
+  g_object_ref_sink(second_panel);
+
+  CHECK(first.details_stack != second.details_stack);
+  CHECK(first.files_model != second.files_model);
+  CHECK(gtk_stack_get_child_by_name(first.details_stack, "description") != nullptr);
+  CHECK(gtk_stack_get_child_by_name(first.details_stack, "common") != nullptr);
+  CHECK(gtk_stack_get_child_by_name(first.details_stack, "files") != nullptr);
+  CHECK(gtk_stack_get_child_by_name(first.details_stack, "dependencies") != nullptr);
+  CHECK(gtk_stack_get_child_by_name(first.details_stack, "changelog") != nullptr);
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(first.copy_description_button)));
+
+  first.files_total_count = 2;
+  const char *paths[] = { "/usr/bin/example", "/usr/share/example", nullptr };
+  gtk_string_list_splice(first.files_model, 0, 1, paths);
+  std::string expected = dnfui_i18n_format_two_counts(2, 2, "%zu of %zu file", "%zu of %zu files");
+  CHECK(std::string(gtk_label_get_text(first.files_count_label)) == expected);
+  CHECK(std::string(gtk_label_get_text(second.files_count_label)).empty());
+
+  g_object_unref(first_panel);
+  g_object_unref(second_panel);
 }

@@ -6,8 +6,8 @@ For source-backed GTK and GIO assumptions, see [External API assumptions](api-as
 
 ## Main idea
 
-`main_window_layout.cpp` builds the widget tree. `main_window.cpp` creates shared widget state and connects
-behavior. Controller files own the behavior behind each part of the window.
+`main_window_layout.cpp` assembles the window. `main_window.cpp` creates shared widget state and connects
+application behavior. The package details view builds its own widgets and handles local GTK signals.
 
 The shared widget state lives in [src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp).
 Controller files receive a `MainWindowUiState` pointer and use it to update the parts of the window they own.
@@ -38,7 +38,7 @@ The layout file is responsible for:
 - creating the top menu
 - creating search and list buttons
 - creating the package table
-- creating the package details panel
+- placing the package details panel
 - creating the pending actions tab
 - creating transaction action buttons
 
@@ -62,7 +62,8 @@ Those belong in the controller files.
 [src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp) groups the widget pointers into smaller structs:
 
 - `PackageQueryWidgets` for search controls and status
-- `PackageResultsWidgets` for the package table and details panel
+- `PackageResultsWidgets` for the package table, selection, and details loading state
+- `PackageDetailsView` for the details panel widgets and local file count
 - `PendingTransactionWidgets` for pending action controls
 - `PendingTransactionState` for marked actions and preview state
 - `MainWindowState` for window-level state
@@ -172,7 +173,11 @@ status messages and colors without GTK dependencies.
 Tests can replace repository listing, writes, and backend rebuilding. The normal operation uses dnf5daemon and
 BaseManager. Tests run without GTK windows, daemon access, or system repository changes.
 
-### Package details controller
+### Package details view and controller
+
+[src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
+file filtering and counts, and copies descriptions and file paths. The main window places the panel and connects
+the tab change to the controller. The pending actions tab still belongs to the window layout.
 
 [src/ui/details/package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) updates the
 details pane for the selected package.
