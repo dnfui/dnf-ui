@@ -43,6 +43,7 @@ src/ui/repository/repository_apply_model.cpp
 src/ui/repository/repository_apply_operation.cpp
 src/ui/repository/repository_view.cpp
 src/ui/transaction/pending_transaction_action_rows.cpp
+src/ui/transaction/pending_transaction_buttons.cpp
 src/ui/transaction/pending_transaction_apply.cpp
 src/ui/transaction/pending_transaction_controller.cpp
 src/ui/transaction/pending_transaction_request.cpp

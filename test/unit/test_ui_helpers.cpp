@@ -10,6 +10,8 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets_internal.hpp"
 #include "ui/details/package_details_view.hpp"
+#include "ui/transaction/pending_transaction_action_rows.hpp"
+#include "ui/transaction/pending_transaction_view.hpp"
 
 #include <string>
 
@@ -352,4 +354,77 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
   CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "Error loading files.");
 
   g_object_unref(panel);
+}
+
+// -----------------------------------------------------------------------------
+// Selected package actions control both button availability and mark labels.
+// -----------------------------------------------------------------------------
+TEST_CASE("Resolved package actions update the transaction buttons", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for transaction button tests.");
+  }
+
+  PendingTransactionWidgets widgets;
+  widgets.install_button = GTK_BUTTON(ui_helpers_create_icon_button("list-add-symbolic", ""));
+  widgets.remove_button = GTK_BUTTON(ui_helpers_create_icon_button("user-trash-symbolic", ""));
+  widgets.reinstall_button = GTK_BUTTON(ui_helpers_create_icon_button("document-revert-symbolic", ""));
+  g_object_ref_sink(widgets.install_button);
+  g_object_ref_sink(widgets.remove_button);
+  g_object_ref_sink(widgets.reinstall_button);
+
+  auto label = [](GtkButton *button) {
+    GtkWidget *box = gtk_button_get_child(button);
+    return std::string(gtk_label_get_text(GTK_LABEL(gtk_widget_get_last_child(box))));
+  };
+
+  PendingTransactionSelectionActions actions;
+  actions.can_install = true;
+  actions.can_remove = true;
+  actions.can_reinstall = true;
+  actions.rows.install_is_upgrade = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+
+  actions.install_is_pending = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+
+  actions.install_is_pending = false;
+  actions.remove_is_pending = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(label(widgets.remove_button) == _("Unmark Removal"));
+
+  actions.remove_is_pending = false;
+  actions.reinstall_is_pending = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
+
+  actions = {};
+  actions.can_install = true;
+  actions.rows.install_is_downgrade = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  CHECK(label(widgets.install_button) == _("Mark for Downgrade"));
+  actions.install_is_pending = true;
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Unmark Downgrade"));
+
+  pending_transaction_update_selection_buttons(widgets, {});
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.install_button)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.remove_button)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(widgets.reinstall_button)));
+  CHECK(label(widgets.install_button) == _("Mark for Install"));
+  CHECK(label(widgets.remove_button) == _("Mark for Removal"));
+  CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
+
+  g_object_unref(widgets.install_button);
+  g_object_unref(widgets.remove_button);
+  g_object_unref(widgets.reinstall_button);
 }

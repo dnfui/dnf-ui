@@ -1,0 +1,87 @@
+// -----------------------------------------------------------------------------
+// src/ui/window/package_selection_controller.cpp
+// Coordinate the details panel and transaction buttons for the selected package.
+// -----------------------------------------------------------------------------
+#include "ui/window/package_selection_controller.hpp"
+
+#include "dnf_backend/dnf_backend.hpp"
+#include "ui/common/widgets.hpp"
+#include "ui/details/package_details_controller.hpp"
+#include "ui/package_table/package_table_view.hpp"
+#include "ui/transaction/pending_transaction_action_rows.hpp"
+#include "ui/transaction/pending_transaction_view.hpp"
+
+// -----------------------------------------------------------------------------
+// Use the same resolved action rows for the buttons and the details badge.
+// -----------------------------------------------------------------------------
+static void
+update_selected_package_actions(MainWindowUiState *widgets,
+                                const PackageTableRow &selected,
+                                const InstalledPackageResolution &resolution)
+{
+  PendingTransactionSelectionActions actions =
+      pending_transaction_actions_for_resolved_selection(selected.row,
+                                                         selected.upgrade_target(),
+                                                         selected.upgrade_generation(),
+                                                         resolution,
+                                                         widgets->query_state.displayed_query,
+                                                         widgets->transaction_state.actions);
+  pending_transaction_update_selection_buttons(widgets->transaction_widgets, actions);
+  package_details_update_selected_status(widgets, selected, actions.rows);
+}
+
+// -----------------------------------------------------------------------------
+// Clear the details state and disable the package action buttons.
+// -----------------------------------------------------------------------------
+void
+package_selection_clear(MainWindowUiState *widgets)
+{
+  if (!widgets) {
+    return;
+  }
+
+  package_details_clear_selected_package_state(widgets);
+  pending_transaction_update_selection_buttons(widgets->transaction_widgets, {});
+}
+
+// -----------------------------------------------------------------------------
+// Resolve the selected package once for details loading and transaction actions.
+// -----------------------------------------------------------------------------
+void
+package_selection_select(MainWindowUiState *widgets, const PackageTableRow &selected)
+{
+  if (!widgets) {
+    return;
+  }
+
+  package_details_cancel_active_load(widgets);
+  InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
+  update_selected_package_actions(widgets, selected, resolution);
+  package_details_load_selected_package_info(widgets, selected, resolution);
+}
+
+// -----------------------------------------------------------------------------
+// Refresh the action controls without starting another details load.
+// -----------------------------------------------------------------------------
+void
+package_selection_refresh_actions(MainWindowUiState *widgets)
+{
+  if (!widgets) {
+    return;
+  }
+
+  PackageTableRow selected;
+  if (widgets->results.selected_nevra.empty() || !package_table_get_selected_package(widgets, selected) ||
+      selected.row.nevra != widgets->results.selected_nevra) {
+    package_details_clear_status(widgets);
+    pending_transaction_update_selection_buttons(widgets->transaction_widgets, {});
+    return;
+  }
+
+  InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
+  update_selected_package_actions(widgets, selected, resolution);
+}
+
+// -----------------------------------------------------------------------------
+// EOF
+// -----------------------------------------------------------------------------

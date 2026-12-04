@@ -15,7 +15,6 @@
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/refresh/repository_refresh_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
-#include "ui/transaction/pending_transaction_view.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
@@ -351,7 +350,6 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   // Reset status labels and package actions.
   ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
   package_details_reset_details_view(widgets);
-  pending_transaction_update_action_button_labels_for_selection(widgets, "", "", "", false);
 
   widgets->query_state.request_clear_base_release();
   package_query_maybe_release_base_after_clear(widgets);

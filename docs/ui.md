@@ -173,6 +173,15 @@ status messages and colors without GTK dependencies.
 Tests can replace repository listing, writes, and backend rebuilding. The normal operation uses dnf5daemon and
 BaseManager. Tests run without GTK windows, daemon access, or system repository changes.
 
+### Package selection
+
+[src/ui/window/package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) coordinates
+selection changes. It resolves the installed package once for the details load and the selected package actions.
+The transaction buttons and the details Status badge use the same resolved action rows. Refreshing the actions
+updates both without reloading package details. With no matching selection, the badge is hidden and the buttons
+are disabled. Button rendering lives in
+[pending_transaction_buttons.cpp](../src/ui/transaction/pending_transaction_buttons.cpp).
+
 ### Package details view and controller
 
 [src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
@@ -190,7 +199,6 @@ It updates:
 - installed file list, loaded only when the Files tab is opened
 - dependencies, loaded only when the Dependencies tab is opened
 - changelog, loaded only when the Changelog tab is opened
-- install, remove, and reinstall button sensitivity
 
 Details are loaded in the background. Selecting a package loads the Description and Details tabs. Files,
 dependencies, and changelog data are loaded when their tabs are opened. The controller records the selected

@@ -6,7 +6,7 @@
 #include "ui/common/ui_helpers.hpp"
 
 #include "i18n.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/window/package_selection_controller.hpp"
 #include "ui/package_table/package_table_context_menu.hpp"
 #include "ui/package_table/package_table_columns.hpp"
 #include "ui/package_table/package_table_status.hpp"
@@ -1019,7 +1019,7 @@ package_table_set_column_visible(MainWindowUiState *widgets, const char *column_
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
   }
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 
   return PackageTableColumnChangeResult::SAVED;
 }
@@ -1040,7 +1040,7 @@ package_table_reset_columns_to_default(MainWindowUiState *widgets)
       package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
     }
   }
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
   return true;
 }
 
@@ -1091,7 +1091,7 @@ finish_package_table_view(MainWindowUiState *widgets,
                      guint index = gtk_single_selection_get_selected(self);
 
                      if (index == GTK_INVALID_LIST_POSITION) {
-                       package_details_clear_selected_package_state(widgets);
+                       package_selection_clear(widgets);
                        return;
                      }
 
@@ -1099,13 +1099,13 @@ finish_package_table_view(MainWindowUiState *widgets,
                      const PackageItem *item = package_item_from_object(obj);
                      if (!item) {
                        g_object_unref(obj);
-                       package_details_clear_selected_package_state(widgets);
+                       package_selection_clear(widgets);
                        return;
                      }
 
                      PackageTableRow selected = package_table_row_from_item(*item);
                      g_object_unref(obj);
-                     package_details_load_selected_package_info(widgets, selected);
+                     package_selection_select(widgets, selected);
                    }),
                    widgets);
 
@@ -1188,7 +1188,7 @@ finish_package_table_view(MainWindowUiState *widgets,
   }
 
   if (!restored) {
-    package_details_clear_selected_package_state(widgets);
+    package_selection_clear(widgets);
   }
 
   g_object_unref(sort_model);
@@ -1208,7 +1208,7 @@ fill_package_view(MainWindowUiState *widgets, std::vector<Row> items, PackageTab
   if (items.empty()) {
     gtk_scrolled_window_set_child(widgets->results.list_scroller, create_empty_package_view(empty_state));
     gtk_label_set_text(widgets->results.count_label, _("Items: 0"));
-    package_details_clear_selected_package_state(widgets);
+    package_selection_clear(widgets);
     return;
   }
 

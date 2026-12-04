@@ -2,7 +2,7 @@
 // src/ui/details/package_details_controller.hpp
 // Package details controller entry points
 //
-// Handles package selection, details loading, and action-button sensitivity.
+// Handles details loading and presentation for the selected package.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -13,9 +13,10 @@ typedef struct _GtkStack GtkStack;
 
 struct MainWindowUiState;
 struct PackageTableRow;
+struct PendingTransactionActionRows;
 
 // -----------------------------------------------------------------------------
-// Clear the selected package state and disable package actions.
+// Clear the selected package details state.
 // -----------------------------------------------------------------------------
 void package_details_clear_selected_package_state(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
@@ -25,11 +26,19 @@ void package_details_cancel_active_load(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 // Start loading details for the selected package.
 // -----------------------------------------------------------------------------
-void package_details_load_selected_package_info(MainWindowUiState *widgets, const PackageTableRow &selected);
+void package_details_load_selected_package_info(MainWindowUiState *widgets,
+                                                const PackageTableRow &selected,
+                                                const InstalledPackageResolution &selected_resolution);
 // -----------------------------------------------------------------------------
-// Refresh the selected package action controls and Status label.
+// Update the details Status badge from resolved action rows.
 // -----------------------------------------------------------------------------
-void package_details_refresh_selected_package_actions(MainWindowUiState *widgets);
+void package_details_update_selected_status(MainWindowUiState *widgets,
+                                            const PackageTableRow &selected,
+                                            const PendingTransactionActionRows &action_rows);
+// -----------------------------------------------------------------------------
+// Hide the details Status badge.
+// -----------------------------------------------------------------------------
+void package_details_clear_status(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 // Load tab content that is fetched only when the tab is opened.
 // -----------------------------------------------------------------------------

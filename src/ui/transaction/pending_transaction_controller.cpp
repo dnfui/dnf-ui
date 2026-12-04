@@ -9,7 +9,7 @@
 
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/window/package_selection_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/package_table/package_table_view.hpp"
@@ -121,17 +121,11 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
     ui_helpers_set_status(widgets->query.status_label, (std::string(message) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_update_action_button_labels_for_selection(widgets,
-                                                                actions.install_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                action_rows.install_is_upgrade,
-                                                                action_rows.install_is_downgrade);
   pending_transaction_invalidate_service_preview(widgets);
 
   // Refresh status badges without rebuilding the package table.
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -187,17 +181,11 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
         widgets->query.status_label, (std::string(_("Marked for removal: ")) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_update_action_button_labels_for_selection(widgets,
-                                                                actions.install_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                action_rows.install_is_upgrade,
-                                                                action_rows.install_is_downgrade);
   pending_transaction_invalidate_service_preview(widgets);
 
   // Refresh status badges without rebuilding the package table.
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -257,16 +245,10 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
         widgets->query.status_label, (std::string(_("Marked for reinstall: ")) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_update_action_button_labels_for_selection(widgets,
-                                                                actions.install_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                action_rows.install_is_upgrade,
-                                                                action_rows.install_is_downgrade);
   pending_transaction_invalidate_service_preview(widgets);
 
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -327,7 +309,7 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_tab(widgets);
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 
   std::string msg = dnfui_i18n_format_count(marked_count, "Marked %zu listed upgrade.", "Marked %zu listed upgrades.");
   ui_helpers_set_status(widgets->query.status_label, msg, "blue");
@@ -365,7 +347,7 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_tab(widgets);
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 
   std::string msg =
       dnfui_i18n_format_count(marked_count, "Marked %zu package for removal.", "Marked %zu packages for removal.");
@@ -395,7 +377,7 @@ pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_d
 
   // Refresh status badges without rebuilding the package table.
   package_table_refresh_statuses(widgets);
-  package_details_refresh_selected_package_actions(widgets);
+  package_selection_refresh_actions(widgets);
 
   std::string msg = dnfui_i18n_format_count(count, "Cleared %zu pending action.", "Cleared %zu pending actions.");
   ui_helpers_set_status(widgets->query.status_label, msg, "green");

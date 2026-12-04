@@ -11,6 +11,7 @@
 #include <string>
 
 struct MainWindowUiState;
+struct PendingTransactionSelectionActions;
 
 // -----------------------------------------------------------------------------
 // Rebuild the Pending Actions tab from the current pending actions.
@@ -27,15 +28,10 @@ bool pending_transaction_get_action_type(MainWindowUiState *widgets,
                                          const std::string &nevra,
                                          PendingAction::Type &out_type);
 // -----------------------------------------------------------------------------
-// Update package action button labels based on pending actions.
+// Update the selected package action buttons from one resolved action state.
 // -----------------------------------------------------------------------------
-void pending_transaction_update_action_button_labels_for_selection(MainWindowUiState *widgets,
-                                                                   const std::string &install_nevra,
-                                                                   const std::string &remove_nevra,
-                                                                   const std::string &reinstall_nevra,
-                                                                   bool install_is_upgrade,
-                                                                   bool install_is_downgrade = false);
-
+void pending_transaction_update_selection_buttons(PendingTransactionWidgets &widgets,
+                                                  const PendingTransactionSelectionActions &actions);
 // -----------------------------------------------------------------------------
 // EOF
 // -----------------------------------------------------------------------------

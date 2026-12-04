@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // src/ui/details/package_details_controller.cpp
-// Package selection and details panel controller
-// Handles package selection, action-button sensitivity, and background loading for the package details tabs.
+// Package details panel controller
+// Handles background loading and presentation of the package details tabs.
 // -----------------------------------------------------------------------------
 #include "ui/details/package_details_controller.hpp"
 
@@ -9,7 +9,6 @@
 #include "debug_trace.hpp"
 #include "i18n.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
-#include "ui/transaction/pending_transaction_view.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
 #include "ui/common/widgets_internal.hpp"
@@ -511,7 +510,7 @@ package_details_reset_details_view(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Disable transaction actions when no package row is currently selected.
+// Clear the details state when no package row is currently selected.
 // -----------------------------------------------------------------------------
 void
 package_details_clear_selected_package_state(MainWindowUiState *widgets)
@@ -536,10 +535,6 @@ package_details_clear_selected_package_state(MainWindowUiState *widgets)
   set_package_description_header(widgets, "", "");
   set_package_copy_button_sensitive(widgets, false);
   set_details_status_text(widgets, nullptr);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.install_button), FALSE);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.remove_button), FALSE);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.reinstall_button), FALSE);
-  pending_transaction_update_action_button_labels_for_selection(widgets, "", "", "", false);
 }
 
 // -----------------------------------------------------------------------------
@@ -578,59 +573,29 @@ package_details_cancel_active_load(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Enable only the transaction actions that make sense for the selected row.
+// Update the details badge from the resolved selection.
 // -----------------------------------------------------------------------------
-static void
-update_selected_package_actions(MainWindowUiState *widgets,
-                                const PackageTableRow &selected,
-                                const InstalledPackageResolution &resolution)
+void
+package_details_update_selected_status(MainWindowUiState *widgets,
+                                       const PackageTableRow &selected,
+                                       const PendingTransactionActionRows &action_rows)
 {
-  PendingTransactionSelectionActions actions =
-      pending_transaction_actions_for_resolved_selection(selected.row,
-                                                         selected.upgrade_target(),
-                                                         selected.upgrade_generation(),
-                                                         resolution,
-                                                         widgets->query_state.displayed_query,
-                                                         widgets->transaction_state.actions);
-
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.install_button), actions.can_install);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.remove_button), actions.can_remove);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->transaction_widgets.reinstall_button), actions.can_reinstall);
-
-  pending_transaction_update_action_button_labels_for_selection(widgets,
-                                                                actions.install_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                actions.installed_action_nevra,
-                                                                actions.rows.install_is_upgrade,
-                                                                actions.rows.install_is_downgrade);
   std::optional<PendingAction::Type> pending_action;
-  const char *status_text = selected_package_status_text(widgets, selected, actions.rows, pending_action);
+  const char *status_text = selected_package_status_text(widgets, selected, action_rows, pending_action);
   set_details_status_text(widgets, status_text);
   if (gtk_widget_get_visible(widgets->results.details.details_status_box)) {
     package_table_apply_resolved_status_label(
-        widgets->results.details.details_status_box, widgets, selected, actions.rows, status_text, pending_action);
+        widgets->results.details.details_status_box, widgets, selected, action_rows, status_text, pending_action);
   }
 }
 
 // -----------------------------------------------------------------------------
-// Refresh the selected package action controls from the current table and pending action state.
+// Hide the status badge when there is no matching selection.
 // -----------------------------------------------------------------------------
 void
-package_details_refresh_selected_package_actions(MainWindowUiState *widgets)
+package_details_clear_status(MainWindowUiState *widgets)
 {
-  if (!widgets || widgets->results.selected_nevra.empty()) {
-    set_details_status_text(widgets, nullptr);
-    return;
-  }
-
-  PackageTableRow selected;
-  if (!package_table_get_selected_package(widgets, selected) || selected.row.nevra != widgets->results.selected_nevra) {
-    set_details_status_text(widgets, nullptr);
-    return;
-  }
-
-  InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
-  update_selected_package_actions(widgets, selected, resolution);
+  set_details_status_text(widgets, nullptr);
 }
 
 // -----------------------------------------------------------------------------
@@ -941,17 +906,16 @@ load_visible_package_details_page(MainWindowUiState *widgets, GtkStack *stack)
 // Start the async package details load for the newly selected package row.
 // -----------------------------------------------------------------------------
 void
-package_details_load_selected_package_info(MainWindowUiState *widgets, const PackageTableRow &selected)
+package_details_load_selected_package_info(MainWindowUiState *widgets,
+                                           const PackageTableRow &selected,
+                                           const InstalledPackageResolution &selected_resolution)
 {
   if (!widgets) {
     return;
   }
 
-  package_details_cancel_active_load(widgets);
-
   std::string details_query_nevra = selected.row.nevra;
   std::string changelog_query_nevra = selected.row.nevra;
-  InstalledPackageResolution selected_resolution = dnf_backend_resolve_installed_package(selected.row);
   PackageDetailsContext details_context = package_details_context_for_selection(widgets, selected, selected_resolution);
   std::optional<PackageRow> upgrade_row_override =
       package_details_upgrade_override_for_selection(selected, selected_resolution);
@@ -978,7 +942,6 @@ package_details_load_selected_package_info(MainWindowUiState *widgets, const Pac
   set_details_text(widgets->results.details.deps_buffer, _("Open the Dependencies tab to load dependencies."));
   set_details_text(widgets->results.details.changelog_buffer, _("Open the Changelog tab to load the changelog."));
   ui_helpers_set_status(widgets->query.status_label, _("Fetching package info..."), "blue");
-  update_selected_package_actions(widgets, selected, selected_resolution);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_package_details_task_finished);

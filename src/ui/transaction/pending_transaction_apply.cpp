@@ -13,6 +13,7 @@
 #include "i18n.hpp"
 #include "transaction/transaction_preview.hpp"
 #include "ui/details/package_details_controller.hpp"
+#include "ui/window/package_selection_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/history/transaction_history_view.hpp"
 #include "ui/package_query/package_query_controller.hpp"
@@ -174,7 +175,6 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
   widgets->results.selected_nevra.clear();
   package_table_fill_package_view(widgets, std::vector<PackageRow> {});
   package_details_reset_details_view(widgets);
-  pending_transaction_update_action_button_labels_for_selection(widgets, "", "", "", false);
   ui_helpers_set_status(widgets->query.status_label, status_message, "red");
 }
 
@@ -662,7 +662,7 @@ start_apply_transaction(MainWindowUiState *widgets)
           widgets->transaction_state.actions.clear();
           pending_transaction_set_preview_controls_sensitive(widgets, true);
           refresh_package_table_statuses_after_apply(widgets);
-          package_details_refresh_selected_package_actions(widgets);
+          package_selection_refresh_actions(widgets);
           set_prepared_updates_indicator_visible(widgets, true);
           ui_helpers_set_status(widgets->query.status_label, _("Updates prepared. Restart to install them."), "blue");
           return;
@@ -676,7 +676,7 @@ start_apply_transaction(MainWindowUiState *widgets)
           widgets->transaction_state.actions.clear();
           pending_transaction_set_preview_controls_sensitive(widgets, true);
           refresh_package_table_statuses_after_apply(widgets);
-          package_details_refresh_selected_package_actions(widgets);
+          package_selection_refresh_actions(widgets);
 
           ui_helpers_set_status(widgets->query.status_label, _("Transaction successful."), "green");
 
