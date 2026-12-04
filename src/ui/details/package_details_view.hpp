@@ -8,6 +8,8 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
+#include <vector>
 
 struct PackageDetailsView {
   GtkStack *details_stack = nullptr;
@@ -35,6 +37,18 @@ struct PackageDetailsView {
 // The view must remain at the same address for the lifetime of the panel.
 // -----------------------------------------------------------------------------
 GtkWidget *package_details_view_create(PackageDetailsView &view);
+
+// -----------------------------------------------------------------------------
+// Show a file list status message without a count or active filter.
+// -----------------------------------------------------------------------------
+void package_details_view_show_files_message(PackageDetailsView &view, const char *text);
+
+// -----------------------------------------------------------------------------
+// Show loaded paths, or the supplied message when the package has no files.
+// -----------------------------------------------------------------------------
+void package_details_view_show_files(PackageDetailsView &view,
+                                     const std::vector<std::string> &paths,
+                                     const char *empty_text);
 
 // -----------------------------------------------------------------------------
 // EOF

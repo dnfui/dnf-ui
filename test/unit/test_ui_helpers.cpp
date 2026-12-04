@@ -291,13 +291,65 @@ TEST_CASE("Package details views keep their file counts separate", "[gtk]")
   CHECK(gtk_stack_get_child_by_name(first.details_stack, "changelog") != nullptr);
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(first.copy_description_button)));
 
-  first.files_total_count = 2;
-  const char *paths[] = { "/usr/bin/example", "/usr/share/example", nullptr };
-  gtk_string_list_splice(first.files_model, 0, 1, paths);
+  package_details_view_show_files(first, { "/usr/bin/example", "/usr/share/example" }, "No files.");
   std::string expected = dnfui_i18n_format_two_counts(2, 2, "%zu of %zu file", "%zu of %zu files");
   CHECK(std::string(gtk_label_get_text(first.files_count_label)) == expected);
   CHECK(std::string(gtk_label_get_text(second.files_count_label)).empty());
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(first.files_count_label)));
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(first.files_search_entry)));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(second.files_count_label)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(second.files_search_entry)));
 
   g_object_unref(first_panel);
   g_object_unref(second_panel);
+}
+
+// -----------------------------------------------------------------------------
+// Loading and error messages must not retain the previous package's filter.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView view;
+  GtkWidget *panel = package_details_view_create(view);
+  g_object_ref_sink(panel);
+
+  package_details_view_show_files(view, { "/usr/bin/example", "/usr/share/example" }, "No files.");
+  gtk_filter_list_model_set_incremental(view.filtered_files_model, FALSE);
+  gtk_editable_set_text(GTK_EDITABLE(view.files_search_entry), "bin");
+  g_signal_emit_by_name(view.files_search_entry, "search-changed");
+  CHECK(g_list_model_get_n_items(G_LIST_MODEL(view.filtered_files_model)) == 1);
+  CHECK(std::string(gtk_label_get_text(view.files_count_label)) ==
+        dnfui_i18n_format_two_counts(1, 2, "%zu of %zu file", "%zu of %zu files"));
+
+  package_details_view_show_files_message(view, "Loading files.");
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.files_count_label)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
+  CHECK(std::string(gtk_editable_get_text(GTK_EDITABLE(view.files_search_entry))).empty());
+  CHECK(g_list_model_get_n_items(G_LIST_MODEL(view.filtered_files_model)) == 1);
+  REQUIRE(g_list_model_get_n_items(G_LIST_MODEL(view.files_model)) == 1);
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "Loading files.");
+
+  package_details_view_show_files(view, {}, "No files.");
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.files_count_label)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
+  CHECK(std::string(gtk_label_get_text(view.files_count_label)) ==
+        dnfui_i18n_format_two_counts(0, 0, "%zu of %zu file", "%zu of %zu files"));
+  REQUIRE(g_list_model_get_n_items(G_LIST_MODEL(view.files_model)) == 1);
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "No files.");
+
+  package_details_view_show_files(view, { "/path/with\nnewline" }, "No files.");
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
+  REQUIRE(g_list_model_get_n_items(G_LIST_MODEL(view.files_model)) == 1);
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "/path/with\nnewline");
+  package_details_view_show_files_message(view, "Error loading files.");
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.files_count_label)));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
+  REQUIRE(g_list_model_get_n_items(G_LIST_MODEL(view.files_model)) == 1);
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "Error loading files.");
+
+  g_object_unref(panel);
 }

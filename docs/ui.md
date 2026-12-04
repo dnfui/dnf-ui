@@ -176,8 +176,9 @@ BaseManager. Tests run without GTK windows, daemon access, or system repository 
 ### Package details view and controller
 
 [src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
-file filtering and counts, and copies descriptions and file paths. The main window places the panel and connects
-the tab change to the controller. The pending actions tab still belongs to the window layout.
+file filtering and counts, and copies descriptions and file paths. The controller passes file paths or status
+messages to the view, which updates the file model, count, and filter together. The main window places the panel
+and connects the tab change to the controller. The pending actions tab still belongs to the window layout.
 
 [src/ui/details/package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) updates the
 details pane for the selected package.

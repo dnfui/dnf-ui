@@ -155,6 +155,80 @@ on_files_filter_pending_changed(GObject *, GParamSpec *, gpointer user_data)
   update_files_count(static_cast<PackageDetailsView *>(user_data));
 }
 
+// -----------------------------------------------------------------------------
+// Replace the file list in one model update.
+// -----------------------------------------------------------------------------
+static void
+set_files_text(GtkStringList *model, const char *text)
+{
+  if (!model) {
+    return;
+  }
+
+  char **lines = g_strsplit(text ? text : "", "\n", -1);
+  std::vector<const char *> entries;
+  for (char **line = lines; *line; ++line) {
+    if ((*line)[0] == '\0' && line[1] == nullptr) {
+      break;
+    }
+    entries.push_back(*line);
+  }
+  entries.push_back(nullptr);
+
+  guint current_count = g_list_model_get_n_items(G_LIST_MODEL(model));
+  gtk_string_list_splice(model, 0, current_count, entries.data());
+  g_strfreev(lines);
+}
+
+// -----------------------------------------------------------------------------
+// Replace the file list with individual paths from the backend.
+// -----------------------------------------------------------------------------
+static void
+set_files_paths(GtkStringList *model, const std::vector<std::string> &paths)
+{
+  std::vector<const char *> entries;
+  entries.reserve(paths.size() + 1);
+  for (const std::string &path : paths) {
+    entries.push_back(path.c_str());
+  }
+  entries.push_back(nullptr);
+
+  guint current_count = g_list_model_get_n_items(G_LIST_MODEL(model));
+  gtk_string_list_splice(model, 0, current_count, entries.data());
+}
+
+// -----------------------------------------------------------------------------
+// Show a message and reset the file filter and count.
+// -----------------------------------------------------------------------------
+void
+package_details_view_show_files_message(PackageDetailsView &view, const char *text)
+{
+  view.files_total_count.reset();
+  gtk_widget_set_visible(GTK_WIDGET(view.files_count_label), FALSE);
+  gtk_widget_set_sensitive(GTK_WIDGET(view.files_search_entry), FALSE);
+  set_files_text(view.files_model, text);
+  gtk_editable_set_text(GTK_EDITABLE(view.files_search_entry), "");
+  GtkFilter *filter = gtk_filter_list_model_get_filter(view.filtered_files_model);
+  gtk_string_filter_set_search(GTK_STRING_FILTER(filter), nullptr);
+}
+
+// -----------------------------------------------------------------------------
+// Show the paths and update the count even when the model did not change.
+// -----------------------------------------------------------------------------
+void
+package_details_view_show_files(PackageDetailsView &view, const std::vector<std::string> &paths, const char *empty_text)
+{
+  view.files_total_count = paths.size();
+  if (paths.empty()) {
+    set_files_text(view.files_model, empty_text);
+  } else {
+    set_files_paths(view.files_model, paths);
+  }
+  update_files_count(&view);
+  gtk_widget_set_visible(GTK_WIDGET(view.files_count_label), TRUE);
+  gtk_widget_set_sensitive(GTK_WIDGET(view.files_search_entry), !paths.empty());
+}
+
 static void
 on_copy_description_clicked(GtkButton *button, gpointer user_data)
 {
