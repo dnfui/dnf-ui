@@ -164,10 +164,29 @@ main_window_build_layout(AppWidgets *ui)
   gtk_box_append(GTK_BOX(vbox_root), controls_box);
 
   GtkWidget *outer_paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
+  // Keep the resize handle from capturing clicks on the adjacent history toggle.
+  gtk_paned_set_wide_handle(GTK_PANED(outer_paned), TRUE);
+  gtk_widget_add_css_class(outer_paned, "history-paned");
   gtk_paned_set_position(GTK_PANED(outer_paned), 200);
 
+  GtkWidget *main_area = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_paned_set_end_child(GTK_PANED(outer_paned), main_area);
+
+  // Keep the toggle outside the history panel so it remains visible when the panel is hidden.
+  GtkWidget *history_toggle_button = gtk_button_new_from_icon_name("pan-start-symbolic");
+  gtk_widget_add_css_class(history_toggle_button, "flat");
+  gtk_widget_add_css_class(history_toggle_button, "history-toggle");
+  const char *history_panel_label = _("History Panel");
+  gtk_widget_set_tooltip_text(history_toggle_button, history_panel_label);
+  gtk_accessible_update_property(
+      GTK_ACCESSIBLE(history_toggle_button), GTK_ACCESSIBLE_PROPERTY_LABEL, history_panel_label, -1);
+  gtk_actionable_set_action_name(GTK_ACTIONABLE(history_toggle_button), "win.show-history");
+  gtk_box_append(GTK_BOX(main_area), history_toggle_button);
+  ui->history_toggle_button = history_toggle_button;
+
   GtkWidget *vbox_main = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-  gtk_paned_set_end_child(GTK_PANED(outer_paned), vbox_main);
+  gtk_widget_set_hexpand(vbox_main, TRUE);
+  gtk_box_append(GTK_BOX(main_area), vbox_main);
 
   GtkWidget *vbox_history = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
   gtk_widget_set_vexpand(vbox_history, TRUE);

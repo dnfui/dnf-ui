@@ -18,6 +18,7 @@ struct AppWidgets {
   GtkWidget *window = NULL;
 
   GtkWidget *vbox_history = NULL;
+  GtkWidget *history_toggle_button = NULL;
 
   GtkWidget *history_list = NULL;
 
