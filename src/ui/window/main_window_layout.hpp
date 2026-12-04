@@ -52,6 +52,7 @@ struct AppWidgets {
   GtkWidget *quick_filter_bar = NULL;
   GtkWidget *quick_filter_entry = NULL;
   GtkWidget *details_panel = NULL;
+  GtkWidget *info_toggle_button = NULL;
   GtkWidget *details_stack = NULL;
   GtkWidget *details_status_box = NULL;
   GtkWidget *details_status_label = NULL;

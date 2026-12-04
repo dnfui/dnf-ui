@@ -382,7 +382,17 @@ setup_css(MainWindowUiState *widgets)
                                     "  min-width: 0; "
                                     "  padding: 0; "
                                     "} "
-                                    "button.history-toggle image { -gtk-icon-size: 12px; } "
+                                    "paned.info-paned > separator.wide { "
+                                    "  background-image: image(@borders); "
+                                    "  background-size: 1px 1px; "
+                                    "  background-repeat: repeat-x; "
+                                    "  background-position: center; "
+                                    "} "
+                                    "button.info-toggle { "
+                                    "  min-height: 0; "
+                                    "  padding: 0; "
+                                    "} "
+                                    "button.history-toggle image, button.info-toggle image { -gtk-icon-size: 12px; } "
                                     ".history-heading { "
                                     "  margin: 2px 4px 6px 4px; "
                                     "  font-weight: 700; "
@@ -781,6 +791,17 @@ on_history_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *b
 }
 
 // -----------------------------------------------------------------------------
+// Update the info toggle whenever the panel is shown or hidden.
+// -----------------------------------------------------------------------------
+static void
+on_info_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *button)
+{
+  gboolean visible = gtk_widget_get_visible(panel);
+  gtk_button_set_icon_name(button, visible ? "pan-down-symbolic" : "pan-up-symbolic");
+  gtk_accessible_update_state(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_STATE_EXPANDED, visible, -1);
+}
+
+// -----------------------------------------------------------------------------
 // Connect all GTK signals and callbacks
 // -----------------------------------------------------------------------------
 static void
@@ -798,6 +819,13 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                           ui->history_toggle_button,
                           G_CONNECT_DEFAULT);
   on_history_panel_visibility_changed(ui->vbox_history, nullptr, GTK_BUTTON(ui->history_toggle_button));
+
+  g_signal_connect_object(ui->details_panel,
+                          "notify::visible",
+                          G_CALLBACK(on_info_panel_visibility_changed),
+                          ui->info_toggle_button,
+                          G_CONNECT_DEFAULT);
+  on_info_panel_visibility_changed(ui->details_panel, nullptr, GTK_BUTTON(ui->info_toggle_button));
 
   g_signal_connect(ui->list_button, "clicked", G_CALLBACK(package_query_on_list_button_clicked), widgets);
 

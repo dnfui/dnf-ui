@@ -422,6 +422,9 @@ main_window_build_layout(AppWidgets *ui)
 
   // Inner paned area with packages above details.
   GtkWidget *inner_paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
+  // Keep the resize handle from capturing clicks on the adjacent info toggle.
+  gtk_paned_set_wide_handle(GTK_PANED(inner_paned), TRUE);
+  gtk_widget_add_css_class(inner_paned, "info-paned");
   gtk_box_append(GTK_BOX(vbox_main), inner_paned);
   gtk_widget_set_vexpand(inner_paned, TRUE);
   gtk_widget_set_hexpand(inner_paned, TRUE);
@@ -432,12 +435,15 @@ main_window_build_layout(AppWidgets *ui)
   gtk_paned_set_position(GTK_PANED(inner_paned), pos);
   ui->inner_paned = inner_paned;
 
+  GtkWidget *package_area = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_paned_set_start_child(GTK_PANED(inner_paned), package_area);
+
   // Package table.
   GtkWidget *table_overlay = gtk_overlay_new();
   gtk_widget_add_css_class(table_overlay, "package-table-frame");
   gtk_widget_set_hexpand(table_overlay, TRUE);
   gtk_widget_set_vexpand(table_overlay, TRUE);
-  gtk_paned_set_start_child(GTK_PANED(inner_paned), table_overlay);
+  gtk_box_append(GTK_BOX(package_area), table_overlay);
 
   GtkWidget *scrolled_list = gtk_scrolled_window_new();
   gtk_widget_set_hexpand(scrolled_list, TRUE);
@@ -458,6 +464,18 @@ main_window_build_layout(AppWidgets *ui)
   gtk_overlay_add_overlay(GTK_OVERLAY(table_overlay), quick_filter_bar);
   ui->quick_filter_bar = quick_filter_bar;
   ui->quick_filter_entry = quick_filter_entry;
+
+  // Keep the toggle outside the info panel so it remains visible when the panel is hidden.
+  GtkWidget *info_toggle_button = gtk_button_new_from_icon_name("pan-down-symbolic");
+  gtk_widget_add_css_class(info_toggle_button, "flat");
+  gtk_widget_add_css_class(info_toggle_button, "info-toggle");
+  const char *info_panel_label = _("Package Info Panel");
+  gtk_widget_set_tooltip_text(info_toggle_button, info_panel_label);
+  gtk_accessible_update_property(
+      GTK_ACCESSIBLE(info_toggle_button), GTK_ACCESSIBLE_PROPERTY_LABEL, info_panel_label, -1);
+  gtk_actionable_set_action_name(GTK_ACTIONABLE(info_toggle_button), "win.show-info");
+  gtk_box_append(GTK_BOX(package_area), info_toggle_button);
+  ui->info_toggle_button = info_toggle_button;
 
   // Details panel.
   GtkWidget *details_panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
