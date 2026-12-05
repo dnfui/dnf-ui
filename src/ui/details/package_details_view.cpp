@@ -229,6 +229,83 @@ package_details_view_show_files(PackageDetailsView &view, const std::vector<std:
   gtk_widget_set_sensitive(GTK_WIDGET(view.files_search_entry), !paths.empty());
 }
 
+// -----------------------------------------------------------------------------
+// Make the project website a link when the package supplies a web address.
+// -----------------------------------------------------------------------------
+static void
+set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
+{
+  if (info.project_website_length == 0) {
+    gtk_label_set_text(label, info.name.empty() ? info.full_text.c_str() : info.common.c_str());
+    return;
+  }
+
+  const std::string website = info.common.substr(info.project_website_offset, info.project_website_length);
+  GUri *uri = g_uri_parse(website.c_str(), G_URI_FLAGS_ENCODED, nullptr);
+  bool is_web_address = false;
+  if (uri) {
+    const char *scheme = g_uri_get_scheme(uri);
+    const char *host = g_uri_get_host(uri);
+    is_web_address = host && *host && (g_str_equal(scheme, "http") || g_str_equal(scheme, "https"));
+    g_uri_unref(uri);
+  }
+  if (!is_web_address) {
+    gtk_label_set_text(label, info.common.c_str());
+    return;
+  }
+
+  const std::string before = info.common.substr(0, info.project_website_offset);
+  const std::string after = info.common.substr(info.project_website_offset + info.project_website_length);
+  char *markup = g_markup_printf_escaped(
+      "%s<a href=\"%s\">%s</a>%s", before.c_str(), website.c_str(), website.c_str(), after.c_str());
+  gtk_label_set_markup(label, markup);
+  g_free(markup);
+}
+
+// -----------------------------------------------------------------------------
+// Update the description header and Copy Description button together.
+// -----------------------------------------------------------------------------
+static void
+set_description_header(PackageDetailsView &view, const std::string &name, const std::string &summary)
+{
+  gtk_label_set_text(view.description_name_label, name.c_str());
+  gtk_label_set_text(view.description_summary_label, summary.c_str());
+  gtk_widget_set_visible(view.description_header, !name.empty());
+  gtk_widget_set_sensitive(GTK_WIDGET(view.copy_description_button), !name.empty());
+}
+
+// -----------------------------------------------------------------------------
+// Show the loaded description and package metadata.
+// -----------------------------------------------------------------------------
+void
+package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info)
+{
+  set_description_header(view, info.name, info.summary);
+  gtk_text_buffer_set_text(
+      view.description_buffer, info.name.empty() ? info.full_text.c_str() : info.description.c_str(), -1);
+  set_package_details_label(view.details_label, info);
+}
+
+// -----------------------------------------------------------------------------
+// Hide the description header while keeping the displayed text.
+// -----------------------------------------------------------------------------
+void
+package_details_view_clear_info_header(PackageDetailsView &view)
+{
+  set_description_header(view, "", "");
+}
+
+// -----------------------------------------------------------------------------
+// Show a loading, error, or empty message in both information tabs.
+// -----------------------------------------------------------------------------
+void
+package_details_view_show_info_message(PackageDetailsView &view, const char *text)
+{
+  package_details_view_clear_info_header(view);
+  gtk_text_buffer_set_text(view.description_buffer, text, -1);
+  gtk_label_set_text(view.details_label, text);
+}
+
 static void
 on_copy_description_clicked(GtkButton *button, gpointer user_data)
 {

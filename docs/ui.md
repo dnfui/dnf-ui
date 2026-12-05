@@ -202,8 +202,11 @@ are disabled. Button rendering lives in
 ### Package details view and controller
 
 [src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
-file filtering and counts, and copies descriptions and file paths. The controller passes file paths or status
-messages to the view, which updates the file model, count, and filter together. The Dependencies tab owns its
+file filtering and counts, and copies descriptions and file paths. The view renders `PackageInfoPresentation`
+as the description header, description, metadata, and website link, and updates Copy Description availability.
+Loading and error messages replace the text in both information tabs. Clearing the selection hides the header
+and disables copying without replacing that text. The controller still decides whether the Status badge is shown.
+The controller passes file paths or status messages to the view, which updates the file model, count, and filter together. The Dependencies tab owns its
 link tags and click handling. The main window supplies the callbacks for opening a requirement search.
 It also places the panel and connects the tab change to the controller. The pending actions tab still belongs
 to the window layout.

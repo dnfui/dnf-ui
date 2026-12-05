@@ -274,6 +274,86 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
 }
 
 // -----------------------------------------------------------------------------
+// The information tabs keep their description, metadata, website and copy state together.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package details view presents package information and messages", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView view;
+  GtkWidget *panel = package_details_view_create(view);
+  g_object_ref_sink(panel);
+
+  auto description_text = [&]() {
+    GtkTextIter start;
+    GtkTextIter end;
+    gtk_text_buffer_get_bounds(view.description_buffer, &start, &end);
+    char *text = gtk_text_buffer_get_text(view.description_buffer, &start, &end, FALSE);
+    std::string result = text;
+    g_free(text);
+    return result;
+  };
+
+  PackageInfoPresentation info;
+  info.name = "example";
+  info.summary = "An example package";
+  info.description = "Package description";
+  const std::string website = "https://example.org/?a=1&b=2";
+  const std::string prefix = "License: A & B\nURL: ";
+  info.common = prefix + website + "\nSource: <example>";
+  info.project_website_offset = prefix.size();
+  info.project_website_length = website.size();
+
+  // Rendering information must not change the separately managed status badge.
+  gtk_widget_set_visible(view.details_status_box, TRUE);
+  package_details_view_show_info(view, info);
+  CHECK(gtk_widget_get_visible(view.description_header));
+  CHECK(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
+  CHECK(std::string(gtk_label_get_text(view.description_name_label)) == info.name);
+  CHECK(std::string(gtk_label_get_text(view.description_summary_label)) == info.summary);
+  CHECK(description_text() == info.description);
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
+  CHECK(gtk_label_get_use_markup(view.details_label));
+  CHECK(std::string(gtk_label_get_label(view.details_label)) ==
+        "License: A &amp; B\nURL: <a href=\"https://example.org/?a=1&amp;b=2\">"
+        "https://example.org/?a=1&amp;b=2</a>\nSource: &lt;example&gt;");
+  CHECK(gtk_widget_get_visible(view.details_status_box));
+
+  package_details_view_clear_info_header(view);
+  CHECK_FALSE(gtk_widget_get_visible(view.description_header));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
+  CHECK(description_text() == info.description);
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
+
+  const std::string non_web_address = "ftp://example.org/package";
+  info.common = prefix + non_web_address;
+  info.project_website_length = non_web_address.size();
+  package_details_view_show_info(view, info);
+  CHECK_FALSE(gtk_label_get_use_markup(view.details_label));
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
+
+  package_details_view_show_info_message(view, "Fetching package info...");
+  CHECK_FALSE(gtk_widget_get_visible(view.description_header));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
+  CHECK(description_text() == "Fetching package info...");
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == "Fetching package info...");
+  CHECK_FALSE(gtk_label_get_use_markup(view.details_label));
+
+  PackageInfoPresentation empty_info;
+  empty_info.full_text = "No information available.";
+  package_details_view_show_info(view, empty_info);
+  CHECK_FALSE(gtk_widget_get_visible(view.description_header));
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
+  CHECK(description_text() == empty_info.full_text);
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == empty_info.full_text);
+  CHECK(gtk_widget_get_visible(view.details_status_box));
+
+  g_object_unref(panel);
+}
+
+// -----------------------------------------------------------------------------
 // Each details panel has its own widgets and file count.
 // -----------------------------------------------------------------------------
 TEST_CASE("Package details views keep their file counts separate", "[gtk]")

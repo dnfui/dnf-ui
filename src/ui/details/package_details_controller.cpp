@@ -153,63 +153,6 @@ set_details_text(GtkTextBuffer *buffer, const char *text)
 }
 
 // -----------------------------------------------------------------------------
-// Make the project website a link when the package supplies a web address.
-// -----------------------------------------------------------------------------
-static void
-set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
-{
-  if (info.project_website_length == 0) {
-    gtk_label_set_text(label, info.name.empty() ? info.full_text.c_str() : info.common.c_str());
-    return;
-  }
-
-  const std::string website = info.common.substr(info.project_website_offset, info.project_website_length);
-  GUri *uri = g_uri_parse(website.c_str(), G_URI_FLAGS_ENCODED, nullptr);
-  bool is_web_address = false;
-  if (uri) {
-    const char *scheme = g_uri_get_scheme(uri);
-    const char *host = g_uri_get_host(uri);
-    is_web_address = host && *host && (g_str_equal(scheme, "http") || g_str_equal(scheme, "https"));
-    g_uri_unref(uri);
-  }
-  if (!is_web_address) {
-    gtk_label_set_text(label, info.common.c_str());
-    return;
-  }
-
-  const std::string before = info.common.substr(0, info.project_website_offset);
-  const std::string after = info.common.substr(info.project_website_offset + info.project_website_length);
-  char *markup = g_markup_printf_escaped(
-      "%s<a href=\"%s\">%s</a>%s", before.c_str(), website.c_str(), website.c_str(), after.c_str());
-  gtk_label_set_markup(label, markup);
-  g_free(markup);
-}
-
-static void
-set_package_description_header(MainWindowUiState *widgets, const std::string &name, const std::string &summary)
-{
-  if (!widgets || !widgets->results.details.description_header) {
-    return;
-  }
-
-  gtk_label_set_text(widgets->results.details.description_name_label, name.c_str());
-  gtk_label_set_text(widgets->results.details.description_summary_label, summary.c_str());
-  gtk_widget_set_visible(widgets->results.details.description_header, !name.empty());
-}
-
-static void
-set_package_copy_button_sensitive(MainWindowUiState *widgets, bool available)
-{
-  if (!widgets) {
-    return;
-  }
-
-  if (widgets->results.details.copy_description_button) {
-    gtk_widget_set_sensitive(GTK_WIDGET(widgets->results.details.copy_description_button), available);
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Replace the content of one deferred details tab.
 // -----------------------------------------------------------------------------
 static void
@@ -343,10 +286,7 @@ package_details_reset_details_view(MainWindowUiState *widgets)
   widgets->results.details_query_nevra.clear();
   widgets->results.changelog_query_nevra.clear();
   set_details_status_text(widgets, nullptr);
-  set_package_description_header(widgets, "", "");
-  set_package_copy_button_sensitive(widgets, false);
-  set_details_text(widgets->results.details.description_buffer, _("Select a package for details."));
-  gtk_label_set_text(widgets->results.details.details_label, _("Select a package for details."));
+  package_details_view_show_info_message(widgets->results.details, _("Select a package for details."));
   package_details_view_show_files_message(widgets->results.details,
                                           _("Select an installed package to view its file list."));
   package_details_view_show_dependencies(widgets->results.details, _("Select a package to view dependencies."));
@@ -370,8 +310,7 @@ package_details_clear_selected_package_state(MainWindowUiState *widgets)
   widgets->results.deps_loaded_nevra.clear();
   widgets->results.changelog_loaded_nevra.clear();
   package_details_view_clear_requirement_links(widgets->results.details);
-  set_package_description_header(widgets, "", "");
-  set_package_copy_button_sensitive(widgets, false);
+  package_details_view_clear_info_header(widgets->results.details);
   set_details_status_text(widgets, nullptr);
 }
 
@@ -529,22 +468,14 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 
   if (!info) {
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error loading info."), "red");
-    set_details_text(widgets->results.details.description_buffer, error ? error->message : _("Error loading info."));
-    gtk_label_set_text(widgets->results.details.details_label, error ? error->message : _("Error loading info."));
+    package_details_view_show_info_message(widgets->results.details, error ? error->message : _("Error loading info."));
     if (error) {
       g_error_free(error);
     }
     return;
   }
 
-  // Display general package information.
-  set_package_description_header(widgets, info->name, info->summary);
-  set_details_text(widgets->results.details.description_buffer,
-                   info->name.empty() ? info->full_text.c_str() : info->description.c_str());
-  set_package_details_label(widgets->results.details.details_label, *info);
-  if (!info->name.empty()) {
-    set_package_copy_button_sensitive(widgets, true);
-  }
+  package_details_view_show_info(widgets->results.details, *info);
 
   ui_helpers_set_status(widgets->query.status_label, _("Package info loaded."), "gray");
 
@@ -765,10 +696,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   widgets->results.files_loaded_nevra.clear();
   widgets->results.deps_loaded_nevra.clear();
   widgets->results.changelog_loaded_nevra.clear();
-  set_package_description_header(widgets, "", "");
-  set_package_copy_button_sensitive(widgets, false);
-  set_details_text(widgets->results.details.description_buffer, _("Fetching package info..."));
-  gtk_label_set_text(widgets->results.details.details_label, _("Fetching package info..."));
+  package_details_view_show_info_message(widgets->results.details, _("Fetching package info..."));
   package_details_view_show_files_message(widgets->results.details, _("Open the Files tab to load the file list."));
   package_details_view_show_dependencies(widgets->results.details,
                                          _("Open the Dependencies tab to load dependencies."));

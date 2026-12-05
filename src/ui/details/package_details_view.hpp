@@ -49,6 +49,17 @@ struct PackageDetailsView {
 GtkWidget *package_details_view_create(PackageDetailsView &view);
 
 // -----------------------------------------------------------------------------
+// Show package information or replace it with a loading, error, or empty message.
+// -----------------------------------------------------------------------------
+void package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info);
+void package_details_view_show_info_message(PackageDetailsView &view, const char *text);
+
+// -----------------------------------------------------------------------------
+// Hide the description header and disable copying without replacing the displayed text.
+// -----------------------------------------------------------------------------
+void package_details_view_clear_info_header(PackageDetailsView &view);
+
+// -----------------------------------------------------------------------------
 // Show a file list status message without a count or active filter.
 // -----------------------------------------------------------------------------
 void package_details_view_show_files_message(PackageDetailsView &view, const char *text);
