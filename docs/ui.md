@@ -4,433 +4,297 @@ This document explains how the GTK user interface is organized.
 
 For source-backed GTK and GIO assumptions, see [External API assumptions](api-assumptions.md).
 
-## Main idea
-
-`main_window_layout.cpp` assembles the window. `main_window.cpp` creates shared widget state and connects
-application behavior. The package details view builds its own widgets and handles local GTK signals.
-
-The shared widget state lives in [src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp).
-Controller files receive a `MainWindowUiState` pointer and use it to update the parts of the window they own.
-
-This keeps widget construction, package query behavior, package details, repository refresh behavior,
-and pending transaction behavior in separate files.
-
-The UI source tree is grouped by the part of the window it owns:
-
-- `src/ui/window` for the main window, layout, and menu
-- `src/ui/package_query` for search, package listing, query cache, and Stop handling
-- `src/ui/package_table` for the package table model, columns, status, sorting, and context menu
-- `src/ui/details` for the package details panel
-- `src/ui/history` for transaction history browsing and filter validation
-- `src/ui/transaction` for marked actions, preview, apply, review dialogs, and progress
-- `src/ui/refresh` for manual repository refresh
-- `src/ui/repository` for the repository list and enabled-state changes
-- `src/ui/common` for shared widget state and small GTK helpers
-
 ## Window construction
 
-[src/ui/window/main_window.cpp](../src/ui/window/main_window.cpp) creates the main window.
-[src/ui/window/main_window_layout.cpp](../src/ui/window/main_window_layout.cpp) builds the GTK widget tree
-used by that window.
+[main_window_layout.cpp](../src/ui/window/main_window_layout.cpp) assembles the main window,
+including the panes, list and transaction buttons, package table container, and Pending Actions tab.
+The search and details views build their own contents.
+[main_window.cpp](../src/ui/window/main_window.cpp) creates the shared state, wires signals and callbacks,
+registers keyboard shortcuts, and manages window size and pane positions.
 
-The layout file is responsible for:
+[main_menu.cpp](../src/ui/window/main_menu.cpp) owns menu actions.
+The DNF5 Command Reference is read-only; commands can be copied but are never executed.
+Distribution release-upgrade instructions depend on the installed distribution.
 
-- creating the top menu
-- creating search and list buttons
-- creating the package table
-- placing the package details panel
-- creating the pending actions tab
-- creating transaction action buttons
-
-The main window file is responsible for:
-
-- connecting GTK signals to controller callbacks
-- saving window size and pane positions
-
-The top menu actions live in [main_menu.cpp](../src/ui/window/main_menu.cpp).
-Help > DNF5 Command Reference opens a read-only application window like History and Repositories.
-Commands can be selected and copied, but the reference never runs them. The window can be maximized
-using the normal window controls.
-The distribution release-upgrade section lists DNF5 commands. Their availability and suitability depend on
-the installed distribution, so users should follow its release-upgrade instructions.
-
-It should not contain package query logic or transaction apply logic.
-Those belong in the controller files.
+Package queries and transaction execution belong in their controllers, not in window construction.
 
 ## Shared widget state
 
-[src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp) groups the widget pointers into smaller structs:
+[widgets.hpp](../src/ui/common/widgets.hpp) groups state by responsibility:
 
-- `PackageQueryView` for search controls and status
-- `PackageTableView` for package table widgets and callbacks
-- `PackageResultsWidgets` for the results pane and current selection
-- `PackageDetailsRequestState` for details request IDs, loaded tab IDs, and cancellables
-- `PackageDetailsView` for the details panel widgets and local file count
-- `PendingTransactionWidgets` for pending action controls
-- `PendingTransactionState` for marked actions and preview state
-- `MainWindowState` for window-level state
-- `MainWindowUiState` as the top-level shared state passed to controllers
+- `PackageQueryView`: search controls, history, and status widgets.
+- `PackageQueryState`: active list request, displayed query, reload selection, and Base release accounting.
+- `PackageTableView`: table widgets, interaction callbacks, and read-only status context.
+- `PackageResultsWidgets`: results pane, current selected NEVRA, and details view.
+- `PackageDetailsView`: details widgets, file filtering and counts, and dependency links.
+- `PackageDetailsRequestState`: request NEVRAs, loaded tab NEVRAs, and cancellables.
+- `PendingTransactionWidgets`: pending action controls.
+- `PendingTransactionState`: marks, selection availability, preview, Apply, and recovery state.
+- `MainWindowState`: window-level state and startup indicators.
 
-This state is not meant to hide ownership. It is a practical place to store GTK pointers that several controllers need.
+`MainWindowUiState` holds these components together.
+Pass a component's own state when that is enough.
+For example, the table can be populated independently,
+and cancelling details requests requires only `PackageDetailsRequestState`.
+Controllers still use the shared window where an action spans components.
+
+View state must remain at a stable address while GTK callbacks reference it.
+The table's displayed query and pending action references must also remain valid for that lifetime.
+Do not copy the shared package table just to pass data between components.
 
 ## Controller files
 
 ### Package query controller
 
-[package_query_view.cpp](../src/ui/package_query/package_query_view.cpp) builds the adaptive search row and
-history sidebar, handles search hints and the clear icon, and reads search options. The view owns the search
-history terms and rows. The controller handles submitted searches, and the window controls action availability.
+[package_query_view.cpp](../src/ui/package_query/package_query_view.cpp) builds the adaptive search row
+and history sidebar, owns history terms and rows, updates search hints, and reads search options.
 
-[src/ui/package_query/package_query_controller.cpp](../src/ui/package_query/package_query_controller.cpp)
-handles the public GTK callbacks for package list workflows:
+The query controller and its helpers are in [src/ui/package_query](../src/ui/package_query):
 
-- list installed packages
-- list unneeded installed dependencies from the Package menu
-- browse available and installed packages together
-- list installed packages that have available updates
-- search packages
-- restore a search from history
-- clear the package list
-- reload the current view after package state changes
+- [package_query_controller.cpp](../src/ui/package_query/package_query_controller.cpp): search and list callbacks,
+  history replay, Clear List, and reload requests.
+- [package_query_controls.cpp](../src/ui/package_query/package_query_controls.cpp):
+  active request state, Stop handling, cancellation, and refresh completion.
+- [package_query_tasks.cpp](../src/ui/package_query/package_query_tasks.cpp):
+  background queries and result acceptance, including List Upgradable.
+- [package_query_upgrade_indicator.cpp](../src/ui/package_query/package_query_upgrade_indicator.cpp):
+  quiet daemon upgrade count checks, independent of the visible table.
+- [package_query_cache.cpp](../src/ui/package_query/package_query_cache.cpp):
+  bounded search result snapshots and invalidation.
 
-The supporting package query files keep the slower and more stateful parts out
-of the public callback file:
+The search modes are Packages (package names and optionally descriptions), Provides (RPM capabilities),
+and Files (paths, filenames, and filename wildcards).
+Files uses complete file-list metadata.
+Description and Exact match apply only to Packages.
+File requirements clicked in the Dependencies tab open Files search; other requirements open Provides search.
 
-- [src/ui/package_query/package_query_controls.cpp](../src/ui/package_query/package_query_controls.cpp)
-  handles active request state, Stop button handling, cancellation, and refresh completion.
-- [src/ui/package_query/package_query_tasks.cpp](../src/ui/package_query/package_query_tasks.cpp) contains the
-  `GTask` workers and completion handlers for package queries, including List Upgradable.
-- [src/ui/package_query/package_query_upgrade_indicator.cpp](../src/ui/package_query/package_query_upgrade_indicator.cpp)
-  handles the quiet upgrade-count refresh independently of the visible package list.
-- [package_query_controller_internal.hpp](../src/ui/package_query/package_query_controller_internal.hpp)
-  declares the shared functions used by those files.
+Latest only affects Search and List Packages, not the installed or daemon upgrade lists.
+All-version views show exact NEVRAs, separating installed rows from update targets.
+List Unneeded displays dependencies considered unnecessary by libdnf5; it does not remove them automatically.
+Any marked removal still needs daemon preview and approval.
+See [backend query flow](backend.md#query-flow)
+and [pending actions](#pending-transaction-controller) for package identity rules.
 
-Long-running package queries run on worker threads through `GTask`. Completion callbacks run on the GTK thread
-before they update widgets.
+The quiet upgrade count check runs at startup and after metadata refresh when conflicting work is idle.
+It does not populate the table with new upgrade rows.
+List Upgradable explicitly loads the full daemon result.
+An installed-state change can invalidate and clear that view.
+Search cache entries survive Base memory release but not explicit invalidation.
+The generation and epoch rules are in [Base lifetime and search cache](backend.md#base-lifetime-and-search-cache).
 
-The search-mode selector offers **Packages**, **Provides**, and **Files**.
-Provides matches RPM capabilities such as `pkgconfig(openssl)` and versioned requirements.
-Files matches absolute paths such as `/usr/bin/bash`, filenames such as `zshrc`, and filename wildcards.
-File searches use complete file-list metadata so uninstalled packages are not missed.
-Matches come from installed packages and enabled repositories and use the existing package table, details,
-and transaction actions. Description and Exact match apply only to Packages.
-File requirements linked from the Dependencies tab open Files search. Other requirements open Provides search.
-All three modes share the same cancellation and view refresh behavior.
+### Repository refresh and configuration
 
-The Latest only checkbox is enabled by default. It keeps Search and List Packages in the compact
-one-row-per-package view. When disabled, those two queries show exact package versions. Older repository
-versions can then be inspected and marked for downgrade. Intermediate newer versions remain visible for
-inspection, but only the newest available version can be marked for upgrade. All-version views use separate
-Status labels for the installed row and the available update row. This keeps the rows from looking like the
-same action target. List Installed, List Unneeded, and List Upgradable do not use this checkbox.
+[repository_refresh_controller.cpp](../src/ui/refresh/repository_refresh_controller.cpp) owns Refresh Repositories (F5).
+It refreshes dnf5daemon metadata before rebuilding the libdnf5 Base.
+Normal package views reload; a visible List Upgradable is cleared rather than showing stale daemon targets.
+See [repository refresh](backend.md#repository-refresh).
 
-Package > List Unneeded shows installed dependencies that libdnf5 considers no longer required by
-user-installed packages. It uses the usual package table and removal marking, without automatically
-removing packages. The List Installed button acts as Stop while this view loads. The selected removal
-still requires the regular dnf5daemon preview and confirmation.
+[repository_view.cpp](../src/ui/repository/repository_view.cpp) owns the Repositories window (Ctrl+Shift+R),
+including loading, pending checkbox changes, review, Apply, and updating the main package view.
+Reload is disabled while changes are pending.
+Apply rejects conflicting package work and cannot be cancelled or closed while it is running.
 
-The bottom bar shows the visible row count on the left and the last completed package query time on the right.
-When the package table has focus, typing opens a temporary filter in its bottom-right corner. Ctrl+Shift+F
-also opens it directly. The filter matches package names and summaries without running a new backend search.
-Escape or the close button clears it and restores the full list. The count shows matching and total rows while
-filtering. Mark Listed Upgrades, Ctrl+A bulk marking, and package export use the filtered rows, not hidden
-results. These actions require filtering to finish before they can run. Loading a new package list clears
-the filter. With the package table focused, Ctrl+A marks displayed upgrades in List Upgradable or displayed
-packages for removal in List Unneeded. These removal marks still require transaction preview and approval.
-
-After startup, DNF UI quietly checks dnf5daemon's read-only upgrade target list. When that check succeeds, the
-List Upgradable button shows the current number of daemon-reported upgrades. The count check defers while a
-package list, repository refresh, or transaction preview/apply is busy. It does not load package metadata.
-Pressing the button still loads the full table. After Refresh Repositories completes with live metadata,
-DNF UI refreshes that count quietly again.
-
-Search result caching uses this file:
-[src/ui/package_query/package_query_cache.cpp](../src/ui/package_query/package_query_cache.cpp). The cache is
-tied to the current backend Base generation and a cache epoch kept by the query cache layer. Repository
-refreshes, transaction follow-up refreshes, and installed-state refreshes clear cached search rows and advance
-that epoch, so older search workers cannot repopulate the cache with rows the UI has already invalidated.
-Dropping the cached Base to save memory does not invalidate search rows by itself.
-All-version searches are not stored in this cache because they can be much larger than the normal compact result.
-
-[src/ui/refresh/repository_refresh_controller.cpp](../src/ui/refresh/repository_refresh_controller.cpp) owns
-the Refresh Repositories button workflow. It refreshes dnf5daemon metadata, rebuilds the libdnf5 Base, updates
-the lower-right progress text, and clears stale upgradable rows after repository metadata changes.
-The same workflow can be started with F5.
-
-`View -> Repositories...` or Ctrl+Shift+R opens the repository window in
-[repository_view.cpp](../src/ui/repository/repository_view.cpp). It loads repository IDs, names, and enabled
-states on a worker thread. Checkbox changes stay pending until Apply and can be cleared. Reload is disabled
-while changes are pending. A review dialog lists what will be enabled or disabled.
-
-Apply waits for package queries, repository refresh, and transaction preview or apply to finish. It checks
-the current daemon repository state and sends only changes still needed. It cannot be cancelled once it starts,
-and the window stays open until it finishes. After the writes, DNF UI rebuilds package data and checks the
-final repository state through a fresh daemon session. The UI reports whether the rebuild used live metadata,
-cached metadata, or installed packages only.
-
-The worker calls [repository_apply_operation.cpp](../src/ui/repository/repository_apply_operation.cpp).
-It uses the [repository apply model](../src/ui/repository/repository_apply_model.cpp) to plan and classify changes.
-It returns plain results without using GTK and reports the write, rebuild, and verification results separately.
-A failed rebuild does not skip verification, and a matching final state does not hide a failed or partial write.
-The window owns task and widget lifetimes, confirmation, and package-view updates.
-[repository_apply_feedback.cpp](../src/ui/repository/repository_apply_feedback.cpp) turns the results into
-status messages and colors without GTK dependencies.
-
-Tests can replace repository listing, writes, and backend rebuilding. The normal operation uses dnf5daemon and
-BaseManager. Tests run without GTK windows, daemon access, or system repository changes.
+The worker uses [repository_apply_operation.cpp](../src/ui/repository/repository_apply_operation.cpp)
+and [repository_apply_model.cpp](../src/ui/repository/repository_apply_model.cpp) to check current state,
+plan only necessary writes, rebuild package data, and verify final state through a fresh daemon session.
+Write, rebuild, and verification results stay separate: a matching final state must not hide a partial write failure,
+and a failed rebuild must not skip verification.
+[repository_apply_feedback.cpp](../src/ui/repository/repository_apply_feedback.cpp) formats the results
+and metadata availability for the window.
+These helpers can be tested without GTK or system changes.
 
 ### Action availability
 
-[window_action_availability.cpp](../src/ui/window/window_action_availability.cpp) sets the main window control
-sensitivity from the current query, repository refresh, preview, confirmation, Apply, recovery, pending actions,
-and selection. Transaction confirmation, package Apply, and repository Apply keep the main window insensitive
+[window_action_availability.cpp](../src/ui/window/window_action_availability.cpp)
+sets the main window control sensitivity from the current query, repository refresh, preview, confirmation,
+Apply, recovery, pending actions, and selection.
+Transaction confirmation, package Apply, and repository Apply keep the main window insensitive
 without locking other windows.
-Controllers update their operation state and ask the window to update availability. Finishing one operation
-cannot re-enable a control still blocked by another. Query and refresh controllers retain their Stop labels;
-the transaction view retains the Apply label and pending list. Selection availability is retained separately
-from temporary operation restrictions so restoring controls does not require resolving the package again.
+Controllers update their operation state and ask the window to update availability.
+Finishing one operation cannot re-enable a control still blocked by another.
+Query and refresh controllers retain their Stop labels; the transaction view retains the Apply label and pending list.
+Selection availability is retained separately from temporary operation restrictions
+so restoring controls does not require resolving the package again.
 The transaction callbacks also reject repository refresh conflicts when invoked through the menu or shortcuts.
 
 ### Package selection
 
-[src/ui/window/package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) coordinates
-selection changes. It resolves the installed package once for the details load and the selected package actions.
-The transaction buttons and the details Status badge use the same resolved action rows. Refreshing the actions
-updates both without reloading package details. With no matching selection, the badge is hidden and the buttons
-are disabled. Button rendering lives in
-[pending_transaction_buttons.cpp](../src/ui/transaction/pending_transaction_buttons.cpp).
+[src/ui/window/package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp)
+coordinates selection changes.
+It resolves the installed package once for the details load and the selected package actions.
+The transaction buttons and the details Status badge use the same resolved action rows.
+Refreshing the actions updates both without reloading package details.
+With no matching selection, the badge is hidden and the buttons are disabled.
+Button rendering lives in [pending_transaction_buttons.cpp](../src/ui/transaction/pending_transaction_buttons.cpp).
 
 ### Package details view and controller
 
-[src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
-file filtering and counts, and copies descriptions and file paths. The view renders `PackageInfoPresentation`
-as the description header, description, metadata, and website link, and updates Copy Description availability.
-Loading and error messages replace the text in both information tabs. Clearing the selection hides the header
-and disables copying without replacing that text. The controller still decides whether the Status badge is shown.
-The controller passes file paths or status messages to the view, which updates the file model, count, and filter
-together. The Dependencies tab owns its link tags and click handling. The main window supplies the callbacks
-for opening a requirement search.
-It also places the panel and connects the tab change to the controller. The pending actions tab still belongs
-to the window layout.
+[package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel and owns local GTK behavior.
+Its operations accept package information, file paths, dependency text and links, or messages.
+The view renders `PackageInfoPresentation`, including website links and Copy Description availability.
+It also manages file filtering and counts, and dependency link highlighting and clicks.
+The main window supplies the callbacks to check search availability and start a requirement search.
+RPM feature requirements such as `rpmlib(...)` have no package provider and remain plain text.
 
-[src/ui/details/package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) updates the
-details pane for the selected package. Its request state and reset operations live in
-[package_details_state.hpp](../src/ui/details/package_details_state.hpp) and the matching source file.
-Cancelling requests releases the controller's cancellable references, but the query state counts workers until
-completion. The current selection stays separate because queries also use it to restore package rows.
+[package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) selects the package context,
+starts workers, validates results, and passes data to the view.
+Description and Details load on selection; Files, Dependencies, and Changelog load when their tabs are opened.
+A result must still match the selected NEVRA, request NEVRA, and backend generation before it is displayed.
+Upgrade rows can use different package IDs for installed details and the update changelog.
+See [package details](backend.md#package-details) for version context and metadata rules.
 
-It updates:
+[package_details_state.hpp](../src/ui/details/package_details_state.hpp) defines the details request state.
+Its [implementation](../src/ui/details/package_details_state.cpp) provides separate operations to:
 
-- selected package status
-- package name, summary, and details text
-- installed file list, loaded only when the Files tab is opened
-- dependencies, loaded only when the Dependencies tab is opened
-- changelog, loaded only when the Changelog tab is opened
+- Cancel active requests, without changing the worker completion count.
+- Clear request IDs and selection-specific links, header, copy state, and status while retaining displayed text.
+- Reset request IDs and replace the panel with empty-state messages.
 
-Details are loaded in the background. Selecting a package loads the Description and Details tabs. Files,
-dependencies, and changelog data are loaded when their tabs are opened. The controller records the selected
-NEVRA and backend generation when each task starts. If the selected package or backend generation changes,
-the old result is ignored. Changelog loading can require extra repository metadata for available packages, so it
-remains separate from the normal details load. Rows with an upgrade target keep a separate changelog target so
-the Changelog tab can show the update package while Description, Details, Files, and Dependencies still use the
-installed package context. When the Status column is hidden, the Description tab keeps Status as a live badge
-outside the fetched package metadata text, so pending transaction changes do not leave stale Status text in the
-details panel.
-Single-clicking an underlined Requires entry in the Dependencies tab searches for packages that provide it.
-RPM feature requirements such as `rpmlib(...)` remain plain text because they have no package provider.
-The Description tab shows the package name and summary above the scrollable long description. Copy Description
-copies all three. The Details tab shows the package metadata without a fixed header or copy button. The backend
-supplies the description and metadata separately, so the UI does not parse translated labels from the details text.
+The current selected NEVRA is separate because query reloads also use it to restore package rows.
+Status is updated independently from fetched package information.
+The controller shows the Description badge only when the table's Status column is hidden,
+using the same resolved action rows as the buttons.
+
+The view can be tested without the details controller.
+The Pending Actions tab belongs to the window and transaction code, not to the details loader.
 
 ### Package table view
 
-[src/ui/package_table/package_table_view.cpp](../src/ui/package_table/package_table_view.cpp) builds the
-package table, including column setup, selection, and status refresh. The main window supplies callbacks for
-selection changes, row activation, and context menu requests. The table selects rows and reports interactions
-without calling the selection or transaction controllers. Column menu callbacks refresh the details badge after
-successfully changing column visibility. The table owns its widget handles and receives read-only references to
-the displayed query and pending actions through its status context. Replacing rows also receives the requested
-selection to restore. The table view, row model, and status helpers do not depend on MainWindowUiState.
+[package_table_view.cpp](../src/ui/package_table/package_table_view.cpp)
+owns table population, selection, quick filtering, and status refresh.
+Its callbacks report selection changes, row activation, and context menu requests to the main window
+without calling application controllers directly.
+Callback row arguments are valid only for the duration of the callback.
 
-The table columns can be shown or hidden from `View -> Columns`, and the same menu can restore the default
-column set. The setting is stored in `dnfui.conf` as `package_table_hidden_columns`, using stable column ids
-so new default-visible columns can be added without hiding them for existing users. Older
-`package_table_columns` settings are migrated when they are read. If saving a column change or restoring defaults
-fails, the app reports the error and keeps the previous column visibility.
+`PackageTableView` receives read-only references to the displayed query and pending actions
+through `PackageTableStatusContext`.
+Table replacement receives the NEVRA to restore.
+The view, row model, and status helpers do not depend on `MainWindowUiState`.
+Column menu callbacks update the details badge after changing Status column visibility.
 
-`File -> Export Package List...` or Ctrl+E writes the currently visible package table rows to a CSV file. It
-exports the table model that is already shown to the user instead of running another backend query. CSV fields
-that could be read as spreadsheet formulas are prefixed before normal CSV escaping.
+Other table files in [src/ui/package_table](../src/ui/package_table):
 
-[src/ui/package_table/package_table_columns.cpp](../src/ui/package_table/package_table_columns.cpp) owns the
-package table column definitions, stable column ids, saved visibility settings, and config migration.
+- [package_table_columns.cpp](../src/ui/package_table/package_table_columns.cpp): column definitions, stable IDs,
+  saved visibility, and migration from the old `package_table_columns` setting.
+- [package_table_model.cpp](../src/ui/package_table/package_table_model.cpp): GTK row wrapper and display values.
+- [package_table_sort.cpp](../src/ui/package_table/package_table_sort.cpp): cell text and sorting,
+  including RPM version components and numeric size.
+  Size describes the installed version on compact upgrade rows; missing size metadata leaves the cell blank.
+- [package_table_status.cpp](../src/ui/package_table/package_table_status.cpp): status text and CSS classes.
+- [package_table_upgrade_rows.cpp](../src/ui/package_table/package_table_upgrade_rows.cpp):
+  daemon-backed rows with optional exact-NEVRA metadata,
+  retaining the target and snapshot generation even without metadata.
+- [package_table_export.cpp](../src/ui/package_table/package_table_export.cpp)
+  and [package_table_export_csv.cpp](../src/ui/package_table/package_table_export_csv.cpp): export displayed rows,
+  including CSV escaping and protection against spreadsheet formulas.
 
-[src/ui/package_table/package_table_model.cpp](../src/ui/package_table/package_table_model.cpp) contains the
-GTK object wrapper used to store package rows and their table display values.
+Column settings are stored as hidden column IDs in `dnfui.conf`.
+Saving failures leave visibility unchanged.
+The quick filter (typing with table focus or Ctrl+Shift+F) matches names and summaries without a backend query.
+Escape or closing the filter restores the full list; loading a new list clears the filter.
+The row count shows matching and total rows.
+Bulk marking and CSV export use only displayed rows and wait for filtering to finish.
+Ctrl+A marks upgrades in List Upgradable or removals in List Unneeded.
 
-[src/ui/package_table/package_table_upgrade_rows.cpp](../src/ui/package_table/package_table_upgrade_rows.cpp)
-builds plain List Upgradable rows from a daemon snapshot and optional metadata matched by exact NEVRA.
-Missing metadata leaves a basic daemon row visible, and unrelated metadata cannot add upgrades. Each row
-retains its daemon target and snapshot generation independently of the display metadata. The query controller
-still owns loading, cancellation, snapshot publication, and the READY check before calling the row builder.
-
-[src/ui/package_table/package_table_sort.cpp](../src/ui/package_table/package_table_sort.cpp) contains package
-table cell text lookup and sorting rules. Version columns sort by stored RPM epoch and version.
-Release columns sort by stored RPM release text. The Size column shows the package's expected installed
-size, using the same libdnf5 metadata as the Details tab. The column sorts by bytes rather than formatted
-size text. For rows showing an installed version alongside an update, Size describes the installed version.
-When package size metadata is unavailable, the Size cell is blank.
-
-[src/ui/package_table/package_table_export.cpp](../src/ui/package_table/package_table_export.cpp) exports the
-current table rows to CSV.
-[src/ui/package_table/package_table_export_csv.cpp](../src/ui/package_table/package_table_export_csv.cpp)
-formats the CSV text, including spreadsheet formula protection, and is tested without opening a GTK file dialog.
-
-[src/ui/package_table/package_table_status.cpp](../src/ui/package_table/package_table_status.cpp) keeps the
-status text and CSS classes separate from table construction.
-
-[src/ui/transaction/pending_transaction_context_menu.cpp](../src/ui/transaction/pending_transaction_context_menu.cpp)
-builds right-click transaction actions for the selected row. The transaction controller owns the default action
-when a row is activated.
+The main window wires right-click actions to
+[pending_transaction_context_menu.cpp](../src/ui/transaction/pending_transaction_context_menu.cpp).
+The transaction controller chooses the default action on row activation.
 
 ### Transaction history
 
-`Package -> Transaction History...` or Ctrl+Shift+H opens a read-only window backed by libdnf5 transaction
-history. It lists recent package changes and lets the user filter them by package name, action, result, date range,
-repository, architecture, or command text.
-The Exact match checkbox limits package name searches to the complete name.
+[transaction_history_view.cpp](../src/ui/history/transaction_history_view.cpp) owns the read-only History window.
+It loads backend values on a worker and shows 100 package changes per page, with navigation and query timing.
+It avoids a full scan for a total page count.
+Filters apply when submitted, not while typing.
+Package-name Exact match uses the complete name.
+The backend filters across all history and retains matching rows and scan position for later pages;
+see [transaction history](backend.md#transaction-history).
 
-[transaction_history_view.cpp](../src/ui/history/transaction_history_view.cpp) loads history on a worker
-thread and displays backend values instead of libdnf5 objects. It shows 100 package changes per page, with
-Newer, Older, and direct page navigation. It does not show a total page count because that would require a
-full scan before the window can be used. The navigation row shows how long the last search or page load took.
-
-The backend applies filters while scanning history, so results are not limited to the visible page. It keeps
-one query and retains matching rows already found. Older continues where the previous scan stopped, and
-revisiting a page does not rescan newer transactions. Search starts a new query. Starting a package transaction
-invalidates the current query before the history controls are restored.
-
-Filters apply when the user presses Search or Enter in a filter entry, rather than on every keystroke.
-The action checkboxes allow one, several, or all actions.
-[transaction_history_filters.cpp](../src/ui/history/transaction_history_filters.cpp) trims search text and
-validates local dates in YYYY-MM-DD format. The end date includes the whole day. Invalid or reversed ranges
-are rejected before searching.
-
-Ctrl+F focuses the main package search field and Ctrl+W closes the window. The window remains usable while a transaction
-summary is open. While a package transaction is being applied, the window stays open but its controls are
-disabled until Apply finishes. The window can still be closed. History is read-only. It cannot roll back,
-replay, or undo transactions.
+[transaction_history_filters.cpp](../src/ui/history/transaction_history_filters.cpp) trims search text
+and validates local date ranges in YYYY-MM-DD format, including the entire end date.
+Starting package Apply invalidates the history query and disables its controls until Apply finishes.
+History remains usable during transaction review and can be closed during Apply.
+Ctrl+F focuses the Package name field in the history window; Ctrl+W closes that window.
+It cannot replay or undo transactions.
 
 ### Pending transaction controller
 
-[src/ui/transaction/pending_transaction_controller.cpp](../src/ui/transaction/pending_transaction_controller.cpp)
-handles the package action buttons.
+[pending_transaction_controller.cpp](../src/ui/transaction/pending_transaction_controller.cpp)
+handles marking, unmarking, clearing, and bulk marking.
+Changes use one refresh sequence: invalidate the prepared preview, rebuild the Pending tab, refresh table statuses,
+and refresh selected package actions without reloading details.
 
-It is responsible for:
+[pending_transaction_action_rows.cpp](../src/ui/transaction/pending_transaction_action_rows.cpp) resolves action targets
+and availability and modifies the pending action list.
+Buttons, context menus, row activation, and status rendering use the same rules.
+These helpers must not run libdnf5 queries on the GTK thread.
 
-- marking packages for install, upgrade, downgrade, remove, or reinstall
-- marking all listed upgrade candidates as pending upgrade actions
-- validating self-protected package rules
-- clearing pending actions
+- Compact upgrade rows can represent an installed NEVRA and a distinct available update NEVRA.
+  Remove and Reinstall use the installed counterpart; exact available rows do not remove or reinstall another version.
+- Upgrade normally sends a name and architecture spec, retaining the available NEVRA for display.
+  A daemon upgrade across architectures uses a name-only spec when no installed counterpart has the target architecture.
+  Ordinary multilib upgrades remain architecture-specific.
+- Local repository rows can be marked for upgrade only when they represent the newest available candidate.
+  List Upgradable uses the daemon-selected targets.
+  Older available versions can be marked for exact downgrade.
+  Mark Listed Upgrades excludes downgradeable and intermediate newer rows.
+- Reinstall requires the exact installed NEVRA to be available from an enabled repository.
+- Conflicting install-side marks replace each other.
+  Exact install-only versions can coexist, and reopening such a pending install must preserve its meaning.
+  Remove and Reinstall target exact installed versions.
 
-After a change to the pending actions, the controller invalidates the prepared preview, refreshes the Pending tab,
-and updates the table status and selected package actions without rebuilding the table.
+[PendingAction](../src/transaction/pending_action.hpp) separates display identity from the transaction spec.
+[pending_transaction_request.cpp](../src/ui/transaction/pending_transaction_request.cpp)
+builds and validates the daemon request.
+See [Transaction flow](transactions.md) for the privilege boundary and request lifecycle.
 
-[src/ui/transaction/pending_transaction_view.cpp](../src/ui/transaction/pending_transaction_view.cpp) builds
-the Pending Actions tab and updates package action button labels.
+[pending_transaction_view.cpp](../src/ui/transaction/pending_transaction_view.cpp) renders the Pending tab,
+jump buttons, and Apply label and count.
+[pending_transaction_buttons.cpp](../src/ui/transaction/pending_transaction_buttons.cpp)
+renders the selected package action labels and icons.
+Control sensitivity belongs to action availability, not the view.
 
-It is responsible for:
-
-- rebuilding the Pending Actions tab
-- jumping from a pending action back to its package row
-- updating the Apply button label and pending count
-- keeping package action button labels aligned with pending actions
-
-[src/ui/transaction/pending_transaction_apply.cpp](../src/ui/transaction/pending_transaction_apply.cpp)
-handles preview and apply work.
-
-It is responsible for:
-
-- asking the transaction client for a preview
-- showing the review dialog
-- starting apply after confirmation
-- clearing pending actions after success or after RPM work started
-- refreshing package state after apply
-
-Ctrl+Enter starts the same pending-transaction preview as the Apply button.
-
-The `PendingAction` type is defined in [src/transaction/pending_action.hpp](../src/transaction/pending_action.hpp).
-The UI stores the marked actions in
-[src/ui/transaction/pending_transaction_state.hpp](../src/ui/transaction/pending_transaction_state.hpp).
-Conversion from pending actions to a shared `TransactionRequest` lives in
-[src/ui/transaction/pending_transaction_request.cpp](../src/ui/transaction/pending_transaction_request.cpp).
-
-Upgradable rows are visible as repository candidates, but they represent an installed package with a newer
-version available. The UI treats the main action as `Upgrade`. The pending row keeps the visible update NEVRA
-so the user can jump back to the selected package, but the transaction request uses a package name and
-architecture spec for dnf5daemon. The table keeps the installed version in the Version column and shows the
-candidate version in the Update column. The Repo column shows the repository that provides the update.
-
-In compact Search, List Packages, and List Upgradable views, Remove and Reinstall act on the currently
-installed NEVRA represented by the compact upgrade row. When Latest only is disabled, available rows represent
-exact repository versions, so Remove and Reinstall are available only on exact installed rows. Reinstall is
-offered only when that exact installed NEVRA is still available from an enabled repository.
-
-Downgradeable rows are older repository versions of an installed package. The main action becomes `Downgrade`,
-and the transaction request uses the selected exact NEVRA. Install, upgrade, and downgrade actions are unique
-by package name and architecture, so marking another install-side target for the same package replaces the
-previous one. Exact install actions for install-only packages can coexist because DNF supports installing
-several such versions side by side. Remove and reinstall actions remain tied to exact installed NEVRAs, so
-parallel installed versions can be handled independently. Opening a pending exact installonly action from the
-Pending Actions tab preserves that exact install meaning instead of reclassifying the row as an upgrade or downgrade.
-
-Mark Listed Upgrades marks only valid upgrade candidates from the current table. It does not mark
-downgradeable rows or intermediate newer rows.
-
-[src/ui/transaction/pending_transaction_action_rows.cpp](../src/ui/transaction/pending_transaction_action_rows.cpp)
-keeps those row-selection rules in one place. It also resolves which package actions are available for the
-selected row, so details buttons, context menus, and row activation use the same answer. This is needed
-because an update can be shown from either the installed package list or the upgradable package list.
-The helper must not run libdnf queries because it is called while updating GTK controls.
+[pending_transaction_apply.cpp](../src/ui/transaction/pending_transaction_apply.cpp) handles preview, approval, Apply,
+prepared updates, and package refresh and recovery.
+Online success and offline preparation success share pending-action cleanup.
+Failed live Apply and failed offline preparation retain their distinct recovery rules documented
+in [Apply](transactions.md#apply) and [Updating the package service](transactions.md#updating-the-package-service).
 
 ### Transaction progress
 
-[src/ui/transaction/transaction_progress.cpp](../src/ui/transaction/transaction_progress.cpp) manages the live
-progress window shown while apply is running.
-
-[src/ui/transaction/transaction_dialogs.cpp](../src/ui/transaction/transaction_dialogs.cpp) builds the
-confirmation dialog shown before apply and the error dialog shown when preview fails. The repository signing
-key prompt and its cancellation handling live in
-[transaction_key_dialog.cpp](../src/ui/transaction/transaction_key_dialog.cpp). Apply failures remain in the
-transaction progress window.
-
-The progress window can receive progress messages after the apply request has started. The code keeps the
-progress state alive while queued GTK callbacks are still pending.
-
-The window also shows daemon-provided progress for the current apply phase. Downloads use activity mode
-because the daemon reports individual downloads, not one reliable total for the full download phase.
-Verification, transaction preparation, and RPM processing use the daemon's processed and total values. The bar
-is not an overall transaction percentage.
-
-The main window stays open while apply is running so the completion callback can finish the progress window cleanly.
+[transaction_dialogs.cpp](../src/ui/transaction/transaction_dialogs.cpp)
+builds the confirmation and preview error dialogs.
+[transaction_key_dialog.cpp](../src/ui/transaction/transaction_key_dialog.cpp) handles signing key prompts.
+[transaction_progress.cpp](../src/ui/transaction/transaction_progress.cpp)
+owns the progress window, including Apply failures.
+The progress state must outlive queued GTK callbacks.
+Downloads use activity mode; verification, preparation, and RPM processing use phase-specific daemon counts.
+The bar is not an overall transaction percentage.
+The main window cannot close during Apply.
 
 ## Background work pattern
 
-UI code follows this pattern for slow work:
+1. Capture the request on the GTK thread.
+2. Create a cancellable GTask and run slow backend work on a worker.
+3. Accept the result on the GTK thread only if the request, window, and backend generation are still valid.
+4. Update the appropriate view.
 
-1. Read the current UI state.
-2. Create a cancellable task.
-3. Run backend work on a worker thread.
-4. Return results through `GTask`.
-5. On the GTK thread, check whether the result still applies.
-6. Update widgets.
+[widgets.cpp](../src/ui/common/widgets.cpp) provides shared task and spinner helpers.
+`widgets_task_new_for_main_window_ui_state` keeps the shared window state alive until completion.
+That does not keep destroyed GTK widgets usable:
+`widgets_task_should_skip_completion` rejects destroyed windows and cancelled tasks.
+Keep these checks before accessing widgets.
 
-This keeps the window responsive and prevents old results from replacing newer state.
+Cancellation is cooperative.
+Cancelling a details request releases the controller's cancellable reference,
+but the worker may still be running.
+`PackageQueryState::active_details_requests` counts workers until their completion callbacks, including cancelled ones.
+Clear List may release the cached Base only after both package list and details workers have finished.
 
-Stop is cooperative. A Stop button cancels the task state immediately, but the worker still has to reach a
-safe cancellation point before it can return. Search and package list workers can now stop while waiting for
-the shared Base. Repository refresh cancels both the dnf5daemon refresh call and the later libdnf5 Base reload.
-Not every D-Bus or libdnf5 step can stop immediately.
+Stop can interrupt waiting for shared Base access.
+Repository refresh also cancels the daemon refresh and subsequent Base reload.
+Not every D-Bus or libdnf5 call can stop immediately.
+See [GTK and GIO background work](api-assumptions.md#gtk-and-gio-background-work) for the API guarantees.
 
 ## Refresh rules
 
@@ -443,4 +307,4 @@ When that happens, the UI should:
 - reload the current package view, or clear List Upgradable so stale upgrade rows are not left visible
 - keep pending action state consistent with the visible rows
 
-The shared task and spinner helpers live in [src/ui/common/widgets.cpp](../src/ui/common/widgets.cpp).
+See [Backend internals](backend.md) and [Transaction flow](transactions.md) for the full invalidation rules.

@@ -24,35 +24,40 @@ On Fedora, `catch-devel` provides `pkgconfig(catch2-with-main)`.
 
 ## Catch2 tests
 
-The tests live in [test/unit](../test/unit) and are registered in [test/meson.build](../test/meson.build).
-The `dnfui-tests` executable covers:
+Tests live in [test/unit](../test/unit) and are registered in [test/meson.build](../test/meson.build).
+The `dnfui-tests` executable covers backend queries, daemon clients, UI components, and transaction rules.
+The separate `dnfui-color-scheme-tests` executable checks theme behavior.
 
-- package queries, details, installed snapshots, metadata fallback, cancellation, and search caching
-- Latest only, all-version, and unneeded-package behavior
-- package table sorting, status, CSV export, and config file fallback
-- pending package actions and transaction request validation
-- daemon upgrade snapshots and rows, including stale results, missing metadata, and exact target identity
-- dnf5daemon preview parsing, repository calls, and failure handling
-- repository Apply planning, writes, rebuilds, final-state verification, and feedback with substituted
-  operations that do not change system repositories
-- transaction history formatting, filtering, date validation, and paging
-- offline transaction mode, status, and cleanup through a private D-Bus fixture without changing system
-  packages
+For UI work, start with these existing tests:
 
-The tests also cover GTask completion and task lifetime after window destruction.
-The window-destruction test requires a GTK display.
+| Area | Test file in `test/unit` |
+| --- | --- |
+| Search options and history | `test_package_query_view.cpp` |
+| Table interactions | `test_package_table_view.cpp` |
+| Table sorting and status | `test_package_table_sort.cpp`, `test_package_table_status.cpp` |
+| Daemon upgrade rows | `test_package_table_upgrade_rows.cpp` |
+| Details presentation, file filtering, and reset | `test_ui_helpers.cpp` |
+| Task lifetime, cancellation, and Base release | `test_widget_tasks.cpp` |
+| Window availability, selected action labels | `test_ui_helpers.cpp` |
+| Pending action identity | `test_pending_transaction_action_rows.cpp` |
+| Transaction request validation | `test_pending_transaction_request.cpp` |
+| Confirmation and window locking | `test_transaction_dialogs.cpp`, `test_ui_helpers.cpp` |
+| Failed Apply recovery | `test_failed_apply_refresh_state.cpp` |
+| Repository Apply | `test_repository_apply_model.cpp`, `test_repository_apply_operation.cpp` |
+| Transaction history | `test_transaction_history.cpp` |
 
-The separate `dnfui-color-scheme-tests` executable checks theme behavior and skips its test when GTK cannot
-open a display.
+The repository Apply tests substitute operations to avoid modifying system repositories.
+Offline and daemon client fixtures cover request and response behavior without applying system package changes.
+Real daemon tests are separate opt-in workflows.
 
-Signing-key dialog tests cover key details without a GTK display and rejection when the task was already
-cancelled. The existing dialog tests that open GTK windows require a display.
+Use standalone views for local GTK behavior and plain state or model tests for package rules where possible.
+GTK tests skip when a display is unavailable unless `DNFUI_TEST_REQUIRE_DISPLAY` is set.
+Tests that open windows, including dialog and color scheme tests, need a display.
 
 ## Daemon smoke tests
 
-The app now talks to DNF5 dnf5daemon for privileged transactions.
-Use Docker and native Fedora testing to verify upgrade-target listing, preview, apply, cancel,
-failure, session cleanup, and repository enable or disable behavior.
+Use Docker and native Fedora testing to verify upgrade-target listing, preview, apply, cancel, failure, session cleanup,
+and repository enable or disable behavior.
 
 ## Common commands
 
@@ -62,13 +67,22 @@ Run the native test suite:
 make test
 ```
 
-After `make test`, you can run the color scheme tests under a virtual display and require GTK to open it,
-as CI does. On Fedora, `xvfb-run` needs `xorg-x11-server-Xvfb` and `xorg-x11-xauth`.
+Run both suites under a virtual display, requiring GTK to open a display.
+The `test` target enables the Meson test build, unlike plain `make`.
+On Fedora, `xvfb-run` needs `xorg-x11-server-Xvfb` and `xorg-x11-xauth`.
+
+```sh
+DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- make test
+```
+
+After building the tests with `make dnfui-tests` or `make test`, run just the GTK cases:
 
 ```sh
 DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
-  meson test -C build/debug dnfui-color-scheme-tests --print-errorlogs
+  build/debug/test/dnfui-tests "[gtk]"
 ```
+
+These commands do not enable the opt-in tests that require real package or repository changes.
 
 Run the offline cached metadata smoke tests separately:
 
@@ -82,46 +96,51 @@ Run the dnf5daemon transaction client tests in Docker:
 make dockerdnf5daemontest
 ```
 
-That Docker target also creates a disposable disabled repository and verifies that the repository client can
-enable it and disable it again through fresh dnf5daemon sessions.
-The test repository does not need package metadata because repository listing and enabled-state changes
-do not load available package data.
-It also builds two versions of a small local RPM. With the older version installed, it checks a selected
-upgrade preview through dnf5daemon. It then installs the newer version and checks an exact downgrade preview.
-The test removes the package and repository before continuing. The scheduled GitHub CI runs this Docker target
-daily against the current Fedora-packaged dnf5daemon in `fedora:latest`.
+That Docker target also creates a disposable disabled repository and verifies that the repository client can enable it
+and disable it again through fresh dnf5daemon sessions.
+The test repository does not need package metadata
+because repository listing and enabled-state changes do not load available package data.
+It also builds two versions of a small local RPM.
+With the older version installed, it checks a selected upgrade preview through dnf5daemon.
+It then installs the newer version and checks an exact downgrade preview.
+The test removes the package and repository before continuing.
+The scheduled GitHub CI runs this Docker target daily against the current Fedora-packaged dnf5daemon in `fedora:latest`.
 
 Run the dnf5daemon transaction client tests on native Fedora in a disposable test environment.
-This target skips daemon apply tests by default, but the test setup uses `sudo dnf5` to remove and
-restore `cowsay` or the configured test package:
+This target skips daemon apply tests by default,
+but the test setup uses `sudo dnf5` to remove and restore `cowsay` or the configured test package:
 
 ```sh
 make dnf5daemontest
 ```
 
-Set `DNFUI_TEST_DNF5DAEMON_INSTALL_SPEC` to use another package. On exit, the script attempts to restore
-the test package's previous installed state.
-The optional downgrade preview test runs when `DNFUI_TEST_DNF5DAEMON_DOWNGRADE_SPEC` names a safe installed package version
-that can be downgraded in the test environment.
-To also test real dnf5daemon apply calls, use a disposable Fedora VM or test machine. This command performs
-package transactions in addition to the setup changes described above and requires dnf5daemon authorization:
+Set `DNFUI_TEST_DNF5DAEMON_INSTALL_SPEC` to use another package.
+On exit, the script attempts to restore the test package's previous installed state.
+The optional downgrade preview test runs when `DNFUI_TEST_DNF5DAEMON_DOWNGRADE_SPEC`
+names a safe installed package version that can be downgraded in the test environment.
+To also test real dnf5daemon apply calls, use a disposable Fedora VM or test machine.
+This command performs package transactions in addition to the setup changes described above
+and requires dnf5daemon authorization:
 
 ```sh
 make dnf5daemonapplytest
 ```
 
-On a native Fedora test machine, installing `dnf5daemon-server-polkit` lets the apply tests run without a
-desktop authorization prompt.
+On a native Fedora test machine, installing `dnf5daemon-server-polkit` lets the apply tests run
+without a desktop authorization prompt.
 
-Without that package, run `make dnf5daemonapplytest` from the desktop session where a Polkit authentication
-agent can show the authorization dialog. Running the apply target over SSH may fail with `Not authorized`.
+Without that package, run `make dnf5daemonapplytest` from the desktop session
+where a Polkit authentication agent can show the authorization dialog.
+Running the apply target over SSH may fail with `Not authorized`.
 
 ### Additional removal warning
 
-In a disposable Fedora environment, preview a removal that also removes unmarked packages. Verify that
-requested and additional removals are shown separately, with a warning icon on the additional removals heading.
-Upgrade replacements must stay under To be replaced. Check that removing one exact installed version does not
-treat another version with the same name and architecture as explicitly marked.
+In a disposable Fedora environment, preview a removal that also removes unmarked packages.
+Verify that requested and additional removals are shown separately,
+with a warning icon on the additional removals heading.
+Upgrade replacements must stay under To be replaced.
+Check that removing one exact installed version
+does not treat another version with the same name and architecture as explicitly marked.
 
 ### Failed live Apply recovery
 
@@ -131,19 +150,22 @@ Use fault injection in a disposable VM or container to test:
 - Failure after RPM has changed some packages.
 - Lost D-Bus communication after Apply, including a missed transaction-start signal.
 
-Check that the progress window warns about possible changes, pending marks clear, and package operations stay
-disabled until recovery finishes. The package list must reload or remain empty if rebuilding or reloading
-fails. Verify that retrying requires new marks and a new preview, Upgrade All works after recovery, and failed
-offline preparation preserves marks.
+Check that the progress window warns about possible changes, pending marks clear,
+and package operations stay disabled until recovery finishes.
+The package list must reload or remain empty if rebuilding or reloading fails.
+Verify that retrying requires new marks and a new preview, Upgrade All works after recovery,
+and failed offline preparation preserves marks.
 
-Record the fault, whether the start signal arrived, and installed package state before and after. Unit tests
-cover only recovery state transitions. See [Apply](transactions.md#apply) for the recovery behavior.
+Record the fault, whether the start signal arrived, and installed package state before and after.
+Unit tests cover only recovery state transitions.
+See [Apply](transactions.md#apply) for the recovery behavior.
 
 Do not interrupt an RPM transaction on a production system to test this behavior.
 
 ### Native repository key prompt test
 
-Use a disposable Fedora VM or test machine. Do not use your main system for this test.
+Use a disposable Fedora VM or test machine.
+Do not use your main system for this test.
 
 Create the local signed test repo:
 
@@ -180,8 +202,8 @@ Close test:
 - The package should not be installed.
 - `utils/setup_gpg_key_prompt_test_repo.sh status` should not list an imported test key.
 
-The Apply progress window is not user-cancellable. Cancellation after UI approval but before daemon
-confirmation is covered by a unit test.
+The Apply progress window is not user-cancellable.
+Cancellation after UI approval but before daemon confirmation is covered by a unit test.
 
 Run `utils/setup_gpg_key_prompt_test_repo.sh restore` before the accept test.
 
@@ -219,7 +241,8 @@ LANG=pt_BR.UTF-8 LANGUAGE=pt_BR make dockerrun
 CONTAINER_RUNTIME=podman LANG=pt_BR.UTF-8 LANGUAGE=pt_BR make dockerrun
 ```
 
-The Makefile is a task runner. Meson owns build configuration and test definitions.
+The Makefile is a task runner.
+Meson owns build configuration and test definitions.
 
 ## Memory checks
 
@@ -237,8 +260,9 @@ make memcheck-app
 
 Memcheck logs are written under `build/memcheck/`.
 
-The default Memcheck setup fails on definite and indirect leaks from this project. Reachable and possible leak
-noise from GLib, GTK, DNF, and related libraries is suppressed in `utils/valgrind-dnfui.supp`.
+The default Memcheck setup fails on definite and indirect leaks from this project.
+Reachable and possible leak noise from GLib, GTK, DNF,
+and related libraries is suppressed in `utils/valgrind-dnfui.supp`.
 
 Useful options:
 
@@ -250,8 +274,8 @@ MEMCHECK_SMOKE_TIMEOUT=10m make memcheck
 
 ### Package table memory regression check
 
-Use this before releases that change package table storage, package query workers, all-version listing, or
-List Upgradable row handling:
+Use this before releases that change package table storage, package query workers, all-version listing,
+or List Upgradable row handling:
 
 1. Start DNF UI and record process memory after the first window is idle:
 
@@ -263,18 +287,21 @@ List Upgradable row handling:
 2. Run `List Packages` ten times, waiting for each run to finish before recording memory again.
 3. Repeat with `List Installed`, a broad `Search`, and `List Upgradable`.
 4. Repeat Search and List Packages with Latest only disabled.
-5. Alternate Latest only and all-version searches to verify all-version rows do not accumulate outside the visible table.
+5. Alternate Latest only and all-version searches
+   to verify all-version rows do not accumulate outside the visible table.
 6. Alternate `List Upgradable` and `List Packages` a few times to verify old daemon-backed rows are released.
-7. A high but stable value is acceptable. Continued substantial growth after every completed run is a release blocker.
+7. A high but stable value is acceptable.
+   Continued substantial growth after every completed run is a release blocker.
 8. Run `make memcheck-app` once if memory keeps growing or if table row ownership changed.
 
 ## Docker notes
 
 - `make dockerrun` starts a system bus in the container and uses dnf5daemon
-- `make dockerdnf5daemontest` runs upgrade-target listing, selected upgrade and downgrade previews using a local
-  package, apply, remove, reinstall, and failure checks against dnf5daemon
-- The dnf5daemon failure checks include applying a prepared session after another session changed package
-  state. The stale prepared session must fail and remain releasable.
+- `make dockerdnf5daemontest` runs upgrade-target listing,
+  selected upgrade and downgrade previews using a local package, apply, remove, reinstall,
+  and failure checks against dnf5daemon
+- The dnf5daemon failure checks include applying a prepared session after another session changed package state.
+  The stale prepared session must fail and remain releasable.
 - Use native Fedora to test the real desktop Polkit prompt
 
 ## Fedora review checks
@@ -309,32 +336,37 @@ For documentation-only changes, run `git diff --check`.
 
 For comments inside C++ source files, also run a target that compiles the changed files.
 
+For UI changes, run the affected tests with a display and exercise the changed workflow.
+In particular, verify that stale task results cannot replace the current selection
+and that one operation finishing cannot unlock controls still restricted by another.
 For backend query changes, run the relevant Catch2 tests.
 
-For transaction changes, test the dnf5daemon Docker path and then verify apply behavior on native Fedora with
-a real desktop Polkit prompt.
+For transaction changes, test the dnf5daemon Docker path and then verify apply behavior on native Fedora
+with a real desktop Polkit prompt.
 
 For package apply behavior, use test packages that are safe to install and remove in the test environment.
 
 ## Quiet upgrade-count checks
 
-After changes to `package_query_upgrade_indicator.cpp`, verify on a desktop that a successful startup check
-updates the List Upgradable button count without loading the package table. Run Refresh Repositories and check
-that the count updates again after the refresh completes. Check that starting a package list or transaction
-preview does not let a quiet count refresh interrupt active work. Pressing List Upgradable must still fetch
-and display the full daemon-reported upgrade list.
+After changes to `package_query_upgrade_indicator.cpp`,
+verify on a desktop that a successful startup check updates the List Upgradable button count
+without loading the package table.
+Run Refresh Repositories and check that the count updates again after the refresh completes.
+Check that starting a package list or transaction preview does not let a quiet count refresh interrupt active work.
+Pressing List Upgradable must still fetch and display the full daemon-reported upgrade list.
 
 ## Unneeded package listing checks
 
 1. Choose Package > List Unneeded and compare the results with `dnf5 repoquery --unneeded`.
 2. Verify the list is read-only and only changes packages after explicit removal marking, preview, and approval.
-3. While listing, use the List Installed button in Stop mode. Check that cancelling leaves the previous
-   displayed results unchanged and the controls usable.
+3. While listing, use the List Installed button in Stop mode.
+   Check that cancelling leaves the previous displayed results unchanged and the controls usable.
 4. Change the installed package set, then reload List Unneeded and verify the current results are shown.
-5. Check that package status and pending removal actions still resolve correctly after switching between
-   List Unneeded and List Installed.
-6. Check the listing in installed-only metadata fallback mode. Protected or install-only packages in the
-   results must never be assumed safe to remove. The daemon still decides the resolved transaction.
+5. Check that package status and pending removal actions still resolve correctly
+   after switching between List Unneeded and List Installed.
+6. Check the listing in installed-only metadata fallback mode.
+   Protected or install-only packages in the results must never be assumed safe to remove.
+   The daemon still decides the resolved transaction.
 
 ## Multi-version package browsing checks
 
@@ -349,15 +381,15 @@ Use these checks after changes to Latest only, package queries, package table di
 7. Verify that intermediate newer versions can be selected for Details but cannot be marked for upgrade.
 8. Verify that the newest available version remains the only normal upgrade target.
 9. Verify that downgradeable rows mark a pending downgrade using the selected exact NEVRA.
-10. Verify that removing or reinstalling one exact installed NEVRA does not change pending actions for another
-    installed NEVRA with the same name and architecture.
-11. Verify that List Installed, List Unneeded, List Upgradable, Upgrade All, and Mark Listed Upgrades do not
-    depend on the Latest only checkbox.
-12. For an install-only package such as a kernel, verify that two distinct exact versions can be marked for
-    installation together.
+10. Verify that removing or reinstalling one exact installed NEVRA does not change pending actions
+    for another installed NEVRA with the same name and architecture.
+11. Verify that List Installed, List Unneeded, List Upgradable, Upgrade All,
+    and Mark Listed Upgrades do not depend on the Latest only checkbox.
+12. For an install-only package such as a kernel,
+    verify that two distinct exact versions can be marked for installation together.
 13. Verify that marking the same exact install-only NEVRA twice does not add a duplicate pending action.
-14. Verify that switching Latest only on or off does not convert a pending exact install-only install into an
-    upgrade or downgrade.
+14. Verify that switching Latest only on or off
+    does not convert a pending exact install-only install into an upgrade or downgrade.
 15. Verify that Unmark removes a pending exact install-only action instead of converting it to another action.
 16. Verify that normal package upgrade behavior is unchanged.
 17. Verify that the transaction preview contains both selected exact install-only NEVRAs when two versions are selected.
