@@ -57,6 +57,20 @@ pending_transaction_action_is_busy(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Update every part of the window affected by a change to the pending actions.
+// -----------------------------------------------------------------------------
+static void
+pending_transaction_marks_changed(MainWindowUiState *widgets)
+{
+  pending_transaction_invalidate_service_preview(widgets);
+  pending_transaction_refresh_pending_tab(widgets);
+
+  // Refresh status badges without rebuilding the package table.
+  package_table_refresh_statuses(&widgets->table);
+  package_selection_refresh_actions(widgets);
+}
+
+// -----------------------------------------------------------------------------
 // Double-click uses the install action first, or removal for an installed row.
 // -----------------------------------------------------------------------------
 void
@@ -122,12 +136,8 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   } else if (action_rows.install_is_downgrade) {
     action_type = PendingAction::DOWNGRADE;
   }
-  PendingAction::Type existing_type;
-  bool has_existing = pending_transaction_get_action_type(widgets, action_rows.install_row.nevra, existing_type);
-
-  if (has_existing && existing_type == action_type) {
-    pending_transaction_remove_action(widgets, action_rows.install_row.nevra);
-    pending_transaction_refresh_pending_tab(widgets);
+  if (pending_transaction_unmark_action(
+          widgets->transaction_state.actions, action_rows.install_row.nevra, action_type)) {
     ui_helpers_set_status(widgets->query.status_label, (std::string(_("Unmarked: ")) + pkg.name).c_str(), "gray");
   } else {
     bool marked = pending_transaction_mark_install_side_action(widgets->transaction_state.actions, action_rows);
@@ -137,7 +147,6 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
           widgets->query.status_label, _("Upgrade information changed. Press List Upgradable to reload."), "blue");
       return;
     }
-    pending_transaction_refresh_pending_tab(widgets);
     const char *message = _("Marked for install: ");
     if (action_rows.install_is_upgrade) {
       message = _("Marked for upgrade: ");
@@ -147,11 +156,7 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
     ui_helpers_set_status(widgets->query.status_label, (std::string(message) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_invalidate_service_preview(widgets);
-
-  // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -193,25 +198,16 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
   }
 
   // Add or remove the pending remove action.
-  PendingAction::Type existing_type;
-  bool has_existing = pending_transaction_get_action_type(widgets, action_rows.installed_row.nevra, existing_type);
-
-  if (has_existing && existing_type == PendingAction::REMOVE) {
-    pending_transaction_remove_action(widgets, action_rows.installed_row.nevra);
-    pending_transaction_refresh_pending_tab(widgets);
+  if (pending_transaction_unmark_action(
+          widgets->transaction_state.actions, action_rows.installed_row.nevra, PendingAction::REMOVE)) {
     ui_helpers_set_status(widgets->query.status_label, (std::string(_("Unmarked: ")) + pkg.name).c_str(), "gray");
   } else {
     pending_transaction_mark_remove_action(widgets->transaction_state.actions, action_rows);
-    pending_transaction_refresh_pending_tab(widgets);
     ui_helpers_set_status(
         widgets->query.status_label, (std::string(_("Marked for removal: ")) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_invalidate_service_preview(widgets);
-
-  // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -257,24 +253,16 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  PendingAction::Type existing_type;
-  bool has_existing = pending_transaction_get_action_type(widgets, action_rows.installed_row.nevra, existing_type);
-
-  if (has_existing && existing_type == PendingAction::REINSTALL) {
-    pending_transaction_remove_action(widgets, action_rows.installed_row.nevra);
-    pending_transaction_refresh_pending_tab(widgets);
+  if (pending_transaction_unmark_action(
+          widgets->transaction_state.actions, action_rows.installed_row.nevra, PendingAction::REINSTALL)) {
     ui_helpers_set_status(widgets->query.status_label, (std::string(_("Unmarked: ")) + pkg.name).c_str(), "gray");
   } else {
     pending_transaction_mark_reinstall_action(widgets->transaction_state.actions, action_rows);
-    pending_transaction_refresh_pending_tab(widgets);
     ui_helpers_set_status(
         widgets->query.status_label, (std::string(_("Marked for reinstall: ")) + pkg.name).c_str(), "blue");
   }
 
-  pending_transaction_invalidate_service_preview(widgets);
-
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -332,10 +320,7 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
     return;
   }
 
-  pending_transaction_invalidate_service_preview(widgets);
-  pending_transaction_refresh_pending_tab(widgets);
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 
   std::string msg = dnfui_i18n_format_count(marked_count, "Marked %zu listed upgrade.", "Marked %zu listed upgrades.");
   ui_helpers_set_status(widgets->query.status_label, msg, "blue");
@@ -370,10 +355,7 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
     return;
   }
 
-  pending_transaction_invalidate_service_preview(widgets);
-  pending_transaction_refresh_pending_tab(widgets);
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 
   std::string msg =
       dnfui_i18n_format_count(marked_count, "Marked %zu package for removal.", "Marked %zu packages for removal.");
@@ -398,12 +380,7 @@ pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_d
 
   size_t count = widgets->transaction_state.actions.size();
   widgets->transaction_state.actions.clear();
-  pending_transaction_invalidate_service_preview(widgets);
-  pending_transaction_refresh_pending_tab(widgets);
-
-  // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(&widgets->table);
-  package_selection_refresh_actions(widgets);
+  pending_transaction_marks_changed(widgets);
 
   std::string msg = dnfui_i18n_format_count(count, "Cleared %zu pending action.", "Cleared %zu pending actions.");
   ui_helpers_set_status(widgets->query.status_label, msg, "green");

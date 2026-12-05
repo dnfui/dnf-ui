@@ -546,6 +546,26 @@ pending_transaction_selection_allows_installed_action(const PackageRow &selected
 }
 
 // -----------------------------------------------------------------------------
+// Remove a pending action if the package ID and action type match.
+// -----------------------------------------------------------------------------
+bool
+pending_transaction_unmark_action(std::vector<PendingAction> &actions,
+                                  const std::string &nevra,
+                                  PendingAction::Type type)
+{
+  for (auto it = actions.begin(); it != actions.end(); ++it) {
+    if (it->nevra == nevra) {
+      if (it->type != type) {
+        return false;
+      }
+      actions.erase(it);
+      return true;
+    }
+  }
+  return false;
+}
+
+// -----------------------------------------------------------------------------
 // Add or replace one pending install, upgrade, or downgrade action from resolved rows.
 // -----------------------------------------------------------------------------
 bool

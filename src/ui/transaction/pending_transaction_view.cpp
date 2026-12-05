@@ -2,11 +2,9 @@
 // pending_transaction_view.cpp
 // Pending transaction tab helpers
 //
-// Keeps the Pending Actions tab rendering and small pending action list helpers
-// out of the package button controller.
+// Keeps Pending Actions tab rendering out of the package button controller.
 // -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_view.hpp"
-#include "ui/window/window_action_availability.hpp"
 
 #include "i18n.hpp"
 #include "ui/package_query/package_query_controller.hpp"
@@ -133,37 +131,6 @@ pending_transaction_refresh_pending_tab(MainWindowUiState *widgets)
     gtk_list_box_append(widgets->transaction_widgets.pending_list, button);
   }
   pending_transaction_update_apply_label(widgets);
-  window_update_action_availability(widgets);
-}
-
-// -----------------------------------------------------------------------------
-// Remove one pending action by package ID.
-// -----------------------------------------------------------------------------
-bool
-pending_transaction_remove_action(MainWindowUiState *widgets, const std::string &nevra)
-{
-  for (size_t i = 0; i < widgets->transaction_state.actions.size(); ++i) {
-    if (widgets->transaction_state.actions[i].nevra == nevra) {
-      widgets->transaction_state.actions.erase(widgets->transaction_state.actions.begin() + i);
-      return true;
-    }
-  }
-  return false;
-}
-
-// -----------------------------------------------------------------------------
-// Return the pending action type for one package ID.
-// -----------------------------------------------------------------------------
-bool
-pending_transaction_get_action_type(MainWindowUiState *widgets, const std::string &nevra, PendingAction::Type &out_type)
-{
-  for (const auto &a : widgets->transaction_state.actions) {
-    if (a.nevra == nevra) {
-      out_type = a.type;
-      return true;
-    }
-  }
-  return false;
 }
 
 // -----------------------------------------------------------------------------

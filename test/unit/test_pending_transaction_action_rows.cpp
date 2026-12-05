@@ -65,6 +65,32 @@ make_test_upgrade_target(const char *nevra,
 }
 
 // -----------------------------------------------------------------------------
+// Unmark only the requested package ID and action type.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending action unmarking preserves other actions")
+{
+  std::vector<PendingAction> actions {
+    { PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" },
+    { PendingAction::INSTALL, "example-2-1.noarch", "example-2-1.noarch" },
+    { PendingAction::UPGRADE, "other-2-1.noarch", "other.noarch" },
+  };
+
+  CHECK_FALSE(pending_transaction_unmark_action(actions, "missing-1-1.noarch", PendingAction::INSTALL));
+  CHECK_FALSE(pending_transaction_unmark_action(actions, "example-1-1.noarch", PendingAction::REMOVE));
+  REQUIRE(actions.size() == 3);
+
+  REQUIRE(pending_transaction_unmark_action(actions, "example-1-1.noarch", PendingAction::INSTALL));
+  REQUIRE(actions.size() == 2);
+  CHECK(actions[0].nevra == "example-2-1.noarch");
+  CHECK(actions[1].nevra == "other-2-1.noarch");
+  CHECK(actions[1].transaction_spec == "other.noarch");
+
+  REQUIRE(pending_transaction_unmark_action(actions, "other-2-1.noarch", PendingAction::UPGRADE));
+  REQUIRE(actions.size() == 1);
+  CHECK(actions[0].nevra == "example-2-1.noarch");
+}
+
+// -----------------------------------------------------------------------------
 // Verify the view rules used by upgrade action projection.
 // -----------------------------------------------------------------------------
 TEST_CASE("Displayed package query state separates compact rows from upgrade projection")

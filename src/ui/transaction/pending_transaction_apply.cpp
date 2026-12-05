@@ -386,6 +386,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
         bool success = g_task_propagate_boolean(task, &error);
         widgets->transaction_state.apply_in_progress = false;
         pending_transaction_refresh_pending_tab(widgets);
+        window_update_action_availability(widgets);
         widgets_spinner_release(widgets->query.spinner);
         if (success) {
           set_prepared_updates_indicator_visible(widgets, false);
@@ -521,11 +522,15 @@ rebuild_after_tx_async(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Refresh table status labels after Apply and trace how long the UI update took.
+// Clear pending actions and restore the transaction controls after successful Apply.
 // -----------------------------------------------------------------------------
 static void
-refresh_package_table_statuses_after_apply(MainWindowUiState *widgets)
+clear_pending_actions_after_apply(MainWindowUiState *widgets)
 {
+  pending_transaction_invalidate_service_preview(widgets);
+  widgets->transaction_state.actions.clear();
+  pending_transaction_refresh_pending_tab(widgets);
+
 #ifdef DNFUI_DEBUG_TRACE
   const gint64 started_at_us = g_get_monotonic_time();
 #endif
@@ -533,6 +538,7 @@ refresh_package_table_statuses_after_apply(MainWindowUiState *widgets)
 #ifdef DNFUI_DEBUG_TRACE
   DNFUI_TRACE("Post-apply package table status refresh done elapsed_ms=%lld", elapsed_ms_since(started_at_us));
 #endif
+  package_selection_refresh_actions(widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -604,11 +610,7 @@ start_apply_transaction(MainWindowUiState *widgets)
               true,
               _("No packages have been changed yet. Restart when you are ready to install the prepared changes. "
                 "To change the selection, use Package > Discard Prepared Updates."));
-          pending_transaction_invalidate_service_preview(widgets);
-          widgets->transaction_state.actions.clear();
-          pending_transaction_refresh_pending_tab(widgets);
-          refresh_package_table_statuses_after_apply(widgets);
-          package_selection_refresh_actions(widgets);
+          clear_pending_actions_after_apply(widgets);
           set_prepared_updates_indicator_visible(widgets, true);
           ui_helpers_set_status(widgets->query.status_label, _("Updates prepared. Restart to install them."), "blue");
           return;
@@ -617,12 +619,7 @@ start_apply_transaction(MainWindowUiState *widgets)
         if (success) {
           transaction_progress_finish(td ? td->progress_window : nullptr, true, "");
           mark_package_state_uncertain_after_apply(widgets);
-          pending_transaction_invalidate_service_preview(widgets);
-          // Clear pending actions and restore the transaction controls.
-          widgets->transaction_state.actions.clear();
-          pending_transaction_refresh_pending_tab(widgets);
-          refresh_package_table_statuses_after_apply(widgets);
-          package_selection_refresh_actions(widgets);
+          clear_pending_actions_after_apply(widgets);
 
           ui_helpers_set_status(widgets->query.status_label, _("Transaction successful."), "green");
 
@@ -640,6 +637,7 @@ start_apply_transaction(MainWindowUiState *widgets)
             // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
             pending_transaction_invalidate_service_preview(widgets);
             pending_transaction_refresh_pending_tab(widgets);
+            window_update_action_availability(widgets);
             ui_helpers_set_status(
                 widgets->query.status_label, _("Preparation failed. See the transaction window for details."), "red");
             g_clear_error(&error);

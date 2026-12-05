@@ -323,6 +323,9 @@ It is responsible for:
 - validating self-protected package rules
 - clearing pending actions
 
+After a change to the pending actions, the controller invalidates the prepared preview, refreshes the Pending tab,
+and updates the table status and selected package actions without rebuilding the table.
+
 [src/ui/transaction/pending_transaction_view.cpp](../src/ui/transaction/pending_transaction_view.cpp) builds
 the Pending Actions tab and updates package action button labels.
 
@@ -330,7 +333,7 @@ It is responsible for:
 
 - rebuilding the Pending Actions tab
 - jumping from a pending action back to its package row
-- enabling the Apply button only when actions are pending
+- updating the Apply button label and pending count
 - keeping package action button labels aligned with pending actions
 
 [src/ui/transaction/pending_transaction_apply.cpp](../src/ui/transaction/pending_transaction_apply.cpp)

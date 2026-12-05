@@ -22,16 +22,6 @@ void pending_transaction_refresh_pending_tab(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 void pending_transaction_update_apply_label(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
-// Remove one pending action by package ID.
-// -----------------------------------------------------------------------------
-bool pending_transaction_remove_action(MainWindowUiState *widgets, const std::string &nevra);
-// -----------------------------------------------------------------------------
-// Return the pending action type for one package ID.
-// -----------------------------------------------------------------------------
-bool pending_transaction_get_action_type(MainWindowUiState *widgets,
-                                         const std::string &nevra,
-                                         PendingAction::Type &out_type);
-// -----------------------------------------------------------------------------
 // Update the selected package action labels from one resolved action state.
 // -----------------------------------------------------------------------------
 void pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,

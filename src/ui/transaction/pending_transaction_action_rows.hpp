@@ -132,6 +132,12 @@ bool pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &
                                                     const PendingTransactionActionRows &rows,
                                                     bool projects_upgrade_actions);
 // -----------------------------------------------------------------------------
+// Remove a pending action if the package ID and action type match.
+// -----------------------------------------------------------------------------
+bool pending_transaction_unmark_action(std::vector<PendingAction> &actions,
+                                       const std::string &nevra,
+                                       PendingAction::Type type);
+// -----------------------------------------------------------------------------
 // Add or replace one pending install, upgrade, or downgrade action from resolved rows.
 // Returns false when the row has no install-button action.
 // -----------------------------------------------------------------------------
