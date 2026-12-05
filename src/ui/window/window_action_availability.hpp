@@ -17,6 +17,8 @@ void window_update_action_availability(MainWindowUiState *widgets);
 
 void window_update_main_window_sensitivity(MainWindowUiState *widgets);
 
+void window_set_repository_apply_in_progress(MainWindowUiState *widgets, bool applying);
+
 // -----------------------------------------------------------------------------
 // EOF
 // -----------------------------------------------------------------------------

@@ -576,6 +576,37 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));
 
+  // An automatic package reload can start and finish during repository Apply.
+  window_set_repository_apply_in_progress(&widgets, true);
+  CHECK_FALSE(sensitive(window));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.entry)));
+
+  request.cancellable = g_cancellable_new();
+  request.kind = PackageListRequestKind::LIST_PACKAGES;
+  update();
+  CHECK_FALSE(sensitive(window));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.list_packages_button)));
+
+  g_object_unref(request.cancellable);
+  request = {};
+  update();
+  CHECK_FALSE(sensitive(window));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.entry)));
+
+  window_set_repository_apply_in_progress(&widgets, false);
+  CHECK(sensitive(window));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(query.entry)));
+
+  // Completing repository Apply must not unlock an active package Apply.
+  window_set_repository_apply_in_progress(&widgets, true);
+  transaction.apply_in_progress = true;
+  update();
+  window_set_repository_apply_in_progress(&widgets, false);
+  CHECK_FALSE(sensitive(window));
+  transaction.apply_in_progress = false;
+  update();
+  CHECK(sensitive(window));
+
   // A query started during preview can finish while confirmation is open.
   transaction.preview_request_in_progress = true;
   request.cancellable = g_cancellable_new();

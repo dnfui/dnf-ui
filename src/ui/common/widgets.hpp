@@ -51,6 +51,8 @@ struct MainWindowState {
   bool allow_close_with_pending = false;
   // Prevent opening multiple quit-confirmation dialogs for the same pending state.
   bool pending_quit_dialog_open = false;
+  // Keep the main window locked while repository changes are being applied.
+  bool repository_apply_in_progress = false;
   // Passive bottom-bar label used for quiet startup backend status.
   GtkLabel *backend_warmup_label = nullptr;
   // Persistent top-of-window cue shown while DNF has updates ready for reboot.

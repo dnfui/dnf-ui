@@ -62,7 +62,8 @@ Those belong in the controller files.
 [src/ui/common/widgets.hpp](../src/ui/common/widgets.hpp) groups the widget pointers into smaller structs:
 
 - `PackageQueryView` for search controls and status
-- `PackageResultsWidgets` for the package table, selection, and details loading state
+- `PackageTableView` for package table widgets and callbacks
+- `PackageResultsWidgets` for selection and details loading state
 - `PackageDetailsView` for the details panel widgets and local file count
 - `PendingTransactionWidgets` for pending action controls
 - `PendingTransactionState` for marked actions and preview state
@@ -181,7 +182,8 @@ BaseManager. Tests run without GTK windows, daemon access, or system repository 
 
 [window_action_availability.cpp](../src/ui/window/window_action_availability.cpp) sets the main window control
 sensitivity from the current query, repository refresh, preview, confirmation, Apply, recovery, pending actions,
-and selection. Transaction confirmation and Apply keep the main window insensitive without locking other windows.
+and selection. Transaction confirmation, package Apply, and repository Apply keep the main window insensitive
+without locking other windows.
 Controllers update their operation state and ask the window to update availability. Finishing one operation
 cannot re-enable a control still blocked by another. Query and refresh controllers retain their Stop labels;
 the transaction view retains the Apply label and pending list. Selection availability is retained separately

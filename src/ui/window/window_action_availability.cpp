@@ -87,7 +87,7 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
 }
 
 // -----------------------------------------------------------------------------
-// Keep the main window locked during confirmation and Apply, without locking other windows.
+// Keep the main window locked during confirmation and package or repository Apply.
 // -----------------------------------------------------------------------------
 void
 window_update_main_window_sensitivity(MainWindowUiState *widgets)
@@ -99,8 +99,24 @@ window_update_main_window_sensitivity(MainWindowUiState *widgets)
   const auto &transaction = widgets->transaction_state;
   GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
   if (root && GTK_IS_WINDOW(root)) {
-    gtk_widget_set_sensitive(GTK_WIDGET(root), !transaction.confirmation_dialog_open && !transaction.apply_in_progress);
+    gtk_widget_set_sensitive(GTK_WIDGET(root),
+                             !transaction.confirmation_dialog_open && !transaction.apply_in_progress &&
+                                 !widgets->window_state.repository_apply_in_progress);
   }
+}
+
+// -----------------------------------------------------------------------------
+// Update the repository Apply lock without overriding other window restrictions.
+// -----------------------------------------------------------------------------
+void
+window_set_repository_apply_in_progress(MainWindowUiState *widgets, bool applying)
+{
+  if (!widgets) {
+    return;
+  }
+
+  widgets->window_state.repository_apply_in_progress = applying;
+  window_update_main_window_sensitivity(widgets);
 }
 
 // -----------------------------------------------------------------------------

@@ -16,6 +16,7 @@
 #include "ui/transaction/pending_transaction_apply.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
+#include "ui/window/window_action_availability.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
 #include <gio/gio.h>
@@ -239,33 +240,6 @@ std::shared_ptr<MainWindowUiState>
 repository_view_main_widgets(const std::shared_ptr<RepositoryWindowState> &state)
 {
   return state ? state->main_widgets.lock() : nullptr;
-}
-
-// -----------------------------------------------------------------------------
-// Return the main window widget from the shared main UI state.
-// -----------------------------------------------------------------------------
-GtkWidget *
-repository_view_main_window_widget(const std::shared_ptr<MainWindowUiState> &widgets)
-{
-  if (!widgets || !widgets->query.entry) {
-    return nullptr;
-  }
-
-  GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
-  return root && GTK_IS_WIDGET(root) ? GTK_WIDGET(root) : nullptr;
-}
-
-// -----------------------------------------------------------------------------
-// Enable or disable the main window while repository changes are applying.
-// -----------------------------------------------------------------------------
-void
-repository_view_set_main_window_sensitive(const std::shared_ptr<RepositoryWindowState> &state, bool sensitive)
-{
-  std::shared_ptr<MainWindowUiState> widgets = repository_view_main_widgets(state);
-  GtkWidget *window = repository_view_main_window_widget(widgets);
-  if (window) {
-    gtk_widget_set_sensitive(window, sensitive);
-  }
 }
 
 // -----------------------------------------------------------------------------
@@ -966,9 +940,8 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
   }
 
   std::shared_ptr<MainWindowUiState> main_widgets = repository_view_main_widgets(state);
-  repository_view_set_main_window_sensitive(state, true);
-
   state->applying = false;
+  window_set_repository_apply_in_progress(main_widgets.get(), false);
 
   GError *error = nullptr;
   auto *apply_result = static_cast<RepositoryApplyResult *>(g_task_propagate_pointer(task, &error));
@@ -1041,9 +1014,9 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
 
   std::shared_ptr<MainWindowUiState> main_widgets = repository_view_main_widgets(state);
   state->applying = true;
+  window_set_repository_apply_in_progress(main_widgets.get(), true);
   ++state->load_id;
   package_details_cancel_active_load(main_widgets.get());
-  repository_view_set_main_window_sensitive(state, false);
   repository_view_set_loading(state, false);
   gtk_label_set_text(state->status_label, _("Applying repository changes..."));
 
