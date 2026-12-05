@@ -362,6 +362,57 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
 }
 
 // -----------------------------------------------------------------------------
+// Dependency messages and selection changes must remove links from the previous package.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package details view clears dependency links with their text", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView view;
+  GtkWidget *panel = package_details_view_create(view);
+  g_object_ref_sink(panel);
+
+  GtkTextTag *tag = gtk_text_tag_table_lookup(gtk_text_buffer_get_tag_table(view.deps_buffer), "requirement-link");
+  REQUIRE(tag != nullptr);
+  auto has_link_at = [&](int offset) {
+    GtkTextIter iter;
+    gtk_text_buffer_get_iter_at_offset(view.deps_buffer, &iter, offset);
+    return gtk_text_iter_has_tag(&iter, tag);
+  };
+
+  package_details_view_show_dependencies(view, "Requires: example", { { 10, 17, "example" } });
+  REQUIRE(view.requirement_links.size() == 1);
+  CHECK(view.requirement_links[0].requirement == "example");
+  CHECK_FALSE(has_link_at(9));
+  CHECK(has_link_at(10));
+  CHECK(has_link_at(16));
+
+  view.pressed_requirement_start = 10;
+  package_details_view_show_dependencies(view, "Fetching dependencies...");
+  CHECK(view.requirement_links.empty());
+  CHECK(view.pressed_requirement_start == -1);
+  CHECK_FALSE(has_link_at(10));
+
+  package_details_view_show_dependencies(view, "Requires: other", { { 10, 15, "other" } });
+  view.pressed_requirement_start = 10;
+  package_details_view_clear_requirement_links(view);
+  CHECK(view.requirement_links.empty());
+  CHECK(view.pressed_requirement_start == -1);
+  CHECK_FALSE(has_link_at(10));
+
+  GtkTextIter start;
+  GtkTextIter end;
+  gtk_text_buffer_get_bounds(view.deps_buffer, &start, &end);
+  char *text = gtk_text_buffer_get_text(view.deps_buffer, &start, &end, FALSE);
+  CHECK(std::string(text) == "Requires: other");
+  g_free(text);
+
+  g_object_unref(panel);
+}
+
+// -----------------------------------------------------------------------------
 // Selected package actions determine the mark labels.
 // -----------------------------------------------------------------------------
 TEST_CASE("Resolved package actions update the transaction button labels", "[gtk]")

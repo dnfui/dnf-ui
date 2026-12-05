@@ -781,7 +781,15 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    G_CALLBACK(package_details_on_details_page_changed),
                    widgets);
 
-  package_details_connect_requirement_links(widgets);
+  widgets->results.details.requirement_search_available = [widgets]() {
+    return gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.mode_dropdown));
+  };
+  widgets->results.details.requirement_activated = [widgets](const std::string &requirement) {
+    const DnfBackendSearchMode mode = package_query_mode_for_requirement(requirement);
+    gtk_drop_down_set_selected(widgets->query.mode_dropdown, mode == DnfBackendSearchMode::FILES ? 2 : 1);
+    gtk_editable_set_text(GTK_EDITABLE(widgets->query.entry), requirement.c_str());
+    package_query_on_search_button_clicked(nullptr, widgets);
+  };
 
   // Intercept window close when pending or running transaction work needs attention.
   g_signal_connect(ui->window, "close-request", G_CALLBACK(on_main_window_close_request), widgets);

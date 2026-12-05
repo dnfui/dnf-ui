@@ -203,8 +203,10 @@ are disabled. Button rendering lives in
 
 [src/ui/details/package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds the panel, handles
 file filtering and counts, and copies descriptions and file paths. The controller passes file paths or status
-messages to the view, which updates the file model, count, and filter together. The main window places the panel
-and connects the tab change to the controller. The pending actions tab still belongs to the window layout.
+messages to the view, which updates the file model, count, and filter together. The Dependencies tab owns its
+link tags and click handling. The main window supplies the callbacks for opening a requirement search.
+It also places the panel and connects the tab change to the controller. The pending actions tab still belongs
+to the window layout.
 
 [src/ui/details/package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) updates the
 details pane for the selected package.

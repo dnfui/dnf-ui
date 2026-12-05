@@ -4,9 +4,12 @@
 // -----------------------------------------------------------------------------
 #pragma once
 
+#include "dnf_backend/dnf_backend.hpp"
+
 #include <gtk/gtk.h>
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,6 +32,13 @@ struct PackageDetailsView {
   std::optional<size_t> files_total_count;
   GtkTextBuffer *deps_buffer = nullptr;
   GtkTextView *deps_view = nullptr;
+  std::vector<PackageRequirementLink> requirement_links;
+  int pressed_requirement_start = -1;
+  int pressed_requirement_x = 0;
+  int pressed_requirement_y = 0;
+  // Application callbacks for opening a requirement search.
+  std::function<bool()> requirement_search_available;
+  std::function<void(const std::string &)> requirement_activated;
   GtkTextBuffer *changelog_buffer = nullptr;
 };
 
@@ -49,6 +59,18 @@ void package_details_view_show_files_message(PackageDetailsView &view, const cha
 void package_details_view_show_files(PackageDetailsView &view,
                                      const std::vector<std::string> &paths,
                                      const char *empty_text);
+
+// -----------------------------------------------------------------------------
+// Replace dependencies and their links together. Messages have no links.
+// -----------------------------------------------------------------------------
+void package_details_view_show_dependencies(PackageDetailsView &view,
+                                            const char *text,
+                                            const std::vector<PackageRequirementLink> &links = {});
+
+// -----------------------------------------------------------------------------
+// Disable links when the selected package is cleared without replacing the text.
+// -----------------------------------------------------------------------------
+void package_details_view_clear_requirement_links(PackageDetailsView &view);
 
 // -----------------------------------------------------------------------------
 // EOF

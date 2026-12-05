@@ -259,6 +259,196 @@ on_copy_description_clicked(GtkButton *button, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
+// Mark requirements that can open a provider search.
+// -----------------------------------------------------------------------------
+static void
+apply_requirement_link_tags(GtkTextBuffer *buffer, const std::vector<PackageRequirementLink> &links)
+{
+  GtkTextTagTable *table = gtk_text_buffer_get_tag_table(buffer);
+  GtkTextTag *tag = gtk_text_tag_table_lookup(table, "requirement-link");
+  if (!tag) {
+    return;
+  }
+
+  for (const auto &link : links) {
+    GtkTextIter start;
+    GtkTextIter end;
+    gtk_text_buffer_get_iter_at_offset(buffer, &start, link.start);
+    gtk_text_buffer_get_iter_at_offset(buffer, &end, link.end);
+    gtk_text_buffer_apply_tag(buffer, tag, &start, &end);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Find the linked requirement under a position in the Dependencies tab.
+// -----------------------------------------------------------------------------
+static const PackageRequirementLink *
+requirement_link_at_position(PackageDetailsView *details, gdouble x, gdouble y)
+{
+  GtkTextView *view = details->deps_view;
+  int buffer_x = 0;
+  int buffer_y = 0;
+  gtk_text_view_window_to_buffer_coords(
+      view, GTK_TEXT_WINDOW_WIDGET, static_cast<int>(x), static_cast<int>(y), &buffer_x, &buffer_y);
+
+  GtkTextIter iter;
+  if (!gtk_text_view_get_iter_at_position(view, &iter, nullptr, buffer_x, buffer_y)) {
+    return nullptr;
+  }
+
+  int offset = gtk_text_iter_get_offset(&iter);
+  for (const auto &link : details->requirement_links) {
+    if (offset >= link.start && offset < link.end) {
+      return &link;
+    }
+  }
+  return nullptr;
+}
+
+// -----------------------------------------------------------------------------
+// The application decides whether another search can be started.
+// -----------------------------------------------------------------------------
+static bool
+requirement_search_available(const PackageDetailsView *details)
+{
+  return details->requirement_activated && details->requirement_search_available &&
+      details->requirement_search_available();
+}
+
+// -----------------------------------------------------------------------------
+// Show the pointer cursor only over linked requirements.
+// -----------------------------------------------------------------------------
+static void
+on_requirement_motion(GtkEventControllerMotion *, gdouble x, gdouble y, gpointer user_data)
+{
+  PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  GtkWidget *view = GTK_WIDGET(details->deps_view);
+  bool linked = requirement_search_available(details) && requirement_link_at_position(details, x, y);
+  const char *cursor_name = linked ? "pointer" : "text";
+  GdkCursor *current = gtk_widget_get_cursor(view);
+  if (g_strcmp0(current ? gdk_cursor_get_name(current) : nullptr, cursor_name) != 0) {
+    gtk_widget_set_cursor_from_name(view, cursor_name);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Restore the usual cursor when the pointer leaves the Dependencies tab.
+// -----------------------------------------------------------------------------
+static void
+on_requirement_motion_left(GtkEventControllerMotion *, gpointer user_data)
+{
+  PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(details->deps_view), nullptr);
+}
+
+// -----------------------------------------------------------------------------
+// Clear a pending click when the displayed dependencies change.
+// -----------------------------------------------------------------------------
+static void
+on_dependencies_changed(GtkTextBuffer *, gpointer user_data)
+{
+  PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  details->pressed_requirement_start = -1;
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(details->deps_view), "text");
+}
+
+// -----------------------------------------------------------------------------
+// Record where a link click began.
+// -----------------------------------------------------------------------------
+static void
+on_requirement_pressed(GtkGestureClick *, gint n_press, gdouble x, gdouble y, gpointer user_data)
+{
+  PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  details->pressed_requirement_start = -1;
+  if (n_press != 1 || !requirement_search_available(details)) {
+    return;
+  }
+
+  const PackageRequirementLink *link = requirement_link_at_position(details, x, y);
+  if (link) {
+    details->pressed_requirement_start = link->start;
+    details->pressed_requirement_x = static_cast<int>(x);
+    details->pressed_requirement_y = static_cast<int>(y);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Find packages that provide a clicked requirement.
+// -----------------------------------------------------------------------------
+static void
+on_requirement_released(GtkGestureClick *, gint n_press, gdouble x, gdouble y, gpointer user_data)
+{
+  PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  int pressed_start = details->pressed_requirement_start;
+  details->pressed_requirement_start = -1;
+  if (n_press != 1 || pressed_start < 0 || !requirement_search_available(details) ||
+      gtk_drag_check_threshold(GTK_WIDGET(details->deps_view),
+                               details->pressed_requirement_x,
+                               details->pressed_requirement_y,
+                               static_cast<int>(x),
+                               static_cast<int>(y))) {
+    return;
+  }
+
+  const PackageRequirementLink *link = requirement_link_at_position(details, x, y);
+  if (!link || link->start != pressed_start) {
+    return;
+  }
+
+  std::string requirement = link->requirement;
+  details->requirement_activated(requirement);
+}
+
+// -----------------------------------------------------------------------------
+// Connect provider links in the Dependencies tab.
+// -----------------------------------------------------------------------------
+static void
+connect_requirement_links(PackageDetailsView &view)
+{
+  GtkGesture *click = gtk_gesture_click_new();
+  gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+  gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
+  g_signal_connect(click, "pressed", G_CALLBACK(on_requirement_pressed), &view);
+  g_signal_connect(click, "released", G_CALLBACK(on_requirement_released), &view);
+  gtk_widget_add_controller(GTK_WIDGET(view.deps_view), GTK_EVENT_CONTROLLER(click));
+
+  GtkEventController *motion = gtk_event_controller_motion_new();
+  g_signal_connect(motion, "motion", G_CALLBACK(on_requirement_motion), &view);
+  g_signal_connect(motion, "leave", G_CALLBACK(on_requirement_motion_left), &view);
+  gtk_widget_add_controller(GTK_WIDGET(view.deps_view), motion);
+  g_signal_connect(view.deps_buffer, "changed", G_CALLBACK(on_dependencies_changed), &view);
+}
+
+// -----------------------------------------------------------------------------
+// Disable links while retaining the displayed text.
+// -----------------------------------------------------------------------------
+void
+package_details_view_clear_requirement_links(PackageDetailsView &view)
+{
+  view.requirement_links.clear();
+  view.pressed_requirement_start = -1;
+  GtkTextIter start;
+  GtkTextIter end;
+  gtk_text_buffer_get_bounds(view.deps_buffer, &start, &end);
+  gtk_text_buffer_remove_tag_by_name(view.deps_buffer, "requirement-link", &start, &end);
+  gtk_widget_set_cursor_from_name(GTK_WIDGET(view.deps_view), "text");
+}
+
+// -----------------------------------------------------------------------------
+// Replace the text and apply links belonging to the new package.
+// -----------------------------------------------------------------------------
+void
+package_details_view_show_dependencies(PackageDetailsView &view,
+                                       const char *text,
+                                       const std::vector<PackageRequirementLink> &links)
+{
+  package_details_view_clear_requirement_links(view);
+  gtk_text_buffer_set_text(view.deps_buffer, text ? text : "", -1);
+  view.requirement_links = links;
+  apply_requirement_link_tags(view.deps_buffer, view.requirement_links);
+}
+
+// -----------------------------------------------------------------------------
 // Build the package details panel.
 // -----------------------------------------------------------------------------
 GtkWidget *
@@ -455,6 +645,7 @@ package_details_view_create(PackageDetailsView &view)
   view.deps_buffer = deps_buffer;
   view.deps_view = GTK_TEXT_VIEW(gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scrolled_deps)));
   gtk_text_buffer_create_tag(deps_buffer, "requirement-link", "underline", PANGO_UNDERLINE_SINGLE, nullptr);
+  connect_requirement_links(view);
 
   gtk_stack_add_titled(GTK_STACK(details_stack), scrolled_deps, "dependencies", _("Dependencies"));
 

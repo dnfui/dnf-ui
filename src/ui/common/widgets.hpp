@@ -27,10 +27,6 @@
 struct PackageResultsWidgets {
   GtkPaned *inner_paned = nullptr;
   PackageDetailsView details;
-  std::vector<PackageRequirementLink> requirement_links;
-  int pressed_requirement_start = -1;
-  int pressed_requirement_x = 0;
-  int pressed_requirement_y = 0;
   std::string selected_nevra;
   std::string details_query_nevra;
   std::string changelog_query_nevra;
