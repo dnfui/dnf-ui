@@ -13,7 +13,7 @@
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
 #include "transaction/transaction_preview.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/window/package_selection_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/history/transaction_history_view.hpp"
@@ -158,7 +158,7 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
   package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
-  package_details_reset_details_view(widgets);
+  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
   ui_helpers_set_status(widgets->query.status_label, status_message, "red");
 }
 
@@ -557,7 +557,7 @@ start_apply_transaction(MainWindowUiState *widgets)
     return;
   }
 
-  package_details_cancel_active_load(widgets);
+  package_details_cancel_active_load(widgets->details_requests);
   transaction_history_set_transaction_busy(true);
 
   widgets->transaction_state.apply_in_progress = true;
@@ -660,7 +660,7 @@ start_apply_transaction(MainWindowUiState *widgets)
             widgets->transaction_state.failed_apply_exact_nevra = widgets->results.selected_nevra;
           }
           package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
-          package_details_reset_details_view(widgets);
+          package_details_reset_details_view(widgets->details_requests, widgets->results.details);
           window_update_action_availability(widgets);
           ui_helpers_set_status(
               widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");
@@ -710,7 +710,7 @@ start_apply_transaction(MainWindowUiState *widgets)
 static void
 start_preview_request(MainWindowUiState *widgets, TransactionRequest request)
 {
-  package_details_cancel_active_load(widgets);
+  package_details_cancel_active_load(widgets->details_requests);
   pending_transaction_invalidate_service_preview(widgets);
   DNFUI_TRACE("Transaction preview request start upgrade_all=%d install=%zu upgrade=%zu downgrade=%zu remove=%zu "
               "reinstall=%zu",

@@ -7,7 +7,7 @@
 #include "dnf_backend/base_manager.hpp"
 #include "dnf5daemon_client/repository_service_client.hpp"
 #include "i18n.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/refresh/repository_refresh_controller.hpp"
@@ -1016,7 +1016,9 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
   state->applying = true;
   window_set_repository_apply_in_progress(main_widgets.get(), true);
   ++state->load_id;
-  package_details_cancel_active_load(main_widgets.get());
+  if (main_widgets) {
+    package_details_cancel_active_load(main_widgets->details_requests);
+  }
   repository_view_set_loading(state, false);
   gtk_label_set_text(state->status_label, _("Applying repository changes..."));
 

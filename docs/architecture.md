@@ -112,7 +112,9 @@ The main window is created in [main_window.cpp](../src/ui/window/main_window.cpp
 The window layout is built in [main_window_layout.cpp](../src/ui/window/main_window_layout.cpp).
 [package_query_view.cpp](../src/ui/package_query/package_query_view.cpp) builds the search row and history sidebar,
 and owns their local behavior. The query controller runs searches and lists.
-The details panel builds its widgets in [package_details_view.cpp](../src/ui/details/package_details_view.cpp).
+[package_details_view.cpp](../src/ui/details/package_details_view.cpp) builds and renders the details panel.
+[package_details_state.hpp](../src/ui/details/package_details_state.hpp) owns request IDs and cancellables.
+The details controller loads and validates results, while the query state tracks workers until completion.
 [package_selection_controller.cpp](../src/ui/window/package_selection_controller.cpp) resolves the selected package
 and coordinates the details panel and transaction buttons. The package table reports selection, activation,
 and context menu requests through callbacks supplied by the main window. The table has its own view state and

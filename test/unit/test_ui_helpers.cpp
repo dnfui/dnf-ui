@@ -10,6 +10,7 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets_internal.hpp"
 #include "ui/details/package_details_view.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_view.hpp"
 #include "ui/transaction/transaction_dialogs.hpp"
@@ -488,6 +489,84 @@ TEST_CASE("Package details view clears dependency links with their text", "[gtk]
   char *text = gtk_text_buffer_get_text(view.deps_buffer, &start, &end, FALSE);
   CHECK(std::string(text) == "Requires: other");
   g_free(text);
+
+  g_object_unref(panel);
+}
+
+// -----------------------------------------------------------------------------
+// Selection clearing and panel reset have deliberately different presentation effects.
+// -----------------------------------------------------------------------------
+TEST_CASE("Details request reset preserves or replaces content as requested", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView view;
+  PackageDetailsRequestState requests;
+  GtkWidget *panel = package_details_view_create(view);
+  g_object_ref_sink(panel);
+
+  auto buffer_text = [](GtkTextBuffer *buffer) {
+    GtkTextIter start;
+    GtkTextIter end;
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    char *text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+    std::string result = text;
+    g_free(text);
+    return result;
+  };
+
+  auto load_details = [&]() {
+    requests.details_query_nevra = "example-1-1.noarch";
+    requests.changelog_query_nevra = "example-2-1.noarch";
+    requests.files_loaded_nevra = requests.details_query_nevra;
+    requests.deps_loaded_nevra = requests.details_query_nevra;
+    requests.changelog_loaded_nevra = requests.changelog_query_nevra;
+    PackageInfoPresentation info;
+    info.name = "example";
+    info.common = "Metadata";
+    info.description = "Description";
+    package_details_view_show_info(view, info);
+    package_details_view_show_files(view, { "/usr/bin/example" }, "No files.");
+    package_details_view_show_dependencies(view, "Requires: other", { { 10, 15, "other" } });
+    gtk_text_buffer_set_text(view.changelog_buffer, "Changelog", -1);
+    package_details_view_set_status_text(view, "Installed");
+  };
+
+  auto check_ids_cleared = [&]() {
+    CHECK(requests.details_query_nevra.empty());
+    CHECK(requests.changelog_query_nevra.empty());
+    CHECK(requests.files_loaded_nevra.empty());
+    CHECK(requests.deps_loaded_nevra.empty());
+    CHECK(requests.changelog_loaded_nevra.empty());
+    CHECK_FALSE(gtk_widget_get_visible(view.description_header));
+    CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
+    CHECK_FALSE(gtk_widget_get_visible(view.details_status_box));
+    CHECK(view.requirement_links.empty());
+  };
+
+  load_details();
+  package_details_clear_selected_package_state(requests, view);
+  check_ids_cleared();
+  CHECK(buffer_text(view.description_buffer) == "Description");
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == "Metadata");
+  CHECK(buffer_text(view.deps_buffer) == "Requires: other");
+  CHECK(buffer_text(view.changelog_buffer) == "Changelog");
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "/usr/bin/example");
+  CHECK(view.files_total_count == 1);
+
+  load_details();
+  package_details_reset_details_view(requests, view);
+  check_ids_cleared();
+  CHECK(buffer_text(view.description_buffer) == _("Select a package for details."));
+  CHECK(std::string(gtk_label_get_text(view.details_label)) == _("Select a package for details."));
+  CHECK(buffer_text(view.deps_buffer) == _("Select a package to view dependencies."));
+  CHECK(buffer_text(view.changelog_buffer) == _("Select a package to view its changelog."));
+  CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) ==
+        _("Select an installed package to view its file list."));
+  CHECK_FALSE(view.files_total_count.has_value());
+  CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
 
   g_object_unref(panel);
 }

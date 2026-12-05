@@ -8,6 +8,7 @@
 #include "dnf_backend/dnf_backend.hpp"
 #include "ui/common/widgets.hpp"
 #include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_view.hpp"
@@ -54,7 +55,8 @@ package_selection_clear(MainWindowUiState *widgets)
     return;
   }
 
-  package_details_clear_selected_package_state(widgets);
+  widgets->results.selected_nevra.clear();
+  package_details_clear_selected_package_state(widgets->details_requests, widgets->results.details);
   update_selection_buttons(widgets, {});
 }
 
@@ -68,7 +70,7 @@ package_selection_select(MainWindowUiState *widgets, const PackageTableRow &sele
     return;
   }
 
-  package_details_cancel_active_load(widgets);
+  package_details_cancel_active_load(widgets->details_requests);
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
   update_selected_package_actions(widgets, selected, resolution);
   package_details_load_selected_package_info(widgets, selected, resolution);
@@ -87,7 +89,7 @@ package_selection_refresh_actions(MainWindowUiState *widgets)
   PackageTableRow selected;
   if (widgets->results.selected_nevra.empty() || !package_table_get_selected_package(&widgets->table, selected) ||
       selected.row.nevra != widgets->results.selected_nevra) {
-    package_details_clear_status(widgets);
+    package_details_view_set_status_text(widgets->results.details, nullptr);
     update_selection_buttons(widgets, {});
     return;
   }

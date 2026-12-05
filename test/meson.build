@@ -44,6 +44,7 @@ dnfui_tests = executable(
     '../src/ui/diagnostics/system_info.cpp',
     '../src/ui/common/ui_helpers.cpp',
     '../src/ui/common/widgets.cpp',
+    '../src/ui/details/package_details_state.cpp',
     '../src/ui/details/package_details_view.cpp',
     '../src/ui/history/transaction_history_filters.cpp',
     '../src/ui/repository/repository_apply_feedback.cpp',

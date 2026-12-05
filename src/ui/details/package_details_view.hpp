@@ -60,6 +60,11 @@ void package_details_view_show_info_message(PackageDetailsView &view, const char
 void package_details_view_clear_info_header(PackageDetailsView &view);
 
 // -----------------------------------------------------------------------------
+// Set the status badge text, or hide the badge when no text is supplied.
+// -----------------------------------------------------------------------------
+void package_details_view_set_status_text(PackageDetailsView &view, const char *status_text);
+
+// -----------------------------------------------------------------------------
 // Show a file list status message without a count or active filter.
 // -----------------------------------------------------------------------------
 void package_details_view_show_files_message(PackageDetailsView &view, const char *text);

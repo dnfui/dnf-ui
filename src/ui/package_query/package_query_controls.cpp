@@ -9,7 +9,7 @@
 #include "ui/transaction/pending_transaction_apply.hpp"
 
 #include "i18n.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
@@ -56,7 +56,7 @@ package_query_clear_displayed_upgradeable_table(MainWindowUiState *widgets)
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
   package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
-  package_details_reset_details_view(widgets);
+  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
   return true;
 }
 
@@ -116,10 +116,10 @@ package_query_finish_results_refresh(MainWindowUiState *widgets)
   if (!widgets->query_state.reload_selected_nevra.empty()) {
     PackageTableRow selected;
     if (!package_table_get_selected_package(&widgets->table, selected)) {
-      package_details_reset_details_view(widgets);
+      package_details_reset_details_view(widgets->details_requests, widgets->results.details);
     }
   } else {
-    package_details_reset_details_view(widgets);
+    package_details_reset_details_view(widgets->details_requests, widgets->results.details);
   }
 
   widgets->query_state.reload_selected_nevra.clear();

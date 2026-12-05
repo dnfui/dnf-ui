@@ -14,6 +14,7 @@
 #include "ui/window/main_window_layout.hpp"
 #include "ui/window/window_action_availability.hpp"
 #include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/window/package_selection_controller.hpp"
@@ -969,7 +970,7 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets, G
                        widgets->query_state.active_request = {};
                      }
                      repository_refresh_cancel_active();
-                     package_details_cancel_active_load(widgets);
+                     package_details_cancel_active_load(widgets->details_requests);
                      pending_transaction_invalidate_service_preview(widgets);
                      delete cleanup_data;
                    }),

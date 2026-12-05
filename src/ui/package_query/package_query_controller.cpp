@@ -10,7 +10,7 @@
 #include "dnf_backend/base_manager.hpp"
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
-#include "ui/details/package_details_controller.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_query/package_query_cache.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/refresh/repository_refresh_controller.hpp"
@@ -270,12 +270,12 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
   package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
-  package_details_cancel_active_load(widgets);
+  package_details_cancel_active_load(widgets->details_requests);
   package_query_clear_duration_label(widgets);
 
   // Reset status labels and package actions.
   ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
-  package_details_reset_details_view(widgets);
+  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
 
   widgets->query_state.request_clear_base_release();
   package_query_maybe_release_base_after_clear(widgets);

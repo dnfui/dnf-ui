@@ -38,6 +38,7 @@ app_sources = files(
   'ui/transaction/pending_transaction_action_rows.cpp',
   'ui/transaction/pending_transaction_buttons.cpp',
   'ui/details/package_details_controller.cpp',
+  'ui/details/package_details_state.cpp',
   'ui/details/package_details_view.cpp',
   'ui/package_query/package_query_cache.cpp',
   'ui/package_query/package_query_controls.cpp',

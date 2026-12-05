@@ -63,7 +63,8 @@ Those belong in the controller files.
 
 - `PackageQueryView` for search controls and status
 - `PackageTableView` for package table widgets and callbacks
-- `PackageResultsWidgets` for selection and details loading state
+- `PackageResultsWidgets` for the results pane and current selection
+- `PackageDetailsRequestState` for details request IDs, loaded tab IDs, and cancellables
 - `PackageDetailsView` for the details panel widgets and local file count
 - `PendingTransactionWidgets` for pending action controls
 - `PendingTransactionState` for marked actions and preview state
@@ -206,13 +207,17 @@ file filtering and counts, and copies descriptions and file paths. The view rend
 as the description header, description, metadata, and website link, and updates Copy Description availability.
 Loading and error messages replace the text in both information tabs. Clearing the selection hides the header
 and disables copying without replacing that text. The controller still decides whether the Status badge is shown.
-The controller passes file paths or status messages to the view, which updates the file model, count, and filter together. The Dependencies tab owns its
-link tags and click handling. The main window supplies the callbacks for opening a requirement search.
+The controller passes file paths or status messages to the view, which updates the file model, count, and filter
+together. The Dependencies tab owns its link tags and click handling. The main window supplies the callbacks
+for opening a requirement search.
 It also places the panel and connects the tab change to the controller. The pending actions tab still belongs
 to the window layout.
 
 [src/ui/details/package_details_controller.cpp](../src/ui/details/package_details_controller.cpp) updates the
-details pane for the selected package.
+details pane for the selected package. Its request state and reset operations live in
+[package_details_state.hpp](../src/ui/details/package_details_state.hpp) and the matching source file.
+Cancelling requests releases the controller's cancellable references, but the query state counts workers until
+completion. The current selection stays separate because queries also use it to restore package rows.
 
 It updates:
 

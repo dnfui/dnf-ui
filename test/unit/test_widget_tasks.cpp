@@ -7,6 +7,7 @@
 #include "test_gtk_utils.hpp"
 #include "ui/common/widgets.hpp"
 #include "ui/common/widgets_internal.hpp"
+#include "ui/details/package_details_state.hpp"
 
 #include <memory>
 
@@ -160,6 +161,51 @@ TEST_CASE("Clear List defers Base release until package workers finish")
   REQUIRE(cancel);
   REQUIRE_FALSE(cancel->load(std::memory_order_relaxed));
   REQUIRE_FALSE(state.take_clear_base_release_request());
+}
+
+// -----------------------------------------------------------------------------
+// Cancellation releases the controller's references without completing the workers.
+// -----------------------------------------------------------------------------
+TEST_CASE("Details cancellation leaves Base release waiting for worker completion")
+{
+  PackageDetailsRequestState requests;
+  PackageQueryState query;
+  requests.details_query_nevra = "example-1-1.noarch";
+  requests.package_details_cancellable = g_cancellable_new();
+  requests.package_files_cancellable = g_cancellable_new();
+  requests.package_deps_cancellable = g_cancellable_new();
+  requests.package_changelog_cancellable = g_cancellable_new();
+
+  GCancellable *workers[] = {
+    requests.package_details_cancellable,
+    requests.package_files_cancellable,
+    requests.package_deps_cancellable,
+    requests.package_changelog_cancellable,
+  };
+  for (GCancellable *worker : workers) {
+    g_object_ref(worker);
+    ++query.active_details_requests;
+  }
+  query.request_clear_base_release();
+
+  package_details_cancel_active_load(requests);
+  CHECK(requests.package_details_cancellable == nullptr);
+  CHECK(requests.package_files_cancellable == nullptr);
+  CHECK(requests.package_deps_cancellable == nullptr);
+  CHECK(requests.package_changelog_cancellable == nullptr);
+  CHECK(requests.details_query_nevra == "example-1-1.noarch");
+  CHECK(query.active_details_requests == 4);
+  CHECK_FALSE(query.take_clear_base_release_request());
+
+  // A repeated cancellation does not affect the worker-owned references.
+  package_details_cancel_active_load(requests);
+  for (GCancellable *worker : workers) {
+    CHECK(g_cancellable_is_cancelled(worker));
+    CHECK_FALSE(query.take_clear_base_release_request());
+    g_object_unref(worker);
+    --query.active_details_requests;
+  }
+  REQUIRE(query.take_clear_base_release_request());
 }
 
 // -----------------------------------------------------------------------------

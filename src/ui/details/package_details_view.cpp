@@ -306,6 +306,26 @@ package_details_view_show_info_message(PackageDetailsView &view, const char *tex
   gtk_label_set_text(view.details_label, text);
 }
 
+// -----------------------------------------------------------------------------
+// Show or hide the selected package Status label in the Description tab.
+// -----------------------------------------------------------------------------
+void
+package_details_view_set_status_text(PackageDetailsView &view, const char *status_text)
+{
+  if (!view.details_status_box || !view.details_status_label) {
+    return;
+  }
+
+  if (!status_text || !*status_text) {
+    gtk_label_set_text(view.details_status_label, "");
+    gtk_widget_set_visible(view.details_status_box, FALSE);
+    return;
+  }
+
+  gtk_label_set_text(view.details_status_label, status_text);
+  gtk_widget_set_visible(view.details_status_box, TRUE);
+}
+
 static void
 on_copy_description_clicked(GtkButton *button, gpointer user_data)
 {

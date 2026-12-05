@@ -16,6 +16,7 @@
 
 #include "dnf_backend/dnf_backend.hpp"
 #include "ui/details/package_details_view.hpp"
+#include "ui/details/package_details_state.hpp"
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/package_query/package_query_state.hpp"
 #include "ui/package_query/package_query_view.hpp"
@@ -28,15 +29,6 @@ struct PackageResultsWidgets {
   GtkPaned *inner_paned = nullptr;
   PackageDetailsView details;
   std::string selected_nevra;
-  std::string details_query_nevra;
-  std::string changelog_query_nevra;
-  std::string files_loaded_nevra;
-  std::string deps_loaded_nevra;
-  std::string changelog_loaded_nevra;
-  GCancellable *package_details_cancellable = nullptr;
-  GCancellable *package_files_cancellable = nullptr;
-  GCancellable *package_deps_cancellable = nullptr;
-  GCancellable *package_changelog_cancellable = nullptr;
 };
 
 // -----------------------------------------------------------------------------
@@ -69,6 +61,7 @@ struct MainWindowState {
 struct MainWindowUiState : std::enable_shared_from_this<MainWindowUiState> {
   PackageQueryView query;
   PackageResultsWidgets results;
+  PackageDetailsRequestState details_requests;
   PendingTransactionWidgets transaction_widgets;
   PendingTransactionState transaction_state;
   PackageQueryState query_state;

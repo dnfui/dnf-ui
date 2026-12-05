@@ -86,26 +86,22 @@ deferred_details_task_data_free(gpointer p)
 // Return the request state owned by one deferred details tab.
 // -----------------------------------------------------------------------------
 static DeferredDetailsUiState
-deferred_details_ui_state(MainWindowUiState *widgets, DeferredDetailsPage page)
+deferred_details_ui_state(PackageDetailsRequestState &requests, DeferredDetailsPage page)
 {
-  if (!widgets) {
-    return {};
-  }
-
   switch (page) {
   case DeferredDetailsPage::FILES:
-    return { &widgets->results.files_loaded_nevra,
-             &widgets->results.package_files_cancellable,
+    return { &requests.files_loaded_nevra,
+             &requests.package_files_cancellable,
              _("Fetching file list..."),
              _("Error loading file list.") };
   case DeferredDetailsPage::DEPENDENCIES:
-    return { &widgets->results.deps_loaded_nevra,
-             &widgets->results.package_deps_cancellable,
+    return { &requests.deps_loaded_nevra,
+             &requests.package_deps_cancellable,
              _("Fetching dependencies..."),
              _("Error loading dependencies.") };
   case DeferredDetailsPage::CHANGELOG:
-    return { &widgets->results.changelog_loaded_nevra,
-             &widgets->results.package_changelog_cancellable,
+    return { &requests.changelog_loaded_nevra,
+             &requests.package_changelog_cancellable,
              _("Fetching changelog..."),
              _("Error loading changelog.") };
   }
@@ -117,17 +113,13 @@ deferred_details_ui_state(MainWindowUiState *widgets, DeferredDetailsPage page)
 // Return the NEVRA used to load one deferred details tab.
 // -----------------------------------------------------------------------------
 static const std::string *
-deferred_details_query_nevra(const MainWindowUiState *widgets, DeferredDetailsPage page)
+deferred_details_query_nevra(const PackageDetailsRequestState &requests, DeferredDetailsPage page)
 {
-  if (!widgets) {
-    return nullptr;
-  }
-
   if (page == DeferredDetailsPage::CHANGELOG) {
-    return &widgets->results.changelog_query_nevra;
+    return &requests.changelog_query_nevra;
   }
 
-  return &widgets->results.details_query_nevra;
+  return &requests.details_query_nevra;
 }
 
 // -----------------------------------------------------------------------------
@@ -169,26 +161,6 @@ set_deferred_details_text(PackageDetailsView &view, DeferredDetailsPage page, co
     set_details_text(view.changelog_buffer, text);
     break;
   }
-}
-
-// -----------------------------------------------------------------------------
-// Show or hide the selected package Status label in the Description tab.
-// -----------------------------------------------------------------------------
-static void
-set_details_status_text(MainWindowUiState *widgets, const char *status_text)
-{
-  if (!widgets || !widgets->results.details.details_status_box || !widgets->results.details.details_status_label) {
-    return;
-  }
-
-  if (package_table_column_is_visible(&widgets->table, PackageColumnKind::STATUS) || !status_text || !*status_text) {
-    gtk_label_set_text(widgets->results.details.details_status_label, "");
-    gtk_widget_set_visible(widgets->results.details.details_status_box, FALSE);
-    return;
-  }
-
-  gtk_label_set_text(widgets->results.details.details_status_label, status_text);
-  gtk_widget_set_visible(widgets->results.details.details_status_box, TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -271,85 +243,6 @@ package_details_upgrade_override_for_selection(const PackageTableRow &selected,
 }
 
 // -----------------------------------------------------------------------------
-// Reset the details panel after repopulating the main package view.
-// -----------------------------------------------------------------------------
-void
-package_details_reset_details_view(MainWindowUiState *widgets)
-{
-  if (!widgets) {
-    return;
-  }
-
-  widgets->results.files_loaded_nevra.clear();
-  widgets->results.deps_loaded_nevra.clear();
-  widgets->results.changelog_loaded_nevra.clear();
-  widgets->results.details_query_nevra.clear();
-  widgets->results.changelog_query_nevra.clear();
-  set_details_status_text(widgets, nullptr);
-  package_details_view_show_info_message(widgets->results.details, _("Select a package for details."));
-  package_details_view_show_files_message(widgets->results.details,
-                                          _("Select an installed package to view its file list."));
-  package_details_view_show_dependencies(widgets->results.details, _("Select a package to view dependencies."));
-  set_details_text(widgets->results.details.changelog_buffer, _("Select a package to view its changelog."));
-}
-
-// -----------------------------------------------------------------------------
-// Clear the details state when no package row is currently selected.
-// -----------------------------------------------------------------------------
-void
-package_details_clear_selected_package_state(MainWindowUiState *widgets)
-{
-  if (!widgets) {
-    return;
-  }
-
-  widgets->results.selected_nevra.clear();
-  widgets->results.details_query_nevra.clear();
-  widgets->results.changelog_query_nevra.clear();
-  widgets->results.files_loaded_nevra.clear();
-  widgets->results.deps_loaded_nevra.clear();
-  widgets->results.changelog_loaded_nevra.clear();
-  package_details_view_clear_requirement_links(widgets->results.details);
-  package_details_view_clear_info_header(widgets->results.details);
-  set_details_status_text(widgets, nullptr);
-}
-
-// -----------------------------------------------------------------------------
-// Stop the active package details load, if one is still running.
-// -----------------------------------------------------------------------------
-void
-package_details_cancel_active_load(MainWindowUiState *widgets)
-{
-  if (!widgets) {
-    return;
-  }
-
-  if (widgets->results.package_details_cancellable) {
-    g_cancellable_cancel(widgets->results.package_details_cancellable);
-    g_object_unref(widgets->results.package_details_cancellable);
-    widgets->results.package_details_cancellable = nullptr;
-  }
-
-  if (widgets->results.package_files_cancellable) {
-    g_cancellable_cancel(widgets->results.package_files_cancellable);
-    g_object_unref(widgets->results.package_files_cancellable);
-    widgets->results.package_files_cancellable = nullptr;
-  }
-
-  if (widgets->results.package_deps_cancellable) {
-    g_cancellable_cancel(widgets->results.package_deps_cancellable);
-    g_object_unref(widgets->results.package_deps_cancellable);
-    widgets->results.package_deps_cancellable = nullptr;
-  }
-
-  if (widgets->results.package_changelog_cancellable) {
-    g_cancellable_cancel(widgets->results.package_changelog_cancellable);
-    g_object_unref(widgets->results.package_changelog_cancellable);
-    widgets->results.package_changelog_cancellable = nullptr;
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Update the details badge from the resolved selection.
 // -----------------------------------------------------------------------------
 void
@@ -359,7 +252,11 @@ package_details_update_selected_status(MainWindowUiState *widgets,
 {
   std::optional<PendingAction::Type> pending_action;
   const char *status_text = selected_package_status_text(widgets, selected, action_rows, pending_action);
-  set_details_status_text(widgets, status_text);
+  if (package_table_column_is_visible(&widgets->table, PackageColumnKind::STATUS)) {
+    package_details_view_set_status_text(widgets->results.details, nullptr);
+  } else {
+    package_details_view_set_status_text(widgets->results.details, status_text);
+  }
   if (gtk_widget_get_visible(widgets->results.details.details_status_box)) {
     package_table_apply_resolved_status_label(widgets->results.details.details_status_box,
                                               widgets->table.status,
@@ -368,15 +265,6 @@ package_details_update_selected_status(MainWindowUiState *widgets,
                                               status_text,
                                               pending_action);
   }
-}
-
-// -----------------------------------------------------------------------------
-// Hide the status badge when there is no matching selection.
-// -----------------------------------------------------------------------------
-void
-package_details_clear_status(MainWindowUiState *widgets)
-{
-  set_details_status_text(widgets, nullptr);
 }
 
 // -----------------------------------------------------------------------------
@@ -452,14 +340,14 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
   }
 
   GCancellable *c = g_task_get_cancellable(task);
-  if (c && widgets->results.package_details_cancellable == c) {
-    g_object_unref(widgets->results.package_details_cancellable);
-    widgets->results.package_details_cancellable = nullptr;
+  if (c && widgets->details_requests.package_details_cancellable == c) {
+    g_object_unref(widgets->details_requests.package_details_cancellable);
+    widgets->details_requests.package_details_cancellable = nullptr;
   }
 
   if (td->generation != BaseManager::instance().current_generation() ||
       widgets->results.selected_nevra != td->selected_nevra ||
-      widgets->results.details_query_nevra != td->details_query_nevra) {
+      widgets->details_requests.details_query_nevra != td->details_query_nevra) {
     if (error) {
       g_error_free(error);
     }
@@ -558,8 +446,8 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     return;
   }
 
-  DeferredDetailsUiState ui = deferred_details_ui_state(widgets, td->page);
-  const std::string *current_query_nevra = deferred_details_query_nevra(widgets, td->page);
+  DeferredDetailsUiState ui = deferred_details_ui_state(widgets->details_requests, td->page);
+  const std::string *current_query_nevra = deferred_details_query_nevra(widgets->details_requests, td->page);
 
   GCancellable *c = g_task_get_cancellable(task);
   if (c && ui.cancellable && *ui.cancellable == c) {
@@ -605,11 +493,11 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 static void
 load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPage page)
 {
-  if (!widgets || widgets->results.selected_nevra.empty() || widgets->results.package_details_cancellable) {
+  if (!widgets || widgets->results.selected_nevra.empty() || widgets->details_requests.package_details_cancellable) {
     return;
   }
 
-  const std::string *query_nevra = deferred_details_query_nevra(widgets, page);
+  const std::string *query_nevra = deferred_details_query_nevra(widgets->details_requests, page);
   if (!query_nevra || query_nevra->empty()) {
     return;
   }
@@ -622,7 +510,7 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
   PackageDetailsContext details_context = package_details_context_for_selection(widgets, selected, resolution);
 
-  DeferredDetailsUiState ui = deferred_details_ui_state(widgets, page);
+  DeferredDetailsUiState ui = deferred_details_ui_state(widgets->details_requests, page);
   if (!ui.loaded_nevra || !ui.cancellable || *ui.cancellable || *ui.loaded_nevra == *query_nevra) {
     return;
   }
@@ -691,11 +579,9 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   }
 
   widgets->results.selected_nevra = selected.row.nevra;
-  widgets->results.details_query_nevra = details_query_nevra;
-  widgets->results.changelog_query_nevra = changelog_query_nevra;
-  widgets->results.files_loaded_nevra.clear();
-  widgets->results.deps_loaded_nevra.clear();
-  widgets->results.changelog_loaded_nevra.clear();
+  widgets->details_requests.details_query_nevra = details_query_nevra;
+  widgets->details_requests.changelog_query_nevra = changelog_query_nevra;
+  widgets->details_requests.clear_loaded_nevras();
   package_details_view_show_info_message(widgets->results.details, _("Fetching package info..."));
   package_details_view_show_files_message(widgets->results.details, _("Open the Files tab to load the file list."));
   package_details_view_show_dependencies(widgets->results.details,
@@ -705,7 +591,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_package_details_task_finished);
-  widgets->results.package_details_cancellable = G_CANCELLABLE(g_object_ref(c));
+  widgets->details_requests.package_details_cancellable = G_CANCELLABLE(g_object_ref(c));
 
   InfoTaskData *td = new InfoTaskData;
   td->selected_nevra = selected.row.nevra;
