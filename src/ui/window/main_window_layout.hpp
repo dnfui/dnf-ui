@@ -49,7 +49,8 @@ struct AppWidgets {
 // -----------------------------------------------------------------------------
 // Build the window layout and fill the remaining setup handles.
 // -----------------------------------------------------------------------------
-void main_window_build_layout(AppWidgets *ui, PackageDetailsView &details, PackageQueryView &query);
+void
+main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, PackageDetailsView &details, PackageQueryView &query);
 
 // -----------------------------------------------------------------------------
 // EOF

@@ -32,6 +32,7 @@ For UI work, start with these existing tests:
 
 | Area | Test file in `test/unit` |
 | --- | --- |
+| Main window sizing and toolbar scrolling | `test_main_window_layout.cpp` |
 | Search options and history | `test_package_query_view.cpp` |
 | Table interactions | `test_package_table_view.cpp` |
 | Table sorting and status | `test_package_table_sort.cpp`, `test_package_table_status.cpp` |
@@ -53,6 +54,22 @@ Real daemon tests are separate opt-in workflows.
 Use standalone views for local GTK behavior and plain state or model tests for package rules where possible.
 GTK tests skip when a display is unavailable unless `DNFUI_TEST_REQUIRE_DISPLAY` is set.
 Tests that open windows, including dialog and color scheme tests, need a display.
+
+### Main window sizing on small displays
+
+The top controls wrap at smaller widths. Keep their minimum size inside the scrollable area so translated labels and
+extra rows cannot set the minimum size of the whole window. GTK sends that minimum to the compositor, which may
+leave the window oversized or unable to fill the work area when maximized. See [issue #30](https://github.com/dnfui/dnf-ui/issues/30).
+
+The GTK layout test allocates the assembled window at compact and wide sizes and checks both scroll axes. When
+changing the main window layout, also check window sizing under GNOME Wayland:
+
+1. Use French and a short logical work area, such as 800 by 485 pixels. Restore the window, narrow it to about
+   640 logical pixels, then maximize it. Check that the window fills the available work area.
+2. With the window short and narrow, tab through the controls and back again. Check that hidden controls scroll
+   into view and that the package list remains independently scrollable.
+3. Repeat with enlarged text. At a size that accommodates the full toolbar, check that the controls remain fully
+   visible and neither toolbar scrollbar is needed.
 
 ## Daemon smoke tests
 

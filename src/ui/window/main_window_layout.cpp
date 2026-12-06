@@ -10,7 +10,6 @@
 #include "config.hpp"
 #include "i18n.hpp"
 #include "ui/details/package_details_view.hpp"
-#include "ui/window/main_menu.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/package_query/package_query_view.hpp"
 
@@ -18,19 +17,29 @@
 // Build all GTK widgets and main application layout.
 // -----------------------------------------------------------------------------
 void
-main_window_build_layout(AppWidgets *ui, PackageDetailsView &details, PackageQueryView &query)
+main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, PackageDetailsView &details, PackageQueryView &query)
 {
   GtkWidget *window = ui->window;
 
   GtkWidget *vbox_root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
   gtk_window_set_child(GTK_WINDOW(window), vbox_root);
 
-  GtkWidget *menu_bar = main_menu_create();
   gtk_box_append(GTK_BOX(vbox_root), menu_bar);
 
   GtkWidget *controls_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
   gtk_widget_add_css_class(controls_box, "top-controls");
-  gtk_box_append(GTK_BOX(vbox_root), controls_box);
+
+  // Let the controls scroll before their minimum size grows beyond the work area.
+  GtkWidget *controls_viewport = gtk_viewport_new(nullptr, nullptr);
+  gtk_viewport_set_scroll_to_focus(GTK_VIEWPORT(controls_viewport), TRUE);
+  gtk_viewport_set_child(GTK_VIEWPORT(controls_viewport), controls_box);
+
+  GtkWidget *controls_scroller = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(controls_scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(controls_scroller), TRUE);
+  gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(controls_scroller), TRUE);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(controls_scroller), controls_viewport);
+  gtk_box_append(GTK_BOX(vbox_root), controls_scroller);
 
   GtkWidget *outer_paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
   // Keep the resize handle from capturing clicks on the adjacent history toggle.

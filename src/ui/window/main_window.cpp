@@ -987,7 +987,7 @@ main_window_create(GtkApplication *app)
   ui.window = create_window(app);
 
   auto widgets = std::make_shared<MainWindowUiState>();
-  main_window_build_layout(&ui, widgets->results.details, widgets->query);
+  main_window_build_layout(&ui, main_menu_create(), widgets->results.details, widgets->query);
   initialize_main_window_widgets(&ui, widgets.get());
   GCancellable *startup_cancellable = g_cancellable_new();
 

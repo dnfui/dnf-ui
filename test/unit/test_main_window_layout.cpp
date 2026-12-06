@@ -1,0 +1,72 @@
+// -----------------------------------------------------------------------------
+// test_main_window_layout.cpp
+// Main window layout tests
+// -----------------------------------------------------------------------------
+#include <catch2/catch_test_macros.hpp>
+
+#include "test_gtk_utils.hpp"
+#include "ui/common/ui_helpers.hpp"
+#include "ui/details/package_details_view.hpp"
+#include "ui/package_query/package_query_view.hpp"
+#include "ui/window/main_window_layout.hpp"
+
+#include <memory>
+
+// -----------------------------------------------------------------------------
+// Keep the full window usable when the controls need more room than is available.
+// -----------------------------------------------------------------------------
+TEST_CASE("Main window controls scroll on small displays", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for main window layout tests.");
+  }
+
+  PackageDetailsView details;
+  PackageQueryView query;
+  AppWidgets ui;
+  std::unique_ptr<GtkWindow, decltype(&gtk_window_destroy)> window(GTK_WINDOW(gtk_window_new()), gtk_window_destroy);
+  ui.window = GTK_WIDGET(window.get());
+
+  GMenu *menu_model = g_menu_new();
+  GtkWidget *menu_bar = gtk_popover_menu_bar_new_from_model(G_MENU_MODEL(menu_model));
+  g_object_unref(menu_model);
+  main_window_build_layout(&ui, menu_bar, details, query);
+
+  gtk_label_set_text(GTK_LABEL(gtk_check_button_get_child(query.latest_checkbox)),
+                     "Version la plus récente uniquement");
+  ui_helpers_set_icon_button(GTK_BUTTON(ui.install_button), "list-add-symbolic", "Marquer pour installation");
+  ui_helpers_set_icon_button(GTK_BUTTON(ui.apply_button), "system-run-symbolic", "Appliquer les transactions");
+  ui_helpers_set_icon_button(GTK_BUTTON(ui.clear_pending_button), "edit-clear-symbolic", "Effacer les transactions");
+
+  constexpr int compact_width = 400;
+  constexpr int compact_height = 260;
+  GtkWidget *root = gtk_window_get_child(window.get());
+
+  int minimum_width = 0;
+  int minimum_height = 0;
+  gtk_widget_measure(root, GTK_ORIENTATION_HORIZONTAL, -1, &minimum_width, nullptr, nullptr, nullptr);
+  gtk_widget_measure(root, GTK_ORIENTATION_VERTICAL, compact_width, &minimum_height, nullptr, nullptr, nullptr);
+  CHECK(minimum_width <= compact_width);
+  CHECK(minimum_height <= compact_height);
+
+  GtkWidget *scroller = gtk_widget_get_ancestor(GTK_WIDGET(query.entry), GTK_TYPE_SCROLLED_WINDOW);
+  REQUIRE(scroller != nullptr);
+  GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller));
+  REQUIRE(GTK_IS_VIEWPORT(viewport));
+  CHECK(gtk_viewport_get_scroll_to_focus(GTK_VIEWPORT(viewport)));
+  CHECK_FALSE(gtk_widget_is_ancestor(ui.scrolled_list, scroller));
+  CHECK_FALSE(gtk_widget_is_ancestor(ui.count_label, scroller));
+
+  GtkAdjustment *horizontal = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroller));
+  GtkAdjustment *vertical = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
+  gtk_widget_allocate(root, compact_width, compact_height, -1, nullptr);
+  CHECK(gtk_adjustment_get_upper(horizontal) > gtk_adjustment_get_page_size(horizontal));
+  CHECK(gtk_adjustment_get_upper(vertical) > gtk_adjustment_get_page_size(vertical));
+
+  GtkWidget *controls = gtk_viewport_get_child(GTK_VIEWPORT(viewport));
+  int wide_width = 0;
+  gtk_widget_measure(controls, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &wide_width, nullptr, nullptr);
+  gtk_widget_allocate(root, wide_width, 820, -1, nullptr);
+  CHECK(gtk_adjustment_get_upper(horizontal) == gtk_adjustment_get_page_size(horizontal));
+  CHECK(gtk_adjustment_get_upper(vertical) == gtk_adjustment_get_page_size(vertical));
+}
