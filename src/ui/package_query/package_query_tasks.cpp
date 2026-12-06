@@ -273,11 +273,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
         widgets, unneeded_only ? DisplayedPackageQueryKind::LIST_UNNEEDED : DisplayedPackageQueryKind::LIST_INSTALLED);
 
     // Fill the package table and update status.
-    if (!widgets->query_state.reload_selected_nevra.empty()) {
-      widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
-    } else {
-      widgets->results.selected_nevra.clear();
-    }
+    widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
     const size_t count = packages->size();
     package_table_fill_package_view(&widgets->table,
                                     std::move(*packages),
@@ -356,11 +352,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   if (packages) {
     package_query_set_displayed_list_packages_query(widgets, td ? td->options.latest_only : true);
 
-    if (!widgets->query_state.reload_selected_nevra.empty()) {
-      widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
-    } else {
-      widgets->results.selected_nevra.clear();
-    }
+    widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
     const size_t count = packages->size();
     package_table_fill_package_view(&widgets->table,
                                     std::move(*packages),
@@ -567,11 +559,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
     package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_UPGRADEABLE);
 
-    if (!widgets->query_state.reload_selected_nevra.empty()) {
-      widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
-    } else {
-      widgets->results.selected_nevra.clear();
-    }
+    widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
     const size_t count = rows.size();
     package_table_fill_package_view(&widgets->table,
                                     std::move(rows),
@@ -686,11 +674,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     }
 
     // Fill the package table and display the result count.
-    if (!widgets->query_state.reload_selected_nevra.empty()) {
-      widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
-    } else {
-      widgets->results.selected_nevra.clear();
-    }
+    widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
     const size_t count = result->packages.size();
     package_table_fill_package_view(&widgets->table,
                                     std::move(result->packages),
