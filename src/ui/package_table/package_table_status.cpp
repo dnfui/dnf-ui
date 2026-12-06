@@ -145,12 +145,8 @@ pending_action_matches_row(const PackageTableStatusContext &context,
     return true;
   }
 
-  if (action_rows.has_install_row && action.nevra == action_rows.install_row.nevra) {
-    return pending_transaction_selection_allows_install_action(
-        row.row, action_rows, displayed_view_projects_upgrade_actions(context));
-  }
-
-  if (action_rows.has_installed_row && action.nevra == action_rows.installed_row.nevra) {
+  if ((action_rows.has_install_row && action.nevra == action_rows.install_row.nevra) ||
+      (action_rows.has_installed_row && action.nevra == action_rows.installed_row.nevra)) {
     return pending_transaction_selection_allows_install_action(
         row.row, action_rows, displayed_view_projects_upgrade_actions(context));
   }
