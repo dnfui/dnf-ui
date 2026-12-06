@@ -73,9 +73,8 @@ package_table_get_selection(GtkColumnView *view)
 // Return the filter model attached to the current package table.
 // -----------------------------------------------------------------------------
 static GtkFilterListModel *
-package_table_quick_filter_model(PackageTableView *table)
+package_table_get_filter_model(GtkColumnView *view)
 {
-  GtkColumnView *view = package_table_get_column_view(table);
   GtkSingleSelection *selection = package_table_get_selection(view);
   if (!selection) {
     return nullptr;
@@ -91,7 +90,7 @@ package_table_quick_filter_model(PackageTableView *table)
 bool
 package_table_quick_filter_is_pending(PackageTableView *table)
 {
-  GtkFilterListModel *model = package_table_quick_filter_model(table);
+  GtkFilterListModel *model = package_table_get_filter_model(package_table_get_column_view(table));
   return model && gtk_filter_list_model_get_pending(model) > 0;
 }
 
@@ -101,7 +100,7 @@ package_table_quick_filter_is_pending(PackageTableView *table)
 static void
 update_quick_filter_count(PackageTableView *table)
 {
-  GtkFilterListModel *model = package_table_quick_filter_model(table);
+  GtkFilterListModel *model = package_table_get_filter_model(package_table_get_column_view(table));
   if (!model) {
     return;
   }
@@ -155,7 +154,7 @@ package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
   g_object_set_data_full(
       G_OBJECT(editable), "dnfui-package-quick-filter-text", *text ? g_utf8_casefold(text, -1) : nullptr, g_free);
 
-  GtkFilterListModel *model = package_table_quick_filter_model(table);
+  GtkFilterListModel *model = package_table_get_filter_model(package_table_get_column_view(table));
   if (!model) {
     return;
   }
@@ -202,13 +201,11 @@ reset_quick_filter(PackageTableView *table)
 static void
 refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
 {
-  GtkSingleSelection *selection = package_table_get_selection(view);
-  if (!selection) {
+  GtkFilterListModel *filtered_model = package_table_get_filter_model(view);
+  if (!filtered_model) {
     return;
   }
 
-  GtkSortListModel *sort_model = GTK_SORT_LIST_MODEL(gtk_single_selection_get_model(selection));
-  GtkFilterListModel *filtered_model = GTK_FILTER_LIST_MODEL(gtk_sort_list_model_get_model(sort_model));
   GListModel *items_model = gtk_filter_list_model_get_model(filtered_model);
 
   guint n_items = g_list_model_get_n_items(items_model);
