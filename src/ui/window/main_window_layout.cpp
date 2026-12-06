@@ -13,6 +13,109 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/package_query/package_query_view.hpp"
 
+#include <algorithm>
+
+namespace {
+
+struct DnfuiControlsScroller {
+  GtkWidget parent_instance;
+};
+
+struct DnfuiControlsScrollerClass {
+  GtkWidgetClass parent_class;
+};
+
+G_DEFINE_TYPE(DnfuiControlsScroller, dnfui_controls_scroller, GTK_TYPE_WIDGET)
+
+static GtkSizeRequestMode
+controls_scroller_get_request_mode(GtkWidget *)
+{
+  return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+}
+
+// -----------------------------------------------------------------------------
+// Keep the scroller's small minimum size, but measure the toolbar height at
+// the available width instead of its narrowest width.
+// -----------------------------------------------------------------------------
+static void
+controls_scroller_measure(GtkWidget *widget,
+                          GtkOrientation orientation,
+                          int for_size,
+                          int *minimum,
+                          int *natural,
+                          int *minimum_baseline,
+                          int *natural_baseline)
+{
+  GtkWidget *scroller = gtk_widget_get_first_child(widget);
+  gtk_widget_measure(scroller, orientation, -1, minimum, natural, nullptr, nullptr);
+  *minimum_baseline = -1;
+  *natural_baseline = -1;
+
+  if (orientation == GTK_ORIENTATION_VERTICAL) {
+    GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller));
+    int content_minimum_width = 0;
+    gtk_widget_measure(viewport, GTK_ORIENTATION_HORIZONTAL, -1, &content_minimum_width, nullptr, nullptr, nullptr);
+
+    int content_height = 0;
+    gtk_widget_measure(viewport,
+                       GTK_ORIENTATION_VERTICAL,
+                       std::max(for_size, content_minimum_width),
+                       nullptr,
+                       &content_height,
+                       nullptr,
+                       nullptr);
+
+    // A non-overlay horizontal scrollbar takes up additional height.
+    if (for_size >= 0 && for_size < content_minimum_width) {
+      gboolean desktop_overlay_scrolling = TRUE;
+      g_object_get(gtk_widget_get_settings(scroller), "gtk-overlay-scrolling", &desktop_overlay_scrolling, nullptr);
+      if (!desktop_overlay_scrolling || !gtk_scrolled_window_get_overlay_scrolling(GTK_SCROLLED_WINDOW(scroller))) {
+        int scrollbar_height = 0;
+        GtkWidget *scrollbar = gtk_scrolled_window_get_hscrollbar(GTK_SCROLLED_WINDOW(scroller));
+        gtk_widget_measure(scrollbar, GTK_ORIENTATION_VERTICAL, -1, &scrollbar_height, nullptr, nullptr, nullptr);
+        content_height += scrollbar_height;
+      }
+    }
+
+    *natural = std::max(*minimum, content_height);
+  }
+}
+
+static void
+controls_scroller_size_allocate(GtkWidget *widget, int width, int height, int)
+{
+  gtk_widget_allocate(gtk_widget_get_first_child(widget), width, height, -1, nullptr);
+}
+
+static void
+controls_scroller_dispose(GObject *object)
+{
+  GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(object));
+  if (child) {
+    gtk_widget_unparent(child);
+  }
+  G_OBJECT_CLASS(dnfui_controls_scroller_parent_class)->dispose(object);
+}
+
+static void
+dnfui_controls_scroller_class_init(DnfuiControlsScrollerClass *klass)
+{
+  G_OBJECT_CLASS(klass)->dispose = controls_scroller_dispose;
+  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(klass);
+  widget_class->get_request_mode = controls_scroller_get_request_mode;
+  widget_class->measure = controls_scroller_measure;
+  widget_class->size_allocate = controls_scroller_size_allocate;
+  gtk_widget_class_set_accessible_role(widget_class, GTK_ACCESSIBLE_ROLE_GROUP);
+}
+
+static void
+dnfui_controls_scroller_init(DnfuiControlsScroller *scroller)
+{
+  gtk_widget_set_vexpand(GTK_WIDGET(scroller), FALSE);
+}
+
+} // namespace
+
 // -----------------------------------------------------------------------------
 // Build all GTK widgets and main application layout.
 // -----------------------------------------------------------------------------
@@ -36,10 +139,11 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, PackageDetailsView
 
   GtkWidget *controls_scroller = gtk_scrolled_window_new();
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(controls_scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(controls_scroller), TRUE);
   gtk_scrolled_window_set_propagate_natural_width(GTK_SCROLLED_WINDOW(controls_scroller), TRUE);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(controls_scroller), controls_viewport);
-  gtk_box_append(GTK_BOX(vbox_root), controls_scroller);
+  GtkWidget *controls_area = GTK_WIDGET(g_object_new(dnfui_controls_scroller_get_type(), nullptr));
+  gtk_widget_set_parent(controls_scroller, controls_area);
+  gtk_box_append(GTK_BOX(vbox_root), controls_area);
 
   GtkWidget *outer_paned = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
   // Keep the resize handle from capturing clicks on the adjacent history toggle.

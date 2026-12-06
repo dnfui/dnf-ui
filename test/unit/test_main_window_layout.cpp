@@ -4,6 +4,7 @@
 // -----------------------------------------------------------------------------
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "test_gtk_utils.hpp"
 #include "ui/common/ui_helpers.hpp"
@@ -21,6 +22,21 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   if (!test_gtk_display_available()) {
     SKIP("A GTK display is required for main window layout tests.");
   }
+
+  const gboolean overlay_scrolling = GENERATE(TRUE, FALSE);
+  CAPTURE(overlay_scrolling);
+  GtkSettings *settings = gtk_settings_get_default();
+  struct RestoreOverlayScrolling {
+    GtkSettings *settings;
+    gboolean value = TRUE;
+
+    ~RestoreOverlayScrolling()
+    {
+      g_object_set(settings, "gtk-overlay-scrolling", value, nullptr);
+    }
+  } restore { settings };
+  g_object_get(settings, "gtk-overlay-scrolling", &restore.value, nullptr);
+  g_object_set(settings, "gtk-overlay-scrolling", overlay_scrolling, nullptr);
 
   PackageDetailsView details;
   PackageQueryView query;
@@ -65,9 +81,26 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK(gtk_adjustment_get_upper(vertical) > gtk_adjustment_get_page_size(vertical));
 
   GtkWidget *controls = gtk_viewport_get_child(GTK_VIEWPORT(viewport));
+
+  // With enough height, a horizontal scrollbar must not cause vertical scrolling.
+  gtk_widget_allocate(root, compact_width, 820, -1, nullptr);
+  CHECK(gtk_adjustment_get_upper(horizontal) > gtk_adjustment_get_page_size(horizontal));
+  CHECK(gtk_adjustment_get_upper(vertical) == Catch::Approx(gtk_adjustment_get_page_size(vertical)));
+
   int wide_width = 0;
   gtk_widget_measure(controls, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &wide_width, nullptr, nullptr);
   gtk_widget_allocate(root, wide_width, 820, -1, nullptr);
   CHECK(gtk_adjustment_get_upper(horizontal) == Catch::Approx(gtk_adjustment_get_page_size(horizontal)));
   CHECK(gtk_adjustment_get_upper(vertical) == Catch::Approx(gtk_adjustment_get_page_size(vertical)));
+
+  // At a wide size the toolbar must not reserve space for wrapped rows.
+  int toolbar_height = 0;
+  gtk_widget_measure(
+      controls, GTK_ORIENTATION_VERTICAL, gtk_widget_get_width(viewport), nullptr, &toolbar_height, nullptr, nullptr);
+  CHECK(gtk_widget_get_height(viewport) == toolbar_height);
+
+  // Shrinking again must still allow both axes to scroll.
+  gtk_widget_allocate(root, compact_width, compact_height, -1, nullptr);
+  CHECK(gtk_adjustment_get_upper(horizontal) > gtk_adjustment_get_page_size(horizontal));
+  CHECK(gtk_adjustment_get_upper(vertical) > gtk_adjustment_get_page_size(vertical));
 }
