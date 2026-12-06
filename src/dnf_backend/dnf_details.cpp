@@ -71,26 +71,6 @@ collect_installed_reverse_dependency_nevras(libdnf5::Base &base, const libdnf5::
 // Upgradable packages can be opened from either the installed package row or the available update row.
 // The details pane should describe the installed package first, then add the available update version when one exists.
 // -----------------------------------------------------------------------------
-std::string
-dnf_backend_get_package_info(const std::string &pkg_nevra)
-{
-  return dnf_backend_get_package_info(pkg_nevra, PackageDetailsContext::INSTALLED_CONTEXT, nullptr);
-}
-
-std::string
-dnf_backend_get_package_info(const std::string &pkg_nevra, const PackageRow *upgrade_row_override)
-{
-  return dnf_backend_get_package_info(pkg_nevra, PackageDetailsContext::INSTALLED_CONTEXT, upgrade_row_override);
-}
-
-std::string
-dnf_backend_get_package_info(const std::string &pkg_nevra,
-                             PackageDetailsContext context,
-                             const PackageRow *upgrade_row_override)
-{
-  return dnf_backend_get_package_info_presentation(pkg_nevra, context, upgrade_row_override).full_text;
-}
-
 PackageInfoPresentation
 dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,
@@ -293,13 +273,6 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 // Passing 0 returns the full list.
 // -----------------------------------------------------------------------------
 std::string
-dnf_backend_get_installed_package_files(const std::string &pkg_nevra, size_t max_files_for_display)
-{
-  return dnf_backend_get_installed_package_files(
-      pkg_nevra, PackageDetailsContext::INSTALLED_CONTEXT, max_files_for_display);
-}
-
-std::string
 dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
                                         PackageDetailsContext context,
                                         size_t max_files_for_display,
@@ -428,12 +401,6 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
 // If the selected NEVRA is an available update, use the currently installed
 // package with the same name and architecture.
 // -----------------------------------------------------------------------------
-std::string
-dnf_backend_get_package_deps(const std::string &pkg_nevra)
-{
-  return dnf_backend_get_package_deps(pkg_nevra, PackageDetailsContext::INSTALLED_CONTEXT);
-}
-
 std::string
 dnf_backend_get_package_deps(const std::string &pkg_nevra,
                              PackageDetailsContext context,

@@ -95,9 +95,9 @@ find_parallel_installed_versions(PackageRow &older_out, PackageRow &newer_out)
 // -----------------------------------------------------------------------------
 TEST_CASE("Invalid NEVRA returns friendly message")
 {
-  auto info = dnf_backend_get_package_info("invalid-0-0.x86_64");
+  auto info = dnf_backend_get_package_info_presentation("invalid-0-0.x86_64", PackageDetailsContext::INSTALLED_CONTEXT);
 
-  REQUIRE(info.find("No details found") != std::string::npos);
+  REQUIRE(info.full_text.find("No details found") != std::string::npos);
 }
 
 // -----------------------------------------------------------------------------
@@ -130,7 +130,9 @@ TEST_CASE("Package info formatting contains expected fields")
     }
   }
 
-  auto info = dnf_backend_get_package_info(results.front().nevra);
+  auto presentation =
+      dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT);
+  const auto &info = presentation.full_text;
 
   REQUIRE(info.find("Name: ") != std::string::npos);
   REQUIRE(info.find("Package ID: ") != std::string::npos);
@@ -148,9 +150,6 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(info.find("Summary:") != std::string::npos);
   REQUIRE(info.find("Description:") != std::string::npos);
 
-  auto presentation =
-      dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT);
-  REQUIRE(presentation.full_text == info);
   REQUIRE(presentation.name == results.front().name);
   REQUIRE(presentation.common.rfind("Package ID: ", 0) == 0);
   REQUIRE(presentation.common.find("Description:") == std::string::npos);
@@ -174,7 +173,9 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   daemon_target.nevra = daemon_target.name + "-999.0-1.test." + daemon_target.arch;
   daemon_target.repo = "daemon-test";
 
-  auto info = dnf_backend_get_package_info(installed_row.nevra, &daemon_target);
+  auto info = dnf_backend_get_package_info_presentation(
+                  installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target)
+                  .full_text;
 
   REQUIRE(info.find("Package ID: " + installed_row.nevra) != std::string::npos);
   REQUIRE(info.find("Installed Version: " + installed_row.display_version()) != std::string::npos);
@@ -222,7 +223,8 @@ TEST_CASE("Package info selected-version mode uses selected package metadata")
     return;
   }
 
-  auto info = dnf_backend_get_package_info(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);
+  auto info =
+      dnf_backend_get_package_info_presentation(update_row.nevra, PackageDetailsContext::SELECTED_VERSION).full_text;
 
   REQUIRE(info.find("Package ID: " + update_row.nevra) != std::string::npos);
   REQUIRE(info.find("Package ID: " + installed_row.nevra) == std::string::npos);
@@ -242,7 +244,8 @@ TEST_CASE("Package info installed context keeps exact installed version")
     return;
   }
 
-  auto info = dnf_backend_get_package_info(older_row.nevra);
+  auto info =
+      dnf_backend_get_package_info_presentation(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT).full_text;
 
   REQUIRE(info.find("Package ID: " + older_row.nevra) != std::string::npos);
   REQUIRE(info.find("Package ID: " + newer_row.nevra) == std::string::npos);
@@ -263,7 +266,7 @@ TEST_CASE("Dependency info contains expected section headers")
   auto results = dnf_backend_search_package_rows_interruptible("bash", backend_search_options(false, false), nullptr);
   REQUIRE(!results.empty());
 
-  auto deps = dnf_backend_get_package_deps(results.front().nevra);
+  auto deps = dnf_backend_get_package_deps(results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT);
 
   REQUIRE(deps.find("Requires:") != std::string::npos);
   REQUIRE(deps.find("Required By:") != std::string::npos);
@@ -327,8 +330,8 @@ TEST_CASE("Dependency info uses installed package for update rows")
     return;
   }
 
-  auto installed_deps = dnf_backend_get_package_deps(installed_row.nevra);
-  auto upgrade_deps = dnf_backend_get_package_deps(update_row.nevra);
+  auto installed_deps = dnf_backend_get_package_deps(installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
+  auto upgrade_deps = dnf_backend_get_package_deps(update_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
 
   REQUIRE(upgrade_deps == installed_deps);
   REQUIRE(upgrade_deps.find("(installed packages only)") == std::string::npos);
@@ -404,8 +407,10 @@ TEST_CASE("File list query uses installed package for update rows")
     return;
   }
 
-  auto installed_files = dnf_backend_get_installed_package_files(installed_row.nevra, 1500);
-  auto upgrade_files = dnf_backend_get_installed_package_files(update_row.nevra, 1500);
+  auto installed_files =
+      dnf_backend_get_installed_package_files(installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, 1500);
+  auto upgrade_files =
+      dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, 1500);
 
   REQUIRE(upgrade_files.find("File list available only for installed packages.") == std::string::npos);
   REQUIRE(upgrade_files == installed_files);
