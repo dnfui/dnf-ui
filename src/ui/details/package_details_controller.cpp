@@ -146,6 +146,19 @@ package_details_finish_worker(GTask *task, MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Release the controller's cancellable only if it belongs to the completed task.
+// -----------------------------------------------------------------------------
+static void
+release_completed_details_request(GTask *task, GCancellable **current)
+{
+  GCancellable *c = g_task_get_cancellable(task);
+  if (c && current && *current == c) {
+    g_object_unref(*current);
+    *current = nullptr;
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Replace text in a details panel buffer.
 // -----------------------------------------------------------------------------
 static void
@@ -347,11 +360,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
     return;
   }
 
-  GCancellable *c = g_task_get_cancellable(task);
-  if (c && widgets->details_requests.package_details_cancellable == c) {
-    g_object_unref(widgets->details_requests.package_details_cancellable);
-    widgets->details_requests.package_details_cancellable = nullptr;
-  }
+  release_completed_details_request(task, &widgets->details_requests.package_details_cancellable);
 
   if (td->generation != BaseManager::instance().current_generation() ||
       widgets->results.selected_nevra != td->selected_nevra ||
@@ -447,11 +456,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   DeferredDetailsUiState ui = deferred_details_ui_state(widgets->details_requests, td->page);
   const std::string &current_query_nevra = deferred_details_query_nevra(widgets->details_requests, td->page);
 
-  GCancellable *c = g_task_get_cancellable(task);
-  if (c && ui.cancellable && *ui.cancellable == c) {
-    g_object_unref(*ui.cancellable);
-    *ui.cancellable = nullptr;
-  }
+  release_completed_details_request(task, ui.cancellable);
 
   if (td->generation != BaseManager::instance().current_generation() ||
       widgets->results.selected_nevra != td->selected_nevra || current_query_nevra != td->details_query_nevra) {
