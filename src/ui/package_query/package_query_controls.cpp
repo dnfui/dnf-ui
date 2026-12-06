@@ -242,6 +242,24 @@ package_list_stopping_status(PackageListRequestKind kind)
 }
 
 // -----------------------------------------------------------------------------
+// Restore the normal labels and icons of the search and list buttons.
+// -----------------------------------------------------------------------------
+static void
+restore_package_list_button_labels(MainWindowUiState *widgets)
+{
+  if (!widgets) {
+    return;
+  }
+
+  ui_helpers_set_icon_button(widgets->query.search_button, "edit-find-symbolic", _("Search"));
+  ui_helpers_set_icon_button_with_fallback(
+      widgets->query.list_button, "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
+  ui_helpers_set_icon_button_with_fallback(
+      widgets->query.list_packages_button, "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
+  package_query_refresh_upgrade_indicator(widgets);
+}
+
+// -----------------------------------------------------------------------------
 // Record the active package list task and switch its button to Stop.
 // -----------------------------------------------------------------------------
 void
@@ -266,33 +284,9 @@ package_query_begin_package_list_request(MainWindowUiState *widgets,
 
   package_query_clear_duration_label(widgets);
 
-  ui_helpers_set_icon_button(widgets->query.search_button, "edit-find-symbolic", _("Search"));
-  ui_helpers_set_icon_button_with_fallback(
-      widgets->query.list_button, "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
-  ui_helpers_set_icon_button_with_fallback(
-      widgets->query.list_packages_button, "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
-  package_query_refresh_upgrade_indicator(widgets);
+  restore_package_list_button_labels(widgets);
   ui_helpers_set_icon_button_with_fallback(
       stop_button, "process-stop-symbolic", "media-playback-stop-symbolic", _("Stop"));
-  window_update_action_availability(widgets);
-}
-
-// -----------------------------------------------------------------------------
-// Restore the normal search and list controls after a package query stops or finishes.
-// -----------------------------------------------------------------------------
-static void
-restore_package_list_controls(MainWindowUiState *widgets)
-{
-  if (!widgets) {
-    return;
-  }
-
-  ui_helpers_set_icon_button(widgets->query.search_button, "edit-find-symbolic", _("Search"));
-  ui_helpers_set_icon_button_with_fallback(
-      widgets->query.list_button, "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
-  ui_helpers_set_icon_button_with_fallback(
-      widgets->query.list_packages_button, "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
-  package_query_refresh_upgrade_indicator(widgets);
   window_update_action_availability(widgets);
 }
 
@@ -314,7 +308,8 @@ package_query_end_package_list_request(MainWindowUiState *widgets, uint64_t requ
     g_object_unref(widgets->query_state.active_request.cancellable);
   }
   widgets->query_state.active_request = {};
-  restore_package_list_controls(widgets);
+  restore_package_list_button_labels(widgets);
+  window_update_action_availability(widgets);
 
   // Keep a failed rebuild error visible when an older cancelled query finishes.
   if (request_cancelled &&
