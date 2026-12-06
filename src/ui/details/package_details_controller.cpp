@@ -343,9 +343,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
       static_cast<PackageInfoPresentation *>(g_task_propagate_pointer(task, &error)));
 
   if (!td) {
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
@@ -358,18 +356,14 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
   if (td->generation != BaseManager::instance().current_generation() ||
       widgets->results.selected_nevra != td->selected_nevra ||
       widgets->details_requests.details_query_nevra != td->details_query_nevra) {
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
   if (!info) {
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error loading info."), "red");
     package_details_view_show_info_message(widgets->results.details, error ? error->message : _("Error loading info."));
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
@@ -446,9 +440,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   if (!td) {
     g_free(text);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
@@ -465,9 +457,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
       widgets->results.selected_nevra != td->selected_nevra || !current_query_nevra ||
       *current_query_nevra != td->details_query_nevra) {
     g_free(text);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
@@ -476,9 +466,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     if (error && error->message) {
       ui_helpers_set_status(widgets->query.status_label, error->message, "red");
     }
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
