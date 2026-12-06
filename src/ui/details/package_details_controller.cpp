@@ -132,6 +132,20 @@ return_package_details_task_cancelled(GTask *task)
 }
 
 // -----------------------------------------------------------------------------
+// Record worker completion before deciding whether its result can update the window.
+// -----------------------------------------------------------------------------
+static bool
+package_details_finish_worker(GTask *task, MainWindowUiState *widgets)
+{
+  if (widgets) {
+    --widgets->query_state.active_details_requests;
+    package_query_maybe_release_base_after_clear(widgets);
+  }
+
+  return !widgets_task_should_skip_completion(task, widgets);
+}
+
+// -----------------------------------------------------------------------------
 // Replace text in a details panel buffer.
 // -----------------------------------------------------------------------------
 static void
@@ -319,11 +333,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (widgets) {
-    --widgets->query_state.active_details_requests;
-    package_query_maybe_release_base_after_clear(widgets);
-  }
-  if (widgets_task_should_skip_completion(task, widgets)) {
+  if (!package_details_finish_worker(task, widgets)) {
     return;
   }
 
@@ -426,11 +436,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (widgets) {
-    --widgets->query_state.active_details_requests;
-    package_query_maybe_release_base_after_clear(widgets);
-  }
-  if (widgets_task_should_skip_completion(task, widgets)) {
+  if (!package_details_finish_worker(task, widgets)) {
     return;
   }
 
