@@ -206,15 +206,7 @@ package_table_fill_item_display_values(PackageItem &item,
 GObject *
 make_package_object(const PackageTableStatusContext &context, PackageRow row)
 {
-  GObject *obj = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
-  auto *item = new PackageItem;
-  item->row = std::move(row);
-  InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item->row);
-  package_table_fill_item_display_values(*item, resolution, package_table_uses_compact_rows(context));
-  package_table_fill_item_status(context, *item, resolution);
-  g_object_set_qdata_full(obj, package_row_quark(), item, +[](gpointer p) { delete static_cast<PackageItem *>(p); });
-
-  return obj;
+  return make_package_object(context, PackageTableRow { .row = std::move(row), .daemon_upgrade = {} });
 }
 
 // -----------------------------------------------------------------------------
