@@ -112,14 +112,14 @@ deferred_details_ui_state(PackageDetailsRequestState &requests, DeferredDetailsP
 // -----------------------------------------------------------------------------
 // Return the NEVRA used to load one deferred details tab.
 // -----------------------------------------------------------------------------
-static const std::string *
+static const std::string &
 deferred_details_query_nevra(const PackageDetailsRequestState &requests, DeferredDetailsPage page)
 {
   if (page == DeferredDetailsPage::CHANGELOG) {
-    return &requests.changelog_query_nevra;
+    return requests.changelog_query_nevra;
   }
 
-  return &requests.details_query_nevra;
+  return requests.details_query_nevra;
 }
 
 // -----------------------------------------------------------------------------
@@ -445,7 +445,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 
   DeferredDetailsUiState ui = deferred_details_ui_state(widgets->details_requests, td->page);
-  const std::string *current_query_nevra = deferred_details_query_nevra(widgets->details_requests, td->page);
+  const std::string &current_query_nevra = deferred_details_query_nevra(widgets->details_requests, td->page);
 
   GCancellable *c = g_task_get_cancellable(task);
   if (c && ui.cancellable && *ui.cancellable == c) {
@@ -454,8 +454,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 
   if (td->generation != BaseManager::instance().current_generation() ||
-      widgets->results.selected_nevra != td->selected_nevra || !current_query_nevra ||
-      *current_query_nevra != td->details_query_nevra) {
+      widgets->results.selected_nevra != td->selected_nevra || current_query_nevra != td->details_query_nevra) {
     g_free(text);
     g_clear_error(&error);
     return;
@@ -491,8 +490,8 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
     return;
   }
 
-  const std::string *query_nevra = deferred_details_query_nevra(widgets->details_requests, page);
-  if (!query_nevra || query_nevra->empty()) {
+  const std::string &query_nevra = deferred_details_query_nevra(widgets->details_requests, page);
+  if (query_nevra.empty()) {
     return;
   }
 
@@ -505,7 +504,7 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   PackageDetailsContext details_context = package_details_context_for_selection(widgets, selected, resolution);
 
   DeferredDetailsUiState ui = deferred_details_ui_state(widgets->details_requests, page);
-  if (!ui.loaded_nevra || !ui.cancellable || *ui.cancellable || *ui.loaded_nevra == *query_nevra) {
+  if (!ui.loaded_nevra || !ui.cancellable || *ui.cancellable || *ui.loaded_nevra == query_nevra) {
     return;
   }
 
@@ -517,7 +516,7 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
 
   DeferredDetailsTaskData *td = new DeferredDetailsTaskData;
   td->selected_nevra = widgets->results.selected_nevra;
-  td->details_query_nevra = *query_nevra;
+  td->details_query_nevra = query_nevra;
   td->details_context = details_context;
   td->generation = BaseManager::instance().current_generation();
   td->page = page;
