@@ -14,7 +14,6 @@
 
 #include <glib.h>
 
-#include <algorithm>
 #include <mutex>
 #include <map>
 #include <set>
@@ -41,16 +40,6 @@ constexpr const char *kDnfDaemonGoalInterface = "org.rpm.dnf.v0.Goal";
 // DNF UI needs this package for future transaction previews and applies.
 // -----------------------------------------------------------------------------
 constexpr const char *kRequiredDaemonServerPackage = "dnf5daemon-server";
-
-bool
-preview_section_contains_package_key(const std::vector<TransactionPreviewPackage> &packages,
-                                     const TransactionPreviewPackage &pkg)
-{
-  const std::string key = pkg.name_arch_key();
-  return std::any_of(packages.begin(), packages.end(), [&](const TransactionPreviewPackage &candidate) {
-    return candidate.name_arch_key() == key;
-  });
-}
 
 bool
 preview_has_incoming_required_daemon_package(const TransactionPreview &preview, const TransactionPreviewPackage &pkg)

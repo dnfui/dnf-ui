@@ -18,16 +18,6 @@
 namespace {
 
 bool
-preview_section_contains_package_key(const std::vector<TransactionPreviewPackage> &packages,
-                                     const TransactionPreviewPackage &pkg)
-{
-  const std::string key = pkg.name_arch_key();
-  return std::any_of(packages.begin(), packages.end(), [&](const TransactionPreviewPackage &candidate) {
-    return candidate.name_arch_key() == key;
-  });
-}
-
-bool
 preview_section_contains_self_protected_package(const std::vector<TransactionPreviewPackage> &packages)
 {
   return std::any_of(packages.begin(), packages.end(), [](const TransactionPreviewPackage &pkg) {

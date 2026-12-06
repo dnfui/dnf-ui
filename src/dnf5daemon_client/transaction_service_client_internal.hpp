@@ -9,14 +9,28 @@
 #include <gio/gio.h>
 
 #include "transaction_service_client.hpp"
+#include "transaction/transaction_preview.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <string>
 #include <vector>
 
-struct TransactionPreview;
 struct TransactionRequest;
+
+// -----------------------------------------------------------------------------
+// Check whether a preview section contains a package with the same name and architecture.
+// -----------------------------------------------------------------------------
+inline bool
+preview_section_contains_package_key(const std::vector<TransactionPreviewPackage> &packages,
+                                     const TransactionPreviewPackage &pkg)
+{
+  const std::string key = pkg.name_arch_key();
+  return std::any_of(packages.begin(), packages.end(), [&](const TransactionPreviewPackage &candidate) {
+    return candidate.name_arch_key() == key;
+  });
+}
 
 struct TransactionServiceProgressForwarder {
   const std::function<void(const std::string &)> *progress_callback = nullptr;
