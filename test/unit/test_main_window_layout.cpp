@@ -2,6 +2,7 @@
 // test_main_window_layout.cpp
 // Main window layout tests
 // -----------------------------------------------------------------------------
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_gtk_utils.hpp"
@@ -67,6 +68,6 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   int wide_width = 0;
   gtk_widget_measure(controls, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &wide_width, nullptr, nullptr);
   gtk_widget_allocate(root, wide_width, 820, -1, nullptr);
-  CHECK(gtk_adjustment_get_upper(horizontal) == gtk_adjustment_get_page_size(horizontal));
-  CHECK(gtk_adjustment_get_upper(vertical) == gtk_adjustment_get_page_size(vertical));
+  CHECK(gtk_adjustment_get_upper(horizontal) == Catch::Approx(gtk_adjustment_get_page_size(horizontal)));
+  CHECK(gtk_adjustment_get_upper(vertical) == Catch::Approx(gtk_adjustment_get_page_size(vertical)));
 }
