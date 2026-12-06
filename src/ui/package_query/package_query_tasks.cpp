@@ -114,6 +114,26 @@ exact_package_reload_task_data_free(gpointer p)
 }
 
 // -----------------------------------------------------------------------------
+// Release a cancelled request's spinner and restore controls if the window still exists.
+// -----------------------------------------------------------------------------
+static void
+package_query_finish_cancelled_request(GTask *task,
+                                       MainWindowUiState *widgets,
+                                       uint64_t request_id,
+                                       PackageListRequestKind kind)
+{
+  if (!widgets || widgets->window_state.destroyed) {
+    return;
+  }
+
+  GCancellable *c = g_task_get_cancellable(task);
+  if (c && g_cancellable_is_cancelled(c)) {
+    widgets_spinner_release(widgets->query.spinner);
+    package_query_end_package_list_request(widgets, request_id, kind);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Finish a package-list request whose result belongs to an older Base generation.
 // -----------------------------------------------------------------------------
 static void
@@ -224,13 +244,8 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   const char *query_title = unneeded_only ? _("List Unneeded") : _("List Installed");
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (widgets && !widgets->window_state.destroyed) {
-      if (GCancellable *c = g_task_get_cancellable(task)) {
-        if (g_cancellable_is_cancelled(c) && td) {
-          widgets_spinner_release(widgets->query.spinner);
-          package_query_end_package_list_request(widgets, td->request_id, request_kind);
-        }
-      }
+    if (td) {
+      package_query_finish_cancelled_request(task, widgets, td->request_id, request_kind);
     }
     return;
   }
@@ -316,13 +331,8 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (widgets && !widgets->window_state.destroyed) {
-      if (GCancellable *c = g_task_get_cancellable(task)) {
-        if (g_cancellable_is_cancelled(c) && td) {
-          widgets_spinner_release(widgets->query.spinner);
-          package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_PACKAGES);
-        }
-      }
+    if (td) {
+      package_query_finish_cancelled_request(task, widgets, td->request_id, PackageListRequestKind::LIST_PACKAGES);
     }
     return;
   }
@@ -480,13 +490,8 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (widgets && !widgets->window_state.destroyed) {
-      if (GCancellable *c = g_task_get_cancellable(task)) {
-        if (g_cancellable_is_cancelled(c) && td) {
-          widgets_spinner_release(widgets->query.spinner);
-          package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
-        }
-      }
+    if (td) {
+      package_query_finish_cancelled_request(task, widgets, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
     }
     return;
   }
@@ -638,13 +643,11 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  GCancellable *c = g_task_get_cancellable(task);
   const SearchTaskData *td = static_cast<const SearchTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (widgets && !widgets->window_state.destroyed && c && g_cancellable_is_cancelled(c) && td) {
-      widgets_spinner_release(widgets->query.spinner);
-      package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::SEARCH);
+    if (td) {
+      package_query_finish_cancelled_request(task, widgets, td->request_id, PackageListRequestKind::SEARCH);
     }
     return;
   }
@@ -756,13 +759,8 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
   const std::string task_nevra = td ? td->nevra : "";
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (widgets && !widgets->window_state.destroyed) {
-      if (GCancellable *c = g_task_get_cancellable(task)) {
-        if (g_cancellable_is_cancelled(c) && td) {
-          widgets_spinner_release(widgets->query.spinner);
-          package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
-        }
-      }
+    if (td) {
+      package_query_finish_cancelled_request(task, widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
     }
     return;
   }
