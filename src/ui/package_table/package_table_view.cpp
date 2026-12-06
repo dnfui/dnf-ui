@@ -34,17 +34,35 @@ notify_selection_changed(PackageTableView *table, const PackageTableRow *selecte
 }
 
 // -----------------------------------------------------------------------------
+// Return the current column view, or nullptr when no package table is shown.
+// -----------------------------------------------------------------------------
+static GtkColumnView *
+package_table_get_column_view(PackageTableView *table)
+{
+  if (!table || !table->list_scroller) {
+    return nullptr;
+  }
+
+  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
+  if (!GTK_IS_COLUMN_VIEW(child)) {
+    return nullptr;
+  }
+
+  return GTK_COLUMN_VIEW(child);
+}
+
+// -----------------------------------------------------------------------------
 // Return the filter model attached to the current package table.
 // -----------------------------------------------------------------------------
 static GtkFilterListModel *
 package_table_quick_filter_model(PackageTableView *table)
 {
-  GtkWidget *view = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!GTK_IS_COLUMN_VIEW(view)) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return nullptr;
   }
 
-  GtkSingleSelection *selection = GTK_SINGLE_SELECTION(gtk_column_view_get_model(GTK_COLUMN_VIEW(view)));
+  GtkSingleSelection *selection = GTK_SINGLE_SELECTION(gtk_column_view_get_model(view));
   GtkSortListModel *sort_model = GTK_SORT_LIST_MODEL(gtk_single_selection_get_model(selection));
   return GTK_FILTER_LIST_MODEL(gtk_sort_list_model_get_model(sort_model));
 }
@@ -55,10 +73,6 @@ package_table_quick_filter_model(PackageTableView *table)
 bool
 package_table_quick_filter_is_pending(PackageTableView *table)
 {
-  if (!table || !table->list_scroller) {
-    return false;
-  }
-
   GtkFilterListModel *model = package_table_quick_filter_model(table);
   return model && gtk_filter_list_model_get_pending(model) > 0;
 }
@@ -821,16 +835,12 @@ append_package_column(GtkColumnView *view, GtkColumnViewColumn *column)
 static bool
 get_package_view_sort_state(PackageTableView *table, PackageColumnKind &out_kind, GtkSortType &out_order)
 {
-  if (!table || !table->list_scroller) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!child || !GTK_IS_COLUMN_VIEW(child)) {
-    return false;
-  }
-
-  GtkSorter *sorter = gtk_column_view_get_sorter(GTK_COLUMN_VIEW(child));
+  GtkSorter *sorter = gtk_column_view_get_sorter(view);
   if (!sorter || !GTK_IS_COLUMN_VIEW_SORTER(sorter)) {
     return false;
   }
@@ -881,16 +891,12 @@ restore_package_view_sort_state(GtkColumnView *view, PackageColumnKind kind, Gtk
 bool
 package_table_get_selected_package(PackageTableView *table, PackageTableRow &out_pkg)
 {
-  if (!table || !table->list_scroller) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!child || !GTK_IS_COLUMN_VIEW(child)) {
-    return false;
-  }
-
-  GtkSelectionModel *model = gtk_column_view_get_model(GTK_COLUMN_VIEW(child));
+  GtkSelectionModel *model = gtk_column_view_get_model(view);
   if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
     return false;
   }
@@ -923,16 +929,12 @@ std::vector<PackageTableRow>
 package_table_get_displayed_packages(PackageTableView *table)
 {
   std::vector<PackageTableRow> rows;
-  if (!table || !table->list_scroller) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return rows;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!child || !GTK_IS_COLUMN_VIEW(child)) {
-    return rows;
-  }
-
-  GtkSelectionModel *model = gtk_column_view_get_model(GTK_COLUMN_VIEW(child));
+  GtkSelectionModel *model = gtk_column_view_get_model(view);
   if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
     return rows;
   }
@@ -963,17 +965,13 @@ package_table_get_displayed_packages(PackageTableView *table)
 void
 package_table_refresh_statuses(PackageTableView *table)
 {
-  if (!table || !table->list_scroller) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!child || !GTK_IS_COLUMN_VIEW(child)) {
-    return;
-  }
-
-  refresh_model_status_values(GTK_COLUMN_VIEW(child), table);
-  refresh_visible_status_labels(child, table);
+  refresh_model_status_values(view, table);
+  refresh_visible_status_labels(GTK_WIDGET(view), table);
 }
 
 // -----------------------------------------------------------------------------
@@ -982,16 +980,12 @@ package_table_refresh_statuses(PackageTableView *table)
 bool
 package_table_column_is_visible(PackageTableView *table, PackageColumnKind kind)
 {
-  if (!table || !table->list_scroller) {
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (!view) {
     return false;
   }
 
-  GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-  if (!child || !GTK_IS_COLUMN_VIEW(child)) {
-    return false;
-  }
-
-  GListModel *columns = gtk_column_view_get_columns(GTK_COLUMN_VIEW(child));
+  GListModel *columns = gtk_column_view_get_columns(view);
   guint n_columns = g_list_model_get_n_items(columns);
   for (guint i = 0; i < n_columns; ++i) {
     GObject *obj = G_OBJECT(g_list_model_get_item(columns, i));
@@ -1025,11 +1019,9 @@ package_table_set_column_visible(PackageTableView *table, const char *column_id,
     return PackageTableColumnChangeResult::SAVE_FAILED;
   }
 
-  if (table && table->list_scroller) {
-    GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-    if (child && GTK_IS_COLUMN_VIEW(child)) {
-      package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
-    }
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (view) {
+    package_table_apply_column_visibility(view);
   }
 
   return PackageTableColumnChangeResult::SAVED;
@@ -1045,11 +1037,9 @@ package_table_reset_columns_to_default(PackageTableView *table)
     return false;
   }
 
-  if (table && table->list_scroller) {
-    GtkWidget *child = gtk_scrolled_window_get_child(table->list_scroller);
-    if (child && GTK_IS_COLUMN_VIEW(child)) {
-      package_table_apply_column_visibility(GTK_COLUMN_VIEW(child));
-    }
+  GtkColumnView *view = package_table_get_column_view(table);
+  if (view) {
+    package_table_apply_column_visibility(view);
   }
   return true;
 }
