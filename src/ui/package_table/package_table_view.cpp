@@ -518,7 +518,7 @@ create_status_cell()
 }
 
 // -----------------------------------------------------------------------------
-// Select the package row used by the context menu action.
+// Select the package row with the requested NEVRA.
 // -----------------------------------------------------------------------------
 static bool
 select_package_table_row(GtkColumnView *view, const std::string &nevra)
@@ -1158,24 +1158,7 @@ finish_package_table_view(PackageTableView *table,
   gtk_label_set_text(table->count_label, count_msg.c_str());
 
   // Restore selection when the same package is still present after a refresh.
-  bool restored = false;
-  if (!restore_nevra.empty()) {
-    GListModel *selected_model = gtk_single_selection_get_model(sel);
-    guint n_items = g_list_model_get_n_items(selected_model);
-
-    for (guint i = 0; i < n_items; ++i) {
-      GObject *obj = G_OBJECT(g_list_model_get_item(selected_model, i));
-      const PackageRow *row = package_row_from_object(obj);
-      bool match = row && row->nevra == restore_nevra;
-      g_object_unref(obj);
-
-      if (match) {
-        gtk_single_selection_set_selected(sel, i);
-        restored = true;
-        break;
-      }
-    }
-  }
+  bool restored = !restore_nevra.empty() && select_package_table_row(view, restore_nevra);
 
   if (!restored) {
     notify_selection_changed(table, nullptr);

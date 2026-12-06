@@ -97,6 +97,12 @@ TEST_CASE("Package table reports row interactions through callbacks", "[gtk]")
   package_table_fill_package_view(&table, rows, first.nevra);
   CHECK(selected_nevra == first.nevra);
 
+  package_table_fill_package_view(&table, std::vector<PackageRow> { second }, first.nevra);
+  CHECK(selected_nevra.empty());
+  CHECK_FALSE(package_table_get_selected_package(&table, selected));
+  package_table_fill_package_view(&table, rows, first.nevra);
+  CHECK(selected_nevra == first.nevra);
+
   package_table_fill_package_view(&table, std::vector<PackageRow> {}, selected_nevra);
   CHECK(selected_nevra.empty());
   CHECK_FALSE(package_table_get_selected_package(&table, selected));
