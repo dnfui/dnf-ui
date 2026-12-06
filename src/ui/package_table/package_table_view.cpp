@@ -52,17 +52,35 @@ package_table_get_column_view(PackageTableView *table)
 }
 
 // -----------------------------------------------------------------------------
+// Return the single selection model attached to the column view.
+// -----------------------------------------------------------------------------
+static GtkSingleSelection *
+package_table_get_selection(GtkColumnView *view)
+{
+  if (!view) {
+    return nullptr;
+  }
+
+  GtkSelectionModel *model = gtk_column_view_get_model(view);
+  if (!GTK_IS_SINGLE_SELECTION(model)) {
+    return nullptr;
+  }
+
+  return GTK_SINGLE_SELECTION(model);
+}
+
+// -----------------------------------------------------------------------------
 // Return the filter model attached to the current package table.
 // -----------------------------------------------------------------------------
 static GtkFilterListModel *
 package_table_quick_filter_model(PackageTableView *table)
 {
   GtkColumnView *view = package_table_get_column_view(table);
-  if (!view) {
+  GtkSingleSelection *selection = package_table_get_selection(view);
+  if (!selection) {
     return nullptr;
   }
 
-  GtkSingleSelection *selection = GTK_SINGLE_SELECTION(gtk_column_view_get_model(view));
   GtkSortListModel *sort_model = GTK_SORT_LIST_MODEL(gtk_single_selection_get_model(selection));
   return GTK_FILTER_LIST_MODEL(gtk_sort_list_model_get_model(sort_model));
 }
@@ -184,12 +202,11 @@ reset_quick_filter(PackageTableView *table)
 static void
 refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
 {
-  GtkSelectionModel *model = gtk_column_view_get_model(view);
-  if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
+  GtkSingleSelection *selection = package_table_get_selection(view);
+  if (!selection) {
     return;
   }
 
-  GtkSingleSelection *selection = GTK_SINGLE_SELECTION(model);
   GtkSortListModel *sort_model = GTK_SORT_LIST_MODEL(gtk_single_selection_get_model(selection));
   GtkFilterListModel *filtered_model = GTK_FILTER_LIST_MODEL(gtk_sort_list_model_get_model(sort_model));
   GListModel *items_model = gtk_filter_list_model_get_model(filtered_model);
@@ -509,16 +526,11 @@ create_status_cell()
 static bool
 select_package_table_row(GtkColumnView *view, const std::string &nevra)
 {
-  if (!view) {
+  GtkSingleSelection *selection = package_table_get_selection(view);
+  if (!selection) {
     return false;
   }
 
-  GtkSelectionModel *model = gtk_column_view_get_model(view);
-  if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
-    return false;
-  }
-
-  GtkSingleSelection *selection = GTK_SINGLE_SELECTION(model);
   GListModel *items_model = gtk_single_selection_get_model(selection);
   if (!items_model) {
     return false;
@@ -892,16 +904,11 @@ bool
 package_table_get_selected_package(PackageTableView *table, PackageTableRow &out_pkg)
 {
   GtkColumnView *view = package_table_get_column_view(table);
-  if (!view) {
+  GtkSingleSelection *sel = package_table_get_selection(view);
+  if (!sel) {
     return false;
   }
 
-  GtkSelectionModel *model = gtk_column_view_get_model(view);
-  if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
-    return false;
-  }
-
-  GtkSingleSelection *sel = GTK_SINGLE_SELECTION(model);
   guint index = gtk_single_selection_get_selected(sel);
   if (index == GTK_INVALID_LIST_POSITION) {
     return false;
@@ -930,16 +937,11 @@ package_table_get_displayed_packages(PackageTableView *table)
 {
   std::vector<PackageTableRow> rows;
   GtkColumnView *view = package_table_get_column_view(table);
-  if (!view) {
+  GtkSingleSelection *sel = package_table_get_selection(view);
+  if (!sel) {
     return rows;
   }
 
-  GtkSelectionModel *model = gtk_column_view_get_model(view);
-  if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
-    return rows;
-  }
-
-  GtkSingleSelection *sel = GTK_SINGLE_SELECTION(model);
   GListModel *items_model = gtk_single_selection_get_model(sel);
   if (!items_model) {
     return rows;
@@ -1120,12 +1122,11 @@ finish_package_table_view(PackageTableView *table,
                    "activate",
                    G_CALLBACK(+[](GtkColumnView *self, guint position, gpointer user_data) {
                      PackageTableView *table = static_cast<PackageTableView *>(user_data);
-                     GtkSelectionModel *model = gtk_column_view_get_model(self);
-                     if (!model || !GTK_IS_SINGLE_SELECTION(model)) {
+                     GtkSingleSelection *sel = package_table_get_selection(self);
+                     if (!sel) {
                        return;
                      }
 
-                     GtkSingleSelection *sel = GTK_SINGLE_SELECTION(model);
                      GListModel *items_model = gtk_single_selection_get_model(sel);
                      if (!items_model) {
                        return;
