@@ -132,6 +132,17 @@ return_package_details_task_cancelled(GTask *task)
 }
 
 // -----------------------------------------------------------------------------
+// Count the details worker before starting it and cancel any scheduled Base release.
+// -----------------------------------------------------------------------------
+static void
+package_details_start_worker(GTask *task, MainWindowUiState *widgets, GTaskThreadFunc worker)
+{
+  widgets->query_state.cancel_clear_base_release();
+  ++widgets->query_state.active_details_requests;
+  g_task_run_in_thread(task, worker);
+}
+
+// -----------------------------------------------------------------------------
 // Record worker completion before deciding whether its result can update the window.
 // -----------------------------------------------------------------------------
 static bool
@@ -527,9 +538,7 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   td->page = page;
   g_task_set_task_data(task, td, deferred_details_task_data_free);
 
-  widgets->query_state.cancel_clear_base_release();
-  ++widgets->query_state.active_details_requests;
-  g_task_run_in_thread(task, on_deferred_details_task);
+  package_details_start_worker(task, widgets, on_deferred_details_task);
 
   g_object_unref(task);
   g_object_unref(c);
@@ -601,9 +610,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   g_task_set_task_data(task, td, info_task_data_free);
 
   // Run background task to fetch metadata using dnf_backend
-  widgets->query_state.cancel_clear_base_release();
-  ++widgets->query_state.active_details_requests;
-  g_task_run_in_thread(task, on_package_details_task);
+  package_details_start_worker(task, widgets, on_package_details_task);
 
   g_object_unref(task);
   g_object_unref(c);
