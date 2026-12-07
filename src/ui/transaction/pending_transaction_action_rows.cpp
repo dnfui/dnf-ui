@@ -576,14 +576,9 @@ pending_transaction_mark_install_side_action(std::vector<PendingAction> &actions
     return false;
   }
 
-  PendingAction::Type action_type = PendingAction::INSTALL;
-  std::string transaction_spec = action_rows.install_row.nevra;
-  if (action_rows.install_is_upgrade) {
-    action_type = PendingAction::UPGRADE;
-    transaction_spec = action_rows.upgrade_spec;
-  } else if (action_rows.install_is_downgrade) {
-    action_type = PendingAction::DOWNGRADE;
-  }
+  const PendingAction::Type action_type = action_rows.install_action_type();
+  const std::string &transaction_spec =
+      action_type == PendingAction::UPGRADE ? action_rows.upgrade_spec : action_rows.install_row.nevra;
 
   if (transaction_spec.empty()) {
     return false;

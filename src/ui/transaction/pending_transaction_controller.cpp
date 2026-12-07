@@ -130,12 +130,7 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   }
 
   // Add or remove the pending install, upgrade, or downgrade action.
-  PendingAction::Type action_type = PendingAction::INSTALL;
-  if (action_rows.install_is_upgrade) {
-    action_type = PendingAction::UPGRADE;
-  } else if (action_rows.install_is_downgrade) {
-    action_type = PendingAction::DOWNGRADE;
-  }
+  const PendingAction::Type action_type = action_rows.install_action_type();
   if (pending_transaction_unmark_action(
           widgets->transaction_state.actions, action_rows.install_row.nevra, action_type)) {
     ui_helpers_set_status(widgets->query.status_label, (std::string(_("Unmarked: ")) + pkg.name).c_str(), "gray");

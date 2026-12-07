@@ -65,6 +65,22 @@ make_test_upgrade_target(const char *nevra,
 }
 
 // -----------------------------------------------------------------------------
+// Marking and unmarking use the same install action type.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction install action type follows resolved rows")
+{
+  PendingTransactionActionRows rows;
+  CHECK(rows.install_action_type() == PendingAction::INSTALL);
+
+  rows.install_is_upgrade = true;
+  CHECK(rows.install_action_type() == PendingAction::UPGRADE);
+
+  rows.install_is_upgrade = false;
+  rows.install_is_downgrade = true;
+  CHECK(rows.install_action_type() == PendingAction::DOWNGRADE);
+}
+
+// -----------------------------------------------------------------------------
 // Unmark only the requested package ID and action type.
 // -----------------------------------------------------------------------------
 TEST_CASE("Pending action unmarking preserves other actions")

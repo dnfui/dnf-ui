@@ -37,6 +37,17 @@ struct PendingTransactionActionRows {
   PackageRow install_row;
   PackageRow installed_row;
   std::string upgrade_name;
+
+  PendingAction::Type install_action_type() const
+  {
+    if (install_is_upgrade) {
+      return PendingAction::UPGRADE;
+    }
+    if (install_is_downgrade) {
+      return PendingAction::DOWNGRADE;
+    }
+    return PendingAction::INSTALL;
+  }
 };
 
 struct PendingTransactionSelectionActions {
