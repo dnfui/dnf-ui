@@ -348,12 +348,9 @@ package_query_cancel_active_package_list_request(MainWindowUiState *widgets)
 
   PackageListRequestKind kind = widgets->query_state.active_request.kind;
   GCancellable *c = widgets->query_state.active_request.cancellable;
-  if (g_cancellable_is_cancelled(c)) {
-    ui_helpers_set_status(widgets->query.status_label, package_list_stopping_status(kind), "gray");
-    return;
+  if (!g_cancellable_is_cancelled(c)) {
+    g_cancellable_cancel(c);
   }
-
-  g_cancellable_cancel(c);
 
   ui_helpers_set_status(widgets->query.status_label, package_list_stopping_status(kind), "gray");
 }
