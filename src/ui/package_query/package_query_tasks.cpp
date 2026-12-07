@@ -781,38 +781,14 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
 }
 
 // -----------------------------------------------------------------------------
-// Start one installed-package list worker.
+// Register and start one package list worker.
 // -----------------------------------------------------------------------------
-void
-package_query_start_list_installed_task(MainWindowUiState *widgets, bool unneeded_only)
-{
-  widgets_spinner_acquire(widgets->query.spinner);
-
-  GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
-  PackageListTaskData *td = new PackageListTaskData;
-  td->request_id = widgets->query_state.next_package_list_request_id++;
-  td->generation = BaseManager::instance().current_generation();
-  td->started_at_us = g_get_monotonic_time();
-  td->unneeded_only = unneeded_only;
-
-  package_query_begin_package_list_request(widgets,
-                                           c,
-                                           td->request_id,
-                                           unneeded_only ? PackageListRequestKind::LIST_UNNEEDED
-                                                         : PackageListRequestKind::LIST_INSTALLED);
-  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_list_task_finished);
-  g_task_set_task_data(task, td, [](gpointer p) { delete static_cast<PackageListTaskData *>(p); });
-
-  g_task_run_in_thread(task, on_list_task);
-  g_object_unref(task);
-  g_object_unref(c);
-}
-
-// -----------------------------------------------------------------------------
-// Start one package browse worker.
-// -----------------------------------------------------------------------------
-void
-package_query_start_list_packages_task(MainWindowUiState *widgets, const DnfBackendSearchOptions &options)
+static void
+start_package_list_worker(MainWindowUiState *widgets,
+                          PackageListRequestKind kind,
+                          GTaskThreadFunc worker,
+                          GAsyncReadyCallback finished,
+                          const DnfBackendSearchOptions &options = {})
 {
   widgets_spinner_acquire(widgets->query.spinner);
 
@@ -822,14 +798,36 @@ package_query_start_list_packages_task(MainWindowUiState *widgets, const DnfBack
   td->generation = BaseManager::instance().current_generation();
   td->started_at_us = g_get_monotonic_time();
   td->options = options;
+  td->unneeded_only = kind == PackageListRequestKind::LIST_UNNEEDED;
 
-  package_query_begin_package_list_request(widgets, c, td->request_id, PackageListRequestKind::LIST_PACKAGES);
-  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_list_packages_task_finished);
+  package_query_begin_package_list_request(widgets, c, td->request_id, kind);
+  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, finished);
   g_task_set_task_data(task, td, [](gpointer p) { delete static_cast<PackageListTaskData *>(p); });
 
-  g_task_run_in_thread(task, on_list_packages_task);
+  g_task_run_in_thread(task, worker);
   g_object_unref(task);
   g_object_unref(c);
+}
+
+// -----------------------------------------------------------------------------
+// Start one installed-package list worker.
+// -----------------------------------------------------------------------------
+void
+package_query_start_list_installed_task(MainWindowUiState *widgets, bool unneeded_only)
+{
+  const PackageListRequestKind kind =
+      unneeded_only ? PackageListRequestKind::LIST_UNNEEDED : PackageListRequestKind::LIST_INSTALLED;
+  start_package_list_worker(widgets, kind, on_list_task, on_list_task_finished);
+}
+
+// -----------------------------------------------------------------------------
+// Start one package browse worker.
+// -----------------------------------------------------------------------------
+void
+package_query_start_list_packages_task(MainWindowUiState *widgets, const DnfBackendSearchOptions &options)
+{
+  start_package_list_worker(
+      widgets, PackageListRequestKind::LIST_PACKAGES, on_list_packages_task, on_list_packages_task_finished, options);
 }
 
 // -----------------------------------------------------------------------------
@@ -839,21 +837,8 @@ void
 package_query_start_list_upgradeable_task(MainWindowUiState *widgets)
 {
   package_query_clear_displayed_upgradeable_table(widgets);
-  widgets_spinner_acquire(widgets->query.spinner);
-
-  GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
-  PackageListTaskData *td = new PackageListTaskData;
-  td->request_id = widgets->query_state.next_package_list_request_id++;
-  td->generation = BaseManager::instance().current_generation();
-  td->started_at_us = g_get_monotonic_time();
-
-  package_query_begin_package_list_request(widgets, c, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
-  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_list_upgradeable_task_finished);
-  g_task_set_task_data(task, td, [](gpointer p) { delete static_cast<PackageListTaskData *>(p); });
-
-  g_task_run_in_thread(task, on_list_upgradeable_task);
-  g_object_unref(task);
-  g_object_unref(c);
+  start_package_list_worker(
+      widgets, PackageListRequestKind::LIST_UPGRADEABLE, on_list_upgradeable_task, on_list_upgradeable_task_finished);
 }
 
 // -----------------------------------------------------------------------------
