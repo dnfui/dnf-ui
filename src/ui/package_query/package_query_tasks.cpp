@@ -471,6 +471,18 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer, GCancellable *cancella
 }
 
 // -----------------------------------------------------------------------------
+// Refresh the upgrade indicator and ask the user to retry after a package state change.
+// -----------------------------------------------------------------------------
+static void
+package_query_show_upgrade_retry_status(MainWindowUiState *widgets)
+{
+  package_query_refresh_upgrade_indicator(widgets);
+  ui_helpers_set_status(widgets->query.status_label,
+                        _("Package state changed while loading upgrades. Press List Upgradable to try again."),
+                        "blue");
+}
+
+// -----------------------------------------------------------------------------
 // Finish upgradable package listing on the GTK thread.
 // Refresh the installed snapshot before updating package status in the table.
 // -----------------------------------------------------------------------------
@@ -513,10 +525,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     if (result->package_state_changed) {
       DaemonUpgradeState::instance().abandon_refresh(result->refresh_owner.id());
       result->refresh_owner.close();
-      package_query_refresh_upgrade_indicator(widgets);
-      ui_helpers_set_status(widgets->query.status_label,
-                            _("Package state changed while loading upgrades. Press List Upgradable to try again."),
-                            "blue");
+      package_query_show_upgrade_retry_status(widgets);
       return;
     }
 
@@ -529,10 +538,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
       break;
     case DaemonUpgradePublishResult::REFRESH_NO_LONGER_ACTIVE:
       result->refresh_owner.close();
-      package_query_refresh_upgrade_indicator(widgets);
-      ui_helpers_set_status(widgets->query.status_label,
-                            _("Package state changed while loading upgrades. Press List Upgradable to try again."),
-                            "blue");
+      package_query_show_upgrade_retry_status(widgets);
       return;
     case DaemonUpgradePublishResult::CONFLICTING_TARGETS:
       result->refresh_owner.close();
@@ -548,10 +554,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
     DaemonUpgradeSnapshot snapshot = DaemonUpgradeState::instance().snapshot();
     if (snapshot.status != DaemonUpgradeSnapshotStatus::READY) {
-      package_query_refresh_upgrade_indicator(widgets);
-      ui_helpers_set_status(widgets->query.status_label,
-                            _("Package state changed while loading upgrades. Press List Upgradable to try again."),
-                            "blue");
+      package_query_show_upgrade_retry_status(widgets);
       return;
     }
 
