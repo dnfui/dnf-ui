@@ -155,10 +155,7 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
 
   package_query_clear_search_cache();
   package_query_clear_duration_label(widgets);
-  widgets->query_state.reload_selected_nevra.clear();
-  widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
-  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
+  package_query_clear_results(widgets);
   ui_helpers_set_status(widgets->query.status_label, status_message, "red");
 }
 

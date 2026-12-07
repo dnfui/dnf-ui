@@ -4,6 +4,7 @@
 //
 // Owns the small pieces of package query state shared by search, list, cancellation, and reload flows.
 // -----------------------------------------------------------------------------
+#include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/pending_transaction_apply.hpp"
@@ -34,6 +35,18 @@ package_query_set_displayed_query_kind(MainWindowUiState *widgets, DisplayedPack
 }
 
 // -----------------------------------------------------------------------------
+// Clear the table, selection, and details while retaining the current query.
+// -----------------------------------------------------------------------------
+void
+package_query_clear_results(MainWindowUiState *widgets)
+{
+  widgets->query_state.reload_selected_nevra.clear();
+  widgets->results.selected_nevra.clear();
+  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
+  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
+}
+
+// -----------------------------------------------------------------------------
 // Return true when the currently displayed table came from List Upgradable.
 // -----------------------------------------------------------------------------
 static bool
@@ -53,10 +66,7 @@ package_query_clear_displayed_upgradeable_table(MainWindowUiState *widgets)
     return false;
   }
 
-  widgets->query_state.reload_selected_nevra.clear();
-  widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
-  package_details_reset_details_view(widgets->details_requests, widgets->results.details);
+  package_query_clear_results(widgets);
   return true;
 }
 

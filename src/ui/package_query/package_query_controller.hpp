@@ -50,6 +50,10 @@ void package_query_on_clear_button_clicked(GtkButton *, gpointer user_data);
 // -----------------------------------------------------------------------------
 void package_query_clear_search_cache();
 // -----------------------------------------------------------------------------
+// Clear the table, selection, and details while retaining the current query.
+// -----------------------------------------------------------------------------
+void package_query_clear_results(MainWindowUiState *widgets);
+// -----------------------------------------------------------------------------
 // Reload the currently displayed package query view.
 // -----------------------------------------------------------------------------
 void package_query_reload_current_view(MainWindowUiState *widgets);
