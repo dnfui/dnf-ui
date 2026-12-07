@@ -113,12 +113,9 @@ package_query_finish_results_refresh(MainWindowUiState *widgets)
     return;
   }
 
-  if (!widgets->query_state.reload_selected_nevra.empty()) {
-    PackageTableRow selected;
-    if (!package_table_get_selected_package(&widgets->table, selected)) {
-      package_details_reset_details_view(widgets->details_requests, widgets->results.details);
-    }
-  } else {
+  PackageTableRow selected;
+  if (widgets->query_state.reload_selected_nevra.empty() ||
+      !package_table_get_selected_package(&widgets->table, selected)) {
     package_details_reset_details_view(widgets->details_requests, widgets->results.details);
   }
 
