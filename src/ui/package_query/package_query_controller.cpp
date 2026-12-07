@@ -17,6 +17,7 @@
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
+#include "ui/window/window_action_availability.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
 #include <string>
@@ -101,6 +102,18 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
 }
 
 // -----------------------------------------------------------------------------
+// Cancel only when this query button is the active Stop button.
+// -----------------------------------------------------------------------------
+static void
+package_query_cancel_if_stop_button(MainWindowUiState *widgets, GtkButton *button)
+{
+  const auto kind = widgets->query_state.active_request.kind;
+  if (button && button == window_package_list_stop_button(widgets, kind)) {
+    package_query_cancel_active_package_list_request(widgets);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Handle the List Installed button.
 // The same button changes to Stop while its worker task is running.
 // -----------------------------------------------------------------------------
@@ -109,10 +122,7 @@ package_query_on_list_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   if (package_query_has_active_package_list_request(widgets)) {
-    if (widgets->query_state.active_request.kind == PackageListRequestKind::LIST_INSTALLED ||
-        widgets->query_state.active_request.kind == PackageListRequestKind::LIST_UNNEEDED) {
-      package_query_cancel_active_package_list_request(widgets);
-    }
+    package_query_cancel_if_stop_button(widgets, widgets->query.list_button);
     return;
   }
 
@@ -152,9 +162,7 @@ package_query_on_list_packages_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   if (package_query_has_active_package_list_request(widgets)) {
-    if (widgets->query_state.active_request.kind == PackageListRequestKind::LIST_PACKAGES) {
-      package_query_cancel_active_package_list_request(widgets);
-    }
+    package_query_cancel_if_stop_button(widgets, widgets->query.list_packages_button);
     return;
   }
 
@@ -173,9 +181,7 @@ package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   if (package_query_has_active_package_list_request(widgets)) {
-    if (widgets->query_state.active_request.kind == PackageListRequestKind::LIST_UPGRADEABLE) {
-      package_query_cancel_active_package_list_request(widgets);
-    }
+    package_query_cancel_if_stop_button(widgets, widgets->query.list_upgradeable_button);
     return;
   }
 
@@ -200,10 +206,7 @@ package_query_on_search_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   if (package_query_has_active_package_list_request(widgets)) {
-    if (widgets->query_state.active_request.kind == PackageListRequestKind::SEARCH ||
-        widgets->query_state.active_request.kind == PackageListRequestKind::EXACT_RELOAD) {
-      package_query_cancel_active_package_list_request(widgets);
-    }
+    package_query_cancel_if_stop_button(widgets, widgets->query.search_button);
     return;
   }
 

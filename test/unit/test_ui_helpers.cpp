@@ -702,7 +702,18 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(query.options_button));
 
   auto &request = widgets.query_state.active_request;
+  CHECK(window_package_list_stop_button(&widgets, PackageListRequestKind::NONE) == nullptr);
   request.cancellable = g_cancellable_new();
+  request.kind = PackageListRequestKind::LIST_UNNEEDED;
+  update();
+  CHECK(sensitive(query.list_button));
+  CHECK_FALSE(sensitive(query.search_button));
+
+  request.kind = PackageListRequestKind::EXACT_RELOAD;
+  update();
+  CHECK(sensitive(query.search_button));
+  CHECK_FALSE(sensitive(query.list_button));
+
   request.kind = PackageListRequestKind::LIST_UPGRADEABLE;
   update();
   CHECK_FALSE(sensitive(query.entry));

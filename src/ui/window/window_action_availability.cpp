@@ -26,9 +26,10 @@ window_package_list_stop_button(MainWindowUiState *widgets, PackageListRequestKi
     return widgets->query.list_upgradeable_button;
   case PackageListRequestKind::SEARCH:
   case PackageListRequestKind::EXACT_RELOAD:
+    return widgets->query.search_button;
   case PackageListRequestKind::NONE:
   default:
-    return widgets->query.search_button;
+    return nullptr;
   }
 }
 
