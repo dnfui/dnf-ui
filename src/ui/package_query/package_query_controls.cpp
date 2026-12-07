@@ -173,12 +173,11 @@ package_query_refresh_upgrade_indicator(MainWindowUiState *widgets)
   }
 
   std::string label = _("List Upgradable");
-  DaemonUpgradeSnapshot snapshot = DaemonUpgradeState::instance().snapshot();
-  if (snapshot.status == DaemonUpgradeSnapshotStatus::REFRESHING) {
+  const DaemonUpgradeSummary summary = DaemonUpgradeState::instance().summary();
+  if (summary.status == DaemonUpgradeSnapshotStatus::REFRESHING) {
     label = _("Checking Upgrades...");
-  } else if (snapshot.status == DaemonUpgradeSnapshotStatus::READY && !snapshot.targets_by_name_arch.empty()) {
-    label =
-        dnfui_i18n_format_count(snapshot.targets_by_name_arch.size(), "List Upgradable (%zu)", "List Upgradable (%zu)");
+  } else if (summary.status == DaemonUpgradeSnapshotStatus::READY && summary.target_count > 0) {
+    label = dnfui_i18n_format_count(summary.target_count, "List Upgradable (%zu)", "List Upgradable (%zu)");
   }
 
   ui_helpers_set_icon_button_with_fallback(widgets->query.list_upgradeable_button,

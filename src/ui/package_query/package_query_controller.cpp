@@ -179,8 +179,8 @@ package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data
     return;
   }
 
-  DaemonUpgradeSnapshot snapshot = DaemonUpgradeState::instance().snapshot();
-  if (snapshot.status == DaemonUpgradeSnapshotStatus::REFRESHING) {
+  const auto status = DaemonUpgradeState::instance().summary().status;
+  if (status == DaemonUpgradeSnapshotStatus::REFRESHING) {
     package_query_refresh_upgrade_indicator(widgets);
     ui_helpers_set_status(widgets->query.status_label, _("Checking upgradable packages..."), "blue");
     return;

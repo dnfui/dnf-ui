@@ -71,6 +71,10 @@ TEST_CASE("daemon upgrade state rejects overlapping refreshes")
   REQUIRE(snapshot.status == DaemonUpgradeSnapshotStatus::REFRESHING);
   REQUIRE(snapshot.generation == 0);
   REQUIRE(snapshot.targets_by_name_arch.empty());
+
+  const DaemonUpgradeSummary summary = state.summary();
+  CHECK(summary.status == DaemonUpgradeSnapshotStatus::REFRESHING);
+  CHECK(summary.target_count == 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -95,6 +99,10 @@ TEST_CASE("daemon upgrade state publishes successful targets")
   REQUIRE(snapshot.targets_by_name_arch.size() == 1);
   REQUIRE(snapshot.targets_by_name_arch.count("demo\nx86_64") == 1);
   REQUIRE(snapshot.targets_by_name_arch.at("demo\nx86_64").full_nevra == "demo-0:2.0-1.fc44.x86_64");
+
+  const DaemonUpgradeSummary summary = state.summary();
+  CHECK(summary.status == DaemonUpgradeSnapshotStatus::READY);
+  CHECK(summary.target_count == 1);
 }
 
 // -----------------------------------------------------------------------------
@@ -181,6 +189,10 @@ TEST_CASE("daemon upgrade state marks snapshots stale")
   REQUIRE(snapshot.status == DaemonUpgradeSnapshotStatus::STALE);
   REQUIRE(snapshot.generation == 1);
   REQUIRE(snapshot.targets_by_name_arch.empty());
+
+  const DaemonUpgradeSummary summary = state.summary();
+  CHECK(summary.status == DaemonUpgradeSnapshotStatus::STALE);
+  CHECK(summary.target_count == 0);
 }
 
 // -----------------------------------------------------------------------------

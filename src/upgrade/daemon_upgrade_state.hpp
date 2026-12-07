@@ -7,6 +7,7 @@
 
 #include "upgrade/daemon_upgrade_target.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -26,6 +27,11 @@ struct DaemonUpgradeSnapshot {
   uint64_t generation = 0;
   DaemonUpgradeSnapshotStatus status = DaemonUpgradeSnapshotStatus::NOT_LOADED;
   std::map<std::string, DaemonUpgradeTarget> targets_by_name_arch;
+};
+
+struct DaemonUpgradeSummary {
+  DaemonUpgradeSnapshotStatus status;
+  std::size_t target_count;
 };
 
 using DaemonUpgradeRefreshId = uint64_t;
@@ -70,6 +76,7 @@ class DaemonUpgradeState {
   static DaemonUpgradeState &instance();
 
   DaemonUpgradeSnapshot snapshot() const;
+  DaemonUpgradeSummary summary() const;
   bool is_current_target(const DaemonUpgradeTarget &target, uint64_t generation) const;
   std::optional<DaemonUpgradeRefreshId> begin_refresh();
   DaemonUpgradePublishResult publish_success(DaemonUpgradeRefreshId refresh_id,

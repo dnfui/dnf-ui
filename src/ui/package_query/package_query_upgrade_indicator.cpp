@@ -68,13 +68,13 @@ package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
     return;
   }
 
-  DaemonUpgradeSnapshot snapshot = DaemonUpgradeState::instance().snapshot();
-  if (snapshot.status == DaemonUpgradeSnapshotStatus::READY) {
+  const auto status = DaemonUpgradeState::instance().summary().status;
+  if (status == DaemonUpgradeSnapshotStatus::READY) {
     widgets->query_state.upgrade_indicator_refresh_pending = false;
     package_query_refresh_upgrade_indicator(widgets);
     return;
   }
-  if (snapshot.status == DaemonUpgradeSnapshotStatus::REFRESHING) {
+  if (status == DaemonUpgradeSnapshotStatus::REFRESHING) {
     package_query_refresh_upgrade_indicator(widgets);
     return;
   }

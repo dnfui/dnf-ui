@@ -73,6 +73,16 @@ DaemonUpgradeState::snapshot() const
 }
 
 // -----------------------------------------------------------------------------
+// Read the upgrade status and target count under the same lock.
+// -----------------------------------------------------------------------------
+DaemonUpgradeSummary
+DaemonUpgradeState::summary() const
+{
+  std::lock_guard<std::mutex> lock(mutex);
+  return { .status = current.status, .target_count = current.targets_by_name_arch.size() };
+}
+
+// -----------------------------------------------------------------------------
 // Return true when one displayed daemon target still matches the current snapshot.
 // -----------------------------------------------------------------------------
 bool
