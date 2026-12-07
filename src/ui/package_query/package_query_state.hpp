@@ -37,6 +37,11 @@ struct ActivePackageListRequest {
   uint64_t id = 0;
   // Identifies which query button owns the active Stop state.
   PackageListRequestKind kind = PackageListRequestKind::NONE;
+
+  bool matches(uint64_t request_id, PackageListRequestKind request_kind) const
+  {
+    return id == request_id && kind == request_kind;
+  }
 };
 
 // -----------------------------------------------------------------------------

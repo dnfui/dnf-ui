@@ -293,8 +293,7 @@ package_query_begin_package_list_request(MainWindowUiState *widgets,
 void
 package_query_end_package_list_request(MainWindowUiState *widgets, uint64_t request_id, PackageListRequestKind kind)
 {
-  if (!widgets || widgets->query_state.active_request.id != request_id ||
-      widgets->query_state.active_request.kind != kind) {
+  if (!widgets || !widgets->query_state.active_request.matches(request_id, kind)) {
     return;
   }
 

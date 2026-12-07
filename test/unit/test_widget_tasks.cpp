@@ -136,6 +136,23 @@ TEST_CASE("Background task completion keeps window state alive")
 }
 
 // -----------------------------------------------------------------------------
+// A completed query must match both the active request ID and kind.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package list request identity matches ID and kind")
+{
+  ActivePackageListRequest request;
+  request.id = 1;
+  request.kind = PackageListRequestKind::SEARCH;
+
+  CHECK(request.matches(1, PackageListRequestKind::SEARCH));
+  CHECK_FALSE(request.matches(2, PackageListRequestKind::SEARCH));
+  CHECK_FALSE(request.matches(1, PackageListRequestKind::LIST_PACKAGES));
+
+  request = {};
+  CHECK_FALSE(request.matches(1, PackageListRequestKind::SEARCH));
+}
+
+// -----------------------------------------------------------------------------
 // Clear List must wait for cancelled list and detail workers before releasing metadata.
 // -----------------------------------------------------------------------------
 TEST_CASE("Clear List defers Base release until package workers finish")
