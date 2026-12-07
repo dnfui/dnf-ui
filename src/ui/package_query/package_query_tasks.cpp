@@ -289,9 +289,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     widgets->query_state.reload_selected_nevra.clear();
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error listing packages."), "red");
     package_query_show_duration_label(widgets, query_title, td ? td->started_at_us : 0);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
   }
 }
 
@@ -366,9 +364,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     widgets->query_state.reload_selected_nevra.clear();
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error listing packages."), "red");
     package_query_show_duration_label(widgets, _("List Packages"), td ? td->started_at_us : 0);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
   }
 }
 
@@ -587,9 +583,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     ui_helpers_set_status(
         widgets->query.status_label, error ? error->message : _("Error listing upgradable packages."), "red");
     package_query_show_duration_label(widgets, _("List Upgradable"), td ? td->started_at_us : 0);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
   }
 }
 
@@ -698,9 +692,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     widgets->query_state.reload_selected_nevra.clear();
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error or no results."), "red");
     package_query_show_duration_label(widgets, _("Search"), td ? td->started_at_us : 0);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
   }
 }
 
@@ -788,9 +780,7 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
     widgets->query_state.reload_selected_nevra.clear();
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error refreshing package."), "red");
     package_query_show_duration_label(widgets, _("Refresh"), td ? td->started_at_us : 0);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
   }
 }
 
