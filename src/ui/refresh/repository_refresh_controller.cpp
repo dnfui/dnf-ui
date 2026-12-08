@@ -27,8 +27,6 @@
 
 namespace {
 
-constexpr const char *kTaskStartedAtUsKey = "dnfui-task-started-at-us";
-
 struct RepositoryRefreshOperation {
   // True from task start until completion, accessed only on the GTK thread.
   bool running = false;
@@ -43,6 +41,7 @@ RepositoryRefreshOperation repository_refresh;
 struct RepositoryRefreshTaskData {
   GCancellable *operation_cancellable = nullptr;
   GtkLabel *progress_label = nullptr;
+  gint64 started_at_us = 0;
 };
 
 struct RepositoryRefreshPhaseLabelUpdate {
@@ -334,8 +333,8 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
     return;
   }
 
-  const gint64 *started_at_us = static_cast<const gint64 *>(g_object_get_data(G_OBJECT(task), kTaskStartedAtUsKey));
-  package_query_show_duration_label(widgets, _("Refresh Repositories"), started_at_us ? *started_at_us : 0);
+  const auto *refresh_data = static_cast<const RepositoryRefreshTaskData *>(g_task_get_task_data(task));
+  package_query_show_duration_label(widgets, _("Refresh Repositories"), refresh_data ? refresh_data->started_at_us : 0);
 }
 
 // -----------------------------------------------------------------------------
@@ -416,9 +415,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
     refresh_data->progress_label = GTK_LABEL(g_object_ref(widgets->window_state.query_duration_label));
   }
   g_task_set_task_data(task, refresh_data, repository_refresh_task_data_free);
-  auto *started_at_us = new gint64(g_get_monotonic_time());
-  g_object_set_data_full(
-      G_OBJECT(task), kTaskStartedAtUsKey, started_at_us, [](gpointer p) { delete static_cast<gint64 *>(p); });
+  refresh_data->started_at_us = g_get_monotonic_time();
   g_task_run_in_thread(task, repository_refresh_on_force_rebuild_task);
   g_object_unref(task);
   g_object_unref(c);
