@@ -1,4 +1,4 @@
-# DNF UI COPR release process
+# **DNF UI** COPR release process
 
 This document describes how to build, test, publish, and update the `dnf-ui` COPR package.
 
@@ -22,8 +22,8 @@ Install the native build dependencies listed by the project:
 sudo dnf install $(grep -vE '^\s*(#|$)' docs/fedora-native-dependencies.txt)
 ```
 
-The dependency file covers native builds, tests, package validation, RPM builds, translations, mock builds,
-and dnf5daemon based app testing.
+The dependency file covers native builds, tests, package validation, RPM builds, translations, mock builds, and
+dnf5daemon based app testing.
 
 ## 2. Mock setup
 
@@ -53,25 +53,18 @@ Then `mock` can be used as a normal user:
 mock -r fedora-<release>-x86_64 --rebuild dnf-ui-latest.src.rpm
 ```
 
-Do **not** add untrusted users to the `mock` group. Mock group membership is powerful.
+Do **not** add untrusted users to the `mock` group.
+Mock group membership is powerful.
 
 ## 3. Build the SRPM
 
-The repository already has packaging targets:
-
-```bash
-make srpm
-make rpm
-```
-
-The SRPM helper creates a source tarball from tracked Git files, builds the SRPM, and updates this convenience symlink:
+The SRPM helper builds a source tarball from tracked Git files and updates this symlink:
 
 ```text
 dnf-ui-latest.src.rpm
 ```
 
-Important: the SRPM helper uses Git tracked files. Before building a release, check for untracked or
-uncommitted files:
+Before building a release, check for untracked or uncommitted files:
 
 ```bash
 git status --short
@@ -170,8 +163,9 @@ The repository has a GitHub Actions workflow that publishes tagged releases to C
 .github/workflows/publish-copr.yml
 ```
 
-It runs when a tag like `0.1.0` is pushed. The workflow validates that the tag, Meson project version, and RPM
-spec version all match, builds the SRPM, and submits it to COPR.
+It runs when a tag like `0.1.0` is pushed.
+The workflow validates that the tag, Meson project version, and RPM spec version all match, builds the
+SRPM, and submits it to COPR.
 
 Set these GitHub repository secrets before using it:
 
@@ -181,8 +175,8 @@ COPR_USERNAME
 COPR_TOKEN
 ```
 
-Do not commit the generated COPR config file or token. The workflow writes the temporary COPR config inside
-the CI container from GitHub Secrets.
+Do not commit the generated COPR config file or token.
+The workflow writes the temporary COPR config inside the CI container from GitHub Secrets.
 
 ## 6. Create the COPR project
 
@@ -232,7 +226,8 @@ running    COPR is building for the enabled Fedora chroots
 succeeded  The build passed
 ```
 
-It is safe to stop watching with `Ctrl-C`. That only stops the local terminal from watching the build.
+It is safe to stop watching with `Ctrl-C`.
+That only stops the local terminal from watching the build.
 It does not cancel the COPR build.
 
 To monitor a build later, use the build id printed by COPR:
@@ -267,8 +262,8 @@ rpm -ql dnf-ui
 rpm -q dnf5daemon-server
 ```
 
-The app should trigger package actions through dnf5daemon, and Polkit authorization should appear when a
-transaction is applied.
+The app should trigger package actions through dnf5daemon, and Polkit authorization should appear
+when a transaction is applied.
 
 ## 9. User install instructions
 
@@ -286,14 +281,8 @@ Run it with:
 dnfui
 ```
 
-Shorter version for announcements:
-
-```bash
-sudo dnf copr enable erikmn/dnf-ui
-sudo dnf install dnf-ui
-```
-
-Users who already enabled the COPR do not need to enable it again for future versions.
+If the COPR command is already installed, omit the first command.
+Users who already enabled the COPR can update normally.
 
 ## 10. Releasing a new app version
 
@@ -406,9 +395,7 @@ Or as part of a full system update:
 sudo dnf upgrade
 ```
 
-They do not need to run this again:
-
-`sudo dnf copr enable erikmn/dnf-ui`
+There is no need to enable the COPR again.
 
 ## 14. Useful local cleanup commands
 

@@ -16,11 +16,11 @@ make test
 
 Run the application as a regular desktop user.
 For real package changes, use safe test packages in a disposable Fedora environment.
-See [Development](development.md) for Docker and other build commands,
-and [Testing](testing.md#common-commands) for running GTK tests under a virtual display.
+See [Development](development.md) for Docker and other build commands, and [Testing](testing.md#common-commands) for
+running GTK tests under a virtual display.
 
-Read [Architecture](architecture.md) for a short overview
-and [Project rules](project-rules.md) for the package state and privilege boundaries.
+Read [Architecture](architecture.md) for a short overview and [Project rules](project-rules.md) for the package state
+and privilege boundaries.
 The remaining documents are references, not required reading for every change.
 
 ## Where to start
@@ -40,10 +40,9 @@ Choose the source file that owns the behavior you want to change.
 | Repository refresh or editor | [Repositories](ui.md#repository-refresh-and-configuration) |
 | Package queries or version classification | [Backend internals](backend.md) |
 
-Keep local GTK behavior in the view.
-Let controllers coordinate work between components, and pass only the state an operation needs.
-Do not add a new abstraction or move code solely to satisfy an architecture pattern.
-Preserve cancellation, request validation, and the daemon transaction boundary.
+Keep local GTK behavior in the view and let controllers coordinate work between components.
+Pass only the state an operation needs.
+See [Project rules](project-rules.md) for the rules changes must preserve.
 
 ## Before submitting
 
@@ -53,5 +52,5 @@ Preserve cancellation, request validation, and the daemon transaction boundary.
 - Update documentation or translations when the change affects them.
 - Use a clear commit message explaining what changed and why.
 
-For reports, include the DNF UI version, Fedora version, steps to reproduce, and the expected and actual behavior.
+For reports, include the **DNF UI** version, Fedora version, steps to reproduce, and the expected and actual behavior.
 Remove private repository URLs or credentials from logs before sharing them.
