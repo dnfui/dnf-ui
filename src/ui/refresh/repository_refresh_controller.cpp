@@ -151,7 +151,9 @@ repository_refresh_release_spinner(MainWindowUiState *widgets)
   }
 
   repository_refresh.spinner_owned = false;
-  widgets_spinner_release(widgets ? widgets->query.spinner : nullptr);
+  if (widgets) {
+    widgets_spinner_release(widgets->query);
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -404,7 +406,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   DNFUI_TRACE("Repository refresh start requested from button");
   package_query_clear_duration_label(widgets);
   ui_helpers_set_status(widgets->query.status_label, _("Refreshing repositories..."), "blue");
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
   repository_refresh.spinner_owned = true;
   repository_refresh_set_button_stop(widgets);
   // Keep the query and preview controls aligned with the backend rebuild state

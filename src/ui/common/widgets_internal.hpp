@@ -9,6 +9,7 @@
 #include <gtk/gtk.h>
 
 struct MainWindowUiState;
+struct PackageQueryView;
 
 // -----------------------------------------------------------------------------
 // Create a cancellable that is cancelled when the widget is destroyed.
@@ -30,11 +31,11 @@ GtkWidget *widgets_create_spinner_slot(GtkWidget **spinner);
 // -----------------------------------------------------------------------------
 // Increment the active task count for a spinner.
 // -----------------------------------------------------------------------------
-void widgets_spinner_acquire(GtkSpinner *spinner);
+void widgets_spinner_acquire(PackageQueryView &view);
 // -----------------------------------------------------------------------------
 // Decrement the active task count for a spinner.
 // -----------------------------------------------------------------------------
-void widgets_spinner_release(GtkSpinner *spinner);
+void widgets_spinner_release(PackageQueryView &view);
 
 // -----------------------------------------------------------------------------
 // EOF

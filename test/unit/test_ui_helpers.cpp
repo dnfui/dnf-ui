@@ -225,9 +225,11 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   gtk_editable_set_width_chars(GTK_EDITABLE(entry), 24);
   GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 7);
   GtkWidget *button = ui_helpers_create_icon_button("edit-find-symbolic", "Rechercher", "Arrêt");
+  PackageQueryView view;
   GtkWidget *spinner = nullptr;
   gtk_box_append(GTK_BOX(controls), button);
   gtk_box_append(GTK_BOX(controls), widgets_create_spinner_slot(&spinner));
+  view.spinner = GTK_SPINNER(spinner);
   CHECK_FALSE(gtk_widget_get_child_visible(spinner));
 
   GtkWidget *row = ui_helpers_create_search_row(entry, controls);
@@ -246,7 +248,7 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   REQUIRE(gtk_widget_compute_bounds(button, row, &original));
 
   ui_helpers_set_icon_button(GTK_BUTTON(button), "process-stop-symbolic", "Arrêt");
-  widgets_spinner_acquire(GTK_SPINNER(spinner));
+  widgets_spinner_acquire(view);
 
   int active_natural = 0;
   int active_height = 0;
@@ -264,7 +266,7 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   CHECK(gtk_spinner_get_spinning(GTK_SPINNER(spinner)));
   CHECK(gtk_widget_get_child_visible(spinner));
 
-  widgets_spinner_release(GTK_SPINNER(spinner));
+  widgets_spinner_release(view);
   ui_helpers_set_icon_button(GTK_BUTTON(button), "edit-find-symbolic", "Rechercher");
   CHECK_FALSE(gtk_spinner_get_spinning(GTK_SPINNER(spinner)));
   CHECK_FALSE(gtk_widget_get_child_visible(spinner));
@@ -272,6 +274,51 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   CHECK(active_natural == natural);
 
   g_object_unref(row);
+}
+
+// -----------------------------------------------------------------------------
+// Overlapping tasks share the spinner until the last task finishes.
+// -----------------------------------------------------------------------------
+TEST_CASE("Shared spinner stays visible until all tasks finish", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for spinner tests.");
+  }
+
+  PackageQueryView view;
+  GtkWidget *spinner = nullptr;
+  GtkWidget *slot = widgets_create_spinner_slot(&spinner);
+  g_object_ref_sink(slot);
+  view.spinner = GTK_SPINNER(spinner);
+
+  CHECK(view.spinner_users == 0);
+  CHECK_FALSE(gtk_spinner_get_spinning(view.spinner));
+  CHECK_FALSE(gtk_widget_get_child_visible(spinner));
+
+  widgets_spinner_acquire(view);
+  widgets_spinner_acquire(view);
+  CHECK(view.spinner_users == 2);
+  CHECK(gtk_spinner_get_spinning(view.spinner));
+  CHECK(gtk_widget_get_child_visible(spinner));
+
+  widgets_spinner_release(view);
+  CHECK(view.spinner_users == 1);
+  CHECK(gtk_spinner_get_spinning(view.spinner));
+  CHECK(gtk_widget_get_child_visible(spinner));
+
+  widgets_spinner_release(view);
+  widgets_spinner_release(view);
+  CHECK(view.spinner_users == 0);
+  CHECK_FALSE(gtk_spinner_get_spinning(view.spinner));
+  CHECK_FALSE(gtk_widget_get_child_visible(spinner));
+
+  widgets_spinner_acquire(view);
+  CHECK(view.spinner_users == 1);
+  CHECK(gtk_spinner_get_spinning(view.spinner));
+  CHECK(gtk_widget_get_child_visible(spinner));
+  widgets_spinner_release(view);
+
+  g_object_unref(slot);
 }
 
 // -----------------------------------------------------------------------------

@@ -167,7 +167,7 @@ static void
 finish_failed_apply_refresh(MainWindowUiState *widgets)
 {
   widgets->transaction_state.failed_apply_exact_nevra.clear();
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
   window_update_action_availability(widgets);
 }
 
@@ -392,7 +392,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
   pending_transaction_invalidate_service_preview(widgets);
   widgets->transaction_state.apply_in_progress = true;
   window_update_action_availability(widgets);
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
   ui_helpers_set_status(widgets->query.status_label, _("Discarding prepared updates..."), "blue");
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
@@ -409,7 +409,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
         widgets->transaction_state.apply_in_progress = false;
         pending_transaction_refresh_pending_tab(widgets);
         window_update_action_availability(widgets);
-        widgets_spinner_release(widgets->query.spinner);
+        widgets_spinner_release(widgets->query);
         if (success) {
           set_prepared_updates_indicator_visible(widgets, false);
           ui_helpers_set_status(widgets->query.status_label, _("Prepared updates discarded."), "green");
@@ -576,7 +576,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   gboolean success = g_task_propagate_boolean(task, &error);
 
   // Release this task's spinner slot.
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
   widgets->transaction_state.apply_in_progress = false;
   transaction_history_set_transaction_busy(false);
 
@@ -627,7 +627,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     pending_transaction_invalidate_service_preview(widgets);
     // Progress signals can be lost even if the RPM transaction started.
     widgets->transaction_state.failed_apply_refresh_state = FailedApplyRefreshState::REBUILDING;
-    widgets_spinner_acquire(widgets->query.spinner);
+    widgets_spinner_acquire(widgets->query);
     package_query_cancel_active_package_list_request(widgets);
     widgets->transaction_state.actions.clear();
     pending_transaction_refresh_pending_tab(widgets);
@@ -716,7 +716,7 @@ start_apply_transaction(MainWindowUiState *widgets)
     status_message = _("Preparing changes for reboot. See transaction window for details.");
   }
   ui_helpers_set_status(widgets->query.status_label, status_message, "blue");
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_apply_task_finished);
@@ -743,7 +743,7 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
   set_preview_request_busy_state(widgets, false);
   package_query_maybe_start_upgrade_indicator_refresh(widgets);
 
@@ -887,7 +887,7 @@ start_preview_request(MainWindowUiState *widgets, TransactionRequest request)
               request.remove.size(),
               request.reinstall.size());
   ui_helpers_set_status(widgets->query.status_label, _("Preparing transaction preview..."), "blue");
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
   set_preview_request_busy_state(widgets, true);
 
   PreviewTaskData *td = new PreviewTaskData();

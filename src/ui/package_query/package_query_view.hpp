@@ -17,6 +17,8 @@ struct PackageQueryView {
   GtkMenuButton *options_button = nullptr;
   GtkListBox *history_list = nullptr;
   GtkSpinner *spinner = nullptr;
+  // Count active tasks so one task cannot hide another task's spinner.
+  unsigned int spinner_users = 0;
   GtkButton *search_button = nullptr;
   GtkButton *list_button = nullptr;
   GtkButton *list_packages_button = nullptr;

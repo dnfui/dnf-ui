@@ -128,7 +128,7 @@ package_query_finish_cancelled_request(GTask *task,
 
   GCancellable *c = g_task_get_cancellable(task);
   if (c && g_cancellable_is_cancelled(c)) {
-    widgets_spinner_release(widgets->query.spinner);
+    widgets_spinner_release(widgets->query);
     package_query_end_package_list_request(widgets, request_id, kind);
   }
 }
@@ -143,7 +143,7 @@ package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
 {
   bool request_matches = widgets->query_state.active_request.matches(request_id, kind);
 
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
   package_query_end_package_list_request(widgets, request_id, kind);
   if (!request_matches) {
     return;
@@ -278,7 +278,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
 
   // Release this task's spinner slot.
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
 
   if (td) {
     package_query_end_package_list_request(widgets, td->request_id, request_kind);
@@ -352,7 +352,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
 
   // Release this task's spinner slot.
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
 
   if (td) {
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_PACKAGES);
@@ -517,7 +517,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 
   // Release this task's spinner slot.
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
 
   if (td) {
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
@@ -647,7 +647,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   std::unique_ptr<SearchTaskResult> result(static_cast<SearchTaskResult *>(g_task_propagate_pointer(task, &error)));
 
   // Release this task's spinner slot.
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
 
   if (td) {
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::SEARCH);
@@ -746,7 +746,7 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
   }
 
   if (widgets->results.selected_nevra != task_nevra || widgets->query_state.reload_selected_nevra != task_nevra) {
-    widgets_spinner_release(widgets->query.spinner);
+    widgets_spinner_release(widgets->query);
     if (td) {
       package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
     }
@@ -757,7 +757,7 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
   std::unique_ptr<std::vector<PackageRow>> packages(
       static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
 
-  widgets_spinner_release(widgets->query.spinner);
+  widgets_spinner_release(widgets->query);
 
   if (td) {
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
@@ -790,7 +790,7 @@ start_package_list_worker(MainWindowUiState *widgets,
                           GAsyncReadyCallback finished,
                           const DnfBackendSearchOptions &options = {})
 {
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   PackageListTaskData *td = new PackageListTaskData;
@@ -852,7 +852,7 @@ package_query_start_search_task(MainWindowUiState *widgets,
                                 uint64_t cache_epoch,
                                 const DnfBackendSearchOptions &search_options)
 {
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
 
   SearchTaskData *td = new SearchTaskData;
   td->term = term;
@@ -882,7 +882,7 @@ package_query_start_exact_package_reload_task(MainWindowUiState *widgets, const 
     return;
   }
 
-  widgets_spinner_acquire(widgets->query.spinner);
+  widgets_spinner_acquire(widgets->query);
 
   ExactPackageReloadTaskData *td = new ExactPackageReloadTaskData;
   td->nevra = nevra;

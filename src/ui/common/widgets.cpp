@@ -30,20 +30,6 @@ hold_main_window_ui_state_for_task(GTask *task, MainWindowUiState *widgets)
   });
 }
 
-// -----------------------------------------------------------------------------
-// Count active spinner users so one task cannot hide another task's spinner.
-// -----------------------------------------------------------------------------
-static GQuark
-spinner_quark()
-{
-  static GQuark q = 0;
-  if (G_UNLIKELY(q == 0)) {
-    q = g_quark_from_static_string("spinner-count");
-  }
-
-  return q;
-}
-
 }
 
 // -----------------------------------------------------------------------------
@@ -101,20 +87,16 @@ widgets_create_spinner_slot(GtkWidget **spinner)
 // Show the spinner for one active task.
 // -----------------------------------------------------------------------------
 void
-widgets_spinner_acquire(GtkSpinner *spinner)
+widgets_spinner_acquire(PackageQueryView &view)
 {
-  if (!spinner) {
+  if (!view.spinner) {
     return;
   }
 
-  GQuark q = spinner_quark();
-  int count = GPOINTER_TO_INT(g_object_get_qdata(G_OBJECT(spinner), q));
-  count++;
-  g_object_set_qdata(G_OBJECT(spinner), q, GINT_TO_POINTER(count));
-
-  if (count == 1) {
-    gtk_spinner_start(spinner);
-    GtkWidget *widget = GTK_WIDGET(spinner);
+  ++view.spinner_users;
+  if (view.spinner_users == 1) {
+    gtk_spinner_start(view.spinner);
+    GtkWidget *widget = GTK_WIDGET(view.spinner);
     gtk_stack_set_visible_child(GTK_STACK(gtk_widget_get_parent(widget)), widget);
   }
 }
@@ -123,24 +105,20 @@ widgets_spinner_acquire(GtkSpinner *spinner)
 // Release one active task's spinner slot.
 // -----------------------------------------------------------------------------
 void
-widgets_spinner_release(GtkSpinner *spinner)
+widgets_spinner_release(PackageQueryView &view)
 {
-  if (!spinner) {
+  if (!view.spinner) {
     return;
   }
 
-  GQuark q = spinner_quark();
-  int count = GPOINTER_TO_INT(g_object_get_qdata(G_OBJECT(spinner), q));
-  if (count > 0) {
-    count--;
-    g_object_set_qdata(G_OBJECT(spinner), q, GINT_TO_POINTER(count));
+  if (view.spinner_users > 0) {
+    --view.spinner_users;
   }
 
-  if (count == 0) {
-    gtk_spinner_stop(spinner);
-    GtkWidget *slot = gtk_widget_get_parent(GTK_WIDGET(spinner));
+  if (view.spinner_users == 0) {
+    gtk_spinner_stop(view.spinner);
+    GtkWidget *slot = gtk_widget_get_parent(GTK_WIDGET(view.spinner));
     gtk_stack_set_visible_child_name(GTK_STACK(slot), kSpinnerIdlePage);
-    g_object_set_qdata(G_OBJECT(spinner), q, nullptr);
   }
 }
 
