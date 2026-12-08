@@ -289,9 +289,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
 
   if (!widgets || widgets->window_state.destroyed) {
     repository_refresh_finish_operation(nullptr);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
@@ -342,9 +340,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   } else {
     DNFUI_TRACE("Repository refresh completion failed: %s", error ? error->message : "unknown error");
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Repo refresh failed."), "red");
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 

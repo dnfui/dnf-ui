@@ -488,9 +488,7 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
     if (action == FailedApplyRefreshAction::FINISH) {
       finish_failed_apply_refresh(widgets);
     }
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     package_query_maybe_start_upgrade_indicator_refresh(widgets);
     return;
   }
@@ -641,9 +639,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     window_update_action_availability(widgets);
     ui_helpers_set_status(
         widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
 
     rebuild_after_tx_async(widgets);
   }
@@ -764,9 +760,7 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
                                           _("Transaction Preview Failed"),
                                           _("The transaction could not be prepared. Review the details below."),
                                           status_message);
-    if (error) {
-      g_error_free(error);
-    }
+    g_clear_error(&error);
     return;
   }
 
