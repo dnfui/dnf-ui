@@ -11,6 +11,7 @@
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"
+#include "logging.hpp"
 #include "ui/details/package_details_controller.hpp"
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
@@ -209,12 +210,15 @@ void
 repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable *)
 {
   try {
+    dnfui_log(DnfuiLogLevel::MESSAGE, "Reloading package data after the transaction.");
     BaseRepoState refresh_state = BaseManager::instance().rebuild();
+    dnfui_log(DnfuiLogLevel::MESSAGE, "Package data reloaded after the transaction.");
     // GTask completion transfers this heap value back to the GTK thread.
     // The caller completion handler deletes it after reading the result.
     g_task_return_pointer(
         task, new BaseRepoState(refresh_state), [](gpointer p) { delete static_cast<BaseRepoState *>(p); });
   } catch (const std::exception &e) {
+    dnfui_log(DnfuiLogLevel::ERROR, std::string("Post-transaction package data reload failed: ") + e.what());
     BaseManager::instance().drop_cached_base();
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }

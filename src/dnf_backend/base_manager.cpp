@@ -6,7 +6,9 @@
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"
+#include "logging.hpp"
 
+#include <libdnf5/common/exception.hpp>
 #include <libdnf5/conf/const.hpp>
 #include <libdnf5/repo/download_callbacks.hpp>
 #include <libdnf5/repo/repo.hpp>
@@ -17,7 +19,6 @@
 #include <cstdlib>
 #include <chrono>
 #include <filesystem>
-#include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <system_error>
@@ -353,8 +354,8 @@ expire_repository_metadata_cache(libdnf5::Base &base)
     // A missing cache directory is fine on a fresh system or after cleanup.
     // Other errors should be visible in logs, but should not stop the refresh.
     if (iter_error != std::errc::no_such_file_or_directory) {
-      std::cerr << "Warning: failed to read repository cache directory " << cachedir.string() << ": "
-                << iter_error.message() << std::endl;
+      dnfui_log(DnfuiLogLevel::WARNING,
+                "Failed to read repository cache directory " + cachedir.string() + ": " + iter_error.message());
       DNFUI_TRACE("BaseManager failed to read repository cache directory %s: %s",
                   cachedir.string().c_str(),
                   iter_error.message().c_str());
@@ -367,8 +368,8 @@ expire_repository_metadata_cache(libdnf5::Base &base)
     if (!dir_entry.is_directory(entry_error)) {
       if (entry_error) {
         const std::string path = dir_entry.path().string();
-        std::cerr << "Warning: failed to inspect repo cache path " << path << ": " << entry_error.message()
-                  << std::endl;
+        dnfui_log(DnfuiLogLevel::WARNING,
+                  "Failed to inspect repository cache path " + path + ": " + entry_error.message());
         DNFUI_TRACE(
             "BaseManager failed to inspect repo cache path %s: %s", path.c_str(), entry_error.message().c_str());
       }
@@ -385,7 +386,9 @@ expire_repository_metadata_cache(libdnf5::Base &base)
       // Keep going. A failed expire attempt should not make the app unusable.
       // The following repo load can still succeed, or the existing fallback
       // path can use cached metadata or installed packages only.
-      std::cerr << "Warning: failed to expire repo cache " << path << ": " << e.what() << std::endl;
+      dnfui_log(DnfuiLogLevel::WARNING,
+                "Failed to expire repository cache " + path + ": " +
+                    libdnf5::format(e, libdnf5::FormatDetailLevel::WithDomainAndName));
       DNFUI_TRACE("BaseManager failed to expire repo cache %s: %s", path.c_str(), e.what());
     }
   }
@@ -538,9 +541,10 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
     throw;
   } catch (const std::exception &repo_error) {
     throw_if_rebuild_cancelled(cancel_requested);
-    std::cerr << "Warning: repo load failed: " << repo_error.what() << std::endl;
     DNFUI_TRACE("BaseManager load repos failed: %s", repo_error.what());
-    std::cerr << "Warning: live repo load failed, retrying from cached metadata: " << repo_error.what() << std::endl;
+    dnfui_log(DnfuiLogLevel::WARNING,
+              "Live repository load failed, retrying from cached metadata: " +
+                  libdnf5::format(repo_error, libdnf5::FormatDetailLevel::WithDomainAndName));
     DNFUI_TRACE("BaseManager live repo load failed, trying cached metadata fallback: %s", repo_error.what());
 
     for (const RepoLoadMode mode :
@@ -552,6 +556,8 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
         if (!has_loaded_available_repo_metadata(*cached.base)) {
           throw std::runtime_error("No enabled repository metadata was loaded from the cache.");
         }
+        dnfui_log(DnfuiLogLevel::MESSAGE,
+                  std::string("Loaded repository metadata from the ") + cache_source + " cache.");
         return cached;
       } catch (const BaseOperationCancelled &) {
         // Stop is not a cache load failure. Do not continue into fallback modes.
@@ -559,21 +565,27 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
         throw;
       } catch (const std::exception &cache_error) {
         throw_if_rebuild_cancelled(cancel_requested);
-        std::cerr << "Warning: " << cache_source << " repository metadata cache load failed: " << cache_error.what()
-                  << std::endl;
+        dnfui_log(DnfuiLogLevel::WARNING,
+                  std::string("Could not load repository metadata from the ") + cache_source +
+                      " cache: " + libdnf5::format(cache_error, libdnf5::FormatDetailLevel::WithDomainAndName));
         DNFUI_TRACE("BaseManager %s cache repo load failed: %s", cache_source, cache_error.what());
       }
     }
 
     try {
-      return build_base_for_mode(
+      dnfui_log(DnfuiLogLevel::MESSAGE, "Repository metadata unavailable, loading installed packages only.");
+      BuiltBase installed = build_base_for_mode(
           RepoLoadMode::SYSTEM_ONLY, BaseRefreshMode::NORMAL, cancel_requested, {}, load_changelog_metadata);
+      dnfui_log(DnfuiLogLevel::MESSAGE, "Loaded installed packages without repository metadata.");
+      return installed;
     } catch (const BaseOperationCancelled &) {
       // Stop is not a system load failure.
       DNFUI_TRACE("BaseManager system-only load stopped");
       throw;
     } catch (const std::exception &fallback_error) {
-      std::cerr << "Error: system-only backend initialization failed: " << fallback_error.what() << std::endl;
+      dnfui_log(DnfuiLogLevel::ERROR,
+                "System-only backend initialization failed: " +
+                    libdnf5::format(fallback_error, libdnf5::FormatDetailLevel::WithDomainAndName));
       DNFUI_TRACE("BaseManager system-only load failed: %s", fallback_error.what());
       throw std::runtime_error(
           _("Package data could not be loaded. Repository metadata and installed packages are unavailable."));
