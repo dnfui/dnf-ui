@@ -563,6 +563,122 @@ clear_pending_actions_after_apply(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Finish Apply on the GTK thread.
+// -----------------------------------------------------------------------------
+static void
+on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
+{
+  GTask *task = G_TASK(res);
+  ApplyTaskData *td = static_cast<ApplyTaskData *>(g_task_get_task_data(task));
+  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  if (widgets_task_should_skip_completion(task, widgets)) {
+    return;
+  }
+
+  GError *error = nullptr;
+  gboolean success = g_task_propagate_boolean(task, &error);
+
+  // Release this task's spinner slot.
+  widgets_spinner_release(widgets->query.spinner);
+  widgets->transaction_state.apply_in_progress = false;
+  transaction_history_set_transaction_busy(false);
+
+  if (success && td && td->offline) {
+    transaction_progress_finish(
+        td->progress_window,
+        true,
+        _("No packages have been changed yet. Restart when you are ready to install the prepared changes. "
+          "To change the selection, use Package > Discard Prepared Updates."));
+    clear_pending_actions_after_apply(widgets);
+    set_prepared_updates_indicator_visible(widgets, true);
+    ui_helpers_set_status(widgets->query.status_label, _("Updates prepared. Restart to install them."), "blue");
+    return;
+  }
+
+  if (success) {
+    transaction_progress_finish(td ? td->progress_window : nullptr, true, "");
+    mark_package_state_uncertain_after_apply(widgets);
+    clear_pending_actions_after_apply(widgets);
+
+    ui_helpers_set_status(widgets->query.status_label, _("Transaction successful."), "green");
+
+    // Rebuild repository data and refresh package state in the background.
+    rebuild_after_tx_async(widgets);
+  } else {
+    std::string details = error ? error->message : _("Transaction failed.");
+    if (td && td->offline) {
+      details += "\n";
+      details += _("Preparation did not complete normally. The daemon may have stored all or part of the transaction. "
+                   "Use Package > Discard Prepared Updates before retrying. If that fails, use "
+                   "'dnf5 offline status' and 'dnf5 offline clean' for manual recovery.");
+      transaction_progress_finish(td->progress_window, false, details);
+      // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
+      pending_transaction_invalidate_service_preview(widgets);
+      pending_transaction_refresh_pending_tab(widgets);
+      window_update_action_availability(widgets);
+      ui_helpers_set_status(
+          widgets->query.status_label, _("Preparation failed. See the transaction window for details."), "red");
+      g_clear_error(&error);
+      return;
+    }
+    DNFUI_TRACE("Transaction apply failed transaction_started=%d", td && td->transaction_started ? 1 : 0);
+    details += "\n";
+    details += _("Installed packages may have changed. Pending actions were cleared. "
+                 "Review the installed packages before trying again.");
+    transaction_progress_finish(td ? td->progress_window : nullptr, false, details);
+    mark_package_state_uncertain_after_apply(widgets);
+    pending_transaction_invalidate_service_preview(widgets);
+    // Progress signals can be lost even if the RPM transaction started.
+    widgets->transaction_state.failed_apply_refresh_state = FailedApplyRefreshState::REBUILDING;
+    widgets_spinner_acquire(widgets->query.spinner);
+    package_query_cancel_active_package_list_request(widgets);
+    widgets->transaction_state.actions.clear();
+    pending_transaction_refresh_pending_tab(widgets);
+    if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::NONE) {
+      widgets->transaction_state.failed_apply_exact_nevra = widgets->results.selected_nevra;
+    }
+    package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
+    package_details_reset_details_view(widgets->details_requests, widgets->results.details);
+    window_update_action_availability(widgets);
+    ui_helpers_set_status(
+        widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");
+    if (error) {
+      g_error_free(error);
+    }
+
+    rebuild_after_tx_async(widgets);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Apply the prepared transaction on the worker thread.
+// -----------------------------------------------------------------------------
+static void
+on_apply_task(GTask *t, gpointer, gpointer task_data, GCancellable *cancellable)
+{
+  ApplyTaskData *td = static_cast<ApplyTaskData *>(task_data);
+  std::string err;
+  // This callback runs on the apply worker thread when the client receives a service Progress signal.
+  // transaction_progress_append queues the actual GTK update onto the main thread.
+  bool ok = transaction_service_client_apply_started_request(
+      td->transaction_path,
+      [td](const std::string &message) { transaction_progress_append(td->progress_window, message); },
+      [td](const TransactionApplyProgress &progress) { transaction_progress_update(td->progress_window, progress); },
+      [td, cancellable](const TransactionKeyImportRequest &request) {
+        return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
+      },
+      err,
+      td->transaction_started,
+      cancellable,
+      td->offline);
+  if (ok) {
+    g_task_return_boolean(t, TRUE);
+  } else {
+    g_task_return_error(t, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, err.c_str()));
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Start applying the transaction after the user confirms the summary.
 // The service streams progress back through the callback passed to the client.
 // -----------------------------------------------------------------------------
@@ -608,118 +724,11 @@ start_apply_transaction(MainWindowUiState *widgets)
   widgets_spinner_acquire(widgets->query.spinner);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
-  GTask *task = widgets_task_new_for_main_window_ui_state(
-      widgets, c, +[](GObject *, GAsyncResult *res, gpointer user_data) {
-        GTask *task = G_TASK(res);
-        ApplyTaskData *td = static_cast<ApplyTaskData *>(g_task_get_task_data(task));
-        MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-        if (widgets_task_should_skip_completion(task, widgets)) {
-          return;
-        }
-
-        GError *error = nullptr;
-        gboolean success = g_task_propagate_boolean(task, &error);
-
-        // Release this task's spinner slot.
-        widgets_spinner_release(widgets->query.spinner);
-        widgets->transaction_state.apply_in_progress = false;
-        transaction_history_set_transaction_busy(false);
-
-        if (success && td && td->offline) {
-          transaction_progress_finish(
-              td->progress_window,
-              true,
-              _("No packages have been changed yet. Restart when you are ready to install the prepared changes. "
-                "To change the selection, use Package > Discard Prepared Updates."));
-          clear_pending_actions_after_apply(widgets);
-          set_prepared_updates_indicator_visible(widgets, true);
-          ui_helpers_set_status(widgets->query.status_label, _("Updates prepared. Restart to install them."), "blue");
-          return;
-        }
-
-        if (success) {
-          transaction_progress_finish(td ? td->progress_window : nullptr, true, "");
-          mark_package_state_uncertain_after_apply(widgets);
-          clear_pending_actions_after_apply(widgets);
-
-          ui_helpers_set_status(widgets->query.status_label, _("Transaction successful."), "green");
-
-          // Rebuild repository data and refresh package state in the background.
-          rebuild_after_tx_async(widgets);
-        } else {
-          std::string details = error ? error->message : _("Transaction failed.");
-          if (td && td->offline) {
-            details += "\n";
-            details +=
-                _("Preparation did not complete normally. The daemon may have stored all or part of the transaction. "
-                  "Use Package > Discard Prepared Updates before retrying. If that fails, use "
-                  "'dnf5 offline status' and 'dnf5 offline clean' for manual recovery.");
-            transaction_progress_finish(td->progress_window, false, details);
-            // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
-            pending_transaction_invalidate_service_preview(widgets);
-            pending_transaction_refresh_pending_tab(widgets);
-            window_update_action_availability(widgets);
-            ui_helpers_set_status(
-                widgets->query.status_label, _("Preparation failed. See the transaction window for details."), "red");
-            g_clear_error(&error);
-            return;
-          }
-          DNFUI_TRACE("Transaction apply failed transaction_started=%d", td && td->transaction_started ? 1 : 0);
-          details += "\n";
-          details += _("Installed packages may have changed. Pending actions were cleared. "
-                       "Review the installed packages before trying again.");
-          transaction_progress_finish(td ? td->progress_window : nullptr, false, details);
-          mark_package_state_uncertain_after_apply(widgets);
-          pending_transaction_invalidate_service_preview(widgets);
-          // Progress signals can be lost even if the RPM transaction started.
-          widgets->transaction_state.failed_apply_refresh_state = FailedApplyRefreshState::REBUILDING;
-          widgets_spinner_acquire(widgets->query.spinner);
-          package_query_cancel_active_package_list_request(widgets);
-          widgets->transaction_state.actions.clear();
-          pending_transaction_refresh_pending_tab(widgets);
-          if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::NONE) {
-            widgets->transaction_state.failed_apply_exact_nevra = widgets->results.selected_nevra;
-          }
-          package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
-          package_details_reset_details_view(widgets->details_requests, widgets->results.details);
-          window_update_action_availability(widgets);
-          ui_helpers_set_status(
-              widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");
-          if (error) {
-            g_error_free(error);
-          }
-
-          rebuild_after_tx_async(widgets);
-        }
-      });
+  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_apply_task_finished);
 
   g_task_set_task_data(task, td, apply_task_data_free);
 
-  g_task_run_in_thread(
-      task, +[](GTask *t, gpointer, gpointer task_data, GCancellable *cancellable) {
-        ApplyTaskData *td = static_cast<ApplyTaskData *>(task_data);
-        std::string err;
-        // This callback runs on the apply worker thread when the client receives a service Progress signal.
-        // transaction_progress_append queues the actual GTK update onto the main thread.
-        bool ok = transaction_service_client_apply_started_request(
-            td->transaction_path,
-            [td](const std::string &message) { transaction_progress_append(td->progress_window, message); },
-            [td](const TransactionApplyProgress &progress) {
-              transaction_progress_update(td->progress_window, progress);
-            },
-            [td, cancellable](const TransactionKeyImportRequest &request) {
-              return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
-            },
-            err,
-            td->transaction_started,
-            cancellable,
-            td->offline);
-        if (ok) {
-          g_task_return_boolean(t, TRUE);
-        } else {
-          g_task_return_error(t, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, err.c_str()));
-        }
-      });
+  g_task_run_in_thread(task, on_apply_task);
 
   g_object_unref(task);
   g_object_unref(c);
