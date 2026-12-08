@@ -22,24 +22,6 @@ struct PendingRequestBaseDropGuard {
   }
 };
 
-// -----------------------------------------------------------------------------
-// Return true when one pending action is queued by the install button path.
-// -----------------------------------------------------------------------------
-static bool
-pending_action_is_install_side(PendingAction::Type type)
-{
-  return type == PendingAction::INSTALL || type == PendingAction::UPGRADE || type == PendingAction::DOWNGRADE;
-}
-
-// -----------------------------------------------------------------------------
-// Return true when one pending action changes an installed package directly.
-// -----------------------------------------------------------------------------
-static bool
-pending_action_is_installed_side(PendingAction::Type type)
-{
-  return type == PendingAction::REMOVE || type == PendingAction::REINSTALL;
-}
-
 }
 
 // -----------------------------------------------------------------------------
@@ -63,7 +45,7 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
   std::set<std::string> installed_side_keys;
 
   for (const auto &action : actions) {
-    if (!pending_action_is_install_side(action.type) && !pending_action_is_installed_side(action.type)) {
+    if (!action.is_install_side() && !action.is_installed_side()) {
       error_out = _("Unknown pending package action.");
       return false;
     }
@@ -78,7 +60,7 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
       return false;
     }
 
-    if (pending_action_is_install_side(action.type)) {
+    if (action.is_install_side()) {
       const bool installonly_install =
           action.type == PendingAction::INSTALL && action.installonly && action.nevra == action.transaction_spec;
       if (installed_side_keys.count(action.package_key) > 0 ||
@@ -92,7 +74,7 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
       if (installonly_install) {
         installonly_install_keys.insert(action.package_key);
       }
-    } else if (pending_action_is_installed_side(action.type)) {
+    } else if (action.is_installed_side()) {
       if (install_side_keys.count(action.package_key) > 0 || installonly_install_keys.count(action.package_key) > 0) {
         error_out = _("Pending package actions contain conflicting package identities.");
         return false;

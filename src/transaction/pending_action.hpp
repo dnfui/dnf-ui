@@ -21,6 +21,18 @@ struct PendingAction {
   bool installonly = false;
   // Package name when the daemon chooses the upgrade architecture.
   std::string upgrade_name = {};
+
+  // Return true when one pending action is queued by the install button path.
+  bool is_install_side() const
+  {
+    return type == INSTALL || type == UPGRADE || type == DOWNGRADE;
+  }
+
+  // Return true when one pending action changes an installed package directly.
+  bool is_installed_side() const
+  {
+    return type == REMOVE || type == REINSTALL;
+  }
 };
 
 // -----------------------------------------------------------------------------

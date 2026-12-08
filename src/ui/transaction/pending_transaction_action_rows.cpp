@@ -43,24 +43,6 @@ upgrade_name_spec(std::string name)
 }
 
 // -----------------------------------------------------------------------------
-// Return true when one pending action is queued by the install button path.
-// -----------------------------------------------------------------------------
-bool
-pending_action_is_install_side(PendingAction::Type type)
-{
-  return type == PendingAction::INSTALL || type == PendingAction::UPGRADE || type == PendingAction::DOWNGRADE;
-}
-
-// -----------------------------------------------------------------------------
-// Return true when one pending action changes an installed package directly.
-// -----------------------------------------------------------------------------
-bool
-pending_action_is_installed_side(PendingAction::Type type)
-{
-  return type == PendingAction::REMOVE || type == PendingAction::REINSTALL;
-}
-
-// -----------------------------------------------------------------------------
 // Remove one pending action by package ID.
 // -----------------------------------------------------------------------------
 void
@@ -104,7 +86,7 @@ remove_pending_install_side_actions(std::vector<PendingAction> &actions,
   }
 
   for (size_t i = 0; i < actions.size();) {
-    if (pending_action_is_install_side(actions[i].type) && pending_actions_match_package(actions[i], action)) {
+    if (actions[i].is_install_side() && pending_actions_match_package(actions[i], action)) {
       if (keep_other_installonly_installs && actions[i].type == PendingAction::INSTALL && actions[i].installonly) {
         ++i;
         continue;
@@ -127,7 +109,7 @@ remove_pending_installed_side_actions(std::vector<PendingAction> &actions, const
   }
 
   for (size_t i = 0; i < actions.size();) {
-    if (pending_action_is_installed_side(actions[i].type) && pending_actions_match_package(actions[i], action)) {
+    if (actions[i].is_installed_side() && pending_actions_match_package(actions[i], action)) {
       actions.erase(actions.begin() + i);
       continue;
     }
@@ -183,7 +165,7 @@ pending_install_side_action_matches_rows(const PendingAction &action,
                                          const PackageRow &selected,
                                          const PendingTransactionActionRows &rows)
 {
-  if (!pending_action_is_install_side(action.type)) {
+  if (!action.is_install_side()) {
     return false;
   }
 
