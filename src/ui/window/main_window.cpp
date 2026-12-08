@@ -810,7 +810,7 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
 
   GtkWindow *dialog = GTK_WINDOW(gtk_window_new());
   gtk_window_set_title(dialog, _("Quit and discard marked changes?"));
-  gtk_window_set_default_size(dialog, 520, 180);
+  gtk_window_set_default_size(dialog, 480, -1);
   gtk_window_set_modal(dialog, TRUE);
 
   GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
@@ -822,25 +822,39 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
     gtk_window_set_transient_for(dialog, parent);
   }
 
-  GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
-  gtk_widget_set_margin_start(outer, 12);
-  gtk_widget_set_margin_end(outer, 12);
-  gtk_widget_set_margin_top(outer, 12);
-  gtk_widget_set_margin_bottom(outer, 12);
+  GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 16);
+  gtk_widget_set_margin_start(outer, 20);
+  gtk_widget_set_margin_end(outer, 20);
+  gtk_widget_set_margin_top(outer, 20);
+  gtk_widget_set_margin_bottom(outer, 20);
   gtk_window_set_child(dialog, outer);
 
+  GtkWidget *warning_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+  gtk_box_append(GTK_BOX(outer), warning_box);
+
+  GtkWidget *warning_icon = gtk_image_new_from_icon_name(
+      ui_helpers_icon_name_with_fallback("dialog-warning-symbolic", "dialog-information-symbolic"));
+  gtk_image_set_pixel_size(GTK_IMAGE(warning_icon), 32);
+  gtk_widget_set_valign(warning_icon, GTK_ALIGN_START);
+  gtk_box_append(GTK_BOX(warning_box), warning_icon);
+
+  GtkWidget *warning_text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+  gtk_widget_set_hexpand(warning_text, TRUE);
+  gtk_box_append(GTK_BOX(warning_box), warning_text);
+
   GtkWidget *title = gtk_label_new(nullptr);
-  gchar *title_markup = g_markup_printf_escaped("<b>%s</b>", _("Quit and discard marked changes?"));
+  gchar *title_markup = g_markup_printf_escaped("<big><b>%s</b></big>", _("Quit and discard marked changes?"));
   gtk_label_set_markup(GTK_LABEL(title), title_markup);
   g_free(title_markup);
   gtk_label_set_xalign(GTK_LABEL(title), 0.0f);
-  gtk_box_append(GTK_BOX(outer), title);
+  gtk_label_set_wrap(GTK_LABEL(title), TRUE);
+  gtk_box_append(GTK_BOX(warning_text), title);
 
   GtkWidget *message = gtk_label_new(
       _("There are still marked changes that have not yet been applied. They will get lost if you choose to quit."));
   gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
   gtk_label_set_wrap(GTK_LABEL(message), TRUE);
-  gtk_box_append(GTK_BOX(outer), message);
+  gtk_box_append(GTK_BOX(warning_text), message);
 
   GtkWidget *button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_set_halign(button_box, GTK_ALIGN_END);
