@@ -616,6 +616,19 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   pending_transaction_update_selection_labels(widgets, actions);
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
+  actions.install_is_pending = true;
+  actions.remove_is_pending = true;
+  pending_transaction_update_selection_labels(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  CHECK(label(widgets.remove_button) == _("Mark for Removal"));
+  CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
+
+  actions.install_is_pending = false;
+  pending_transaction_update_selection_labels(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(label(widgets.remove_button) == _("Mark for Removal"));
+  CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
+
   actions = {};
   actions.can_install = true;
   actions.rows.install_is_downgrade = true;
