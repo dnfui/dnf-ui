@@ -285,13 +285,10 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   }
 
   GError *error = nullptr;
-  BaseRepoState *refresh_state = static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error));
+  std::unique_ptr<BaseRepoState> refresh_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
 
   if (!widgets || widgets->window_state.destroyed) {
     repository_refresh_finish_operation(nullptr);
-    if (refresh_state) {
-      delete refresh_state;
-    }
     if (error) {
       g_error_free(error);
     }
@@ -342,7 +339,6 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
     if (*refresh_state == BaseRepoState::LIVE_METADATA) {
       package_query_start_upgrade_indicator_refresh(widgets);
     }
-    delete refresh_state;
   } else {
     DNFUI_TRACE("Repository refresh completion failed: %s", error ? error->message : "unknown error");
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Repo refresh failed."), "red");

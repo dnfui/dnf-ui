@@ -365,7 +365,7 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   }
 
   GError *error = nullptr;
-  BaseRepoState *repo_state = static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error));
+  std::unique_ptr<BaseRepoState> repo_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
 
   if (error && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
     DNFUI_TRACE("Backend warm up task cancelled");
@@ -387,7 +387,6 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   }
 
   g_clear_error(&error);
-  delete repo_state;
 
   if (widgets && widgets->window_state.backend_warmup_label) {
     gtk_widget_set_visible(GTK_WIDGET(widgets->window_state.backend_warmup_label), FALSE);

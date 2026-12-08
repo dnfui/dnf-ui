@@ -31,6 +31,7 @@
 #include "ui/common/widgets_internal.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -470,7 +471,7 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
 
   GError *error = nullptr;
   // repository_refresh_on_rebuild_task() returns the refreshed Base state as a pointer.
-  BaseRepoState *refresh_state = static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error));
+  std::unique_ptr<BaseRepoState> refresh_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
 
   if (!refresh_state) {
 #ifdef DNFUI_DEBUG_TRACE
@@ -493,8 +494,6 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
     package_query_maybe_start_upgrade_indicator_refresh(widgets);
     return;
   }
-
-  delete refresh_state;
 
 #ifdef DNFUI_DEBUG_TRACE
   if (rebuild_started_at_us) {
