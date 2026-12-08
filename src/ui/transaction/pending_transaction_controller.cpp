@@ -33,30 +33,6 @@ self_protected_transaction_message(const PackageRow &pkg)
 }
 
 // -----------------------------------------------------------------------------
-// Return true when pending actions must not be changed.
-// -----------------------------------------------------------------------------
-static bool
-pending_transaction_action_is_busy(MainWindowUiState *widgets)
-{
-  if (pending_transaction_preview_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_preview_busy_message(), "blue");
-    return true;
-  }
-
-  if (pending_transaction_apply_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
-    return true;
-  }
-
-  if (repository_refresh_is_running()) {
-    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
-    return true;
-  }
-
-  return false;
-}
-
-// -----------------------------------------------------------------------------
 // Update every part of the window affected by a change to the pending actions.
 // -----------------------------------------------------------------------------
 static void
@@ -97,7 +73,7 @@ void
 pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_action_is_busy(widgets)) {
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 
@@ -161,7 +137,7 @@ void
 pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_action_is_busy(widgets)) {
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 
@@ -212,7 +188,7 @@ void
 pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_action_is_busy(widgets)) {
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 
@@ -266,7 +242,7 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
 static bool
 pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
 {
-  if (pending_transaction_action_is_busy(widgets)) {
+  if (pending_transaction_report_busy(widgets)) {
     return false;
   }
   if (package_query_has_active_package_list_request(widgets)) {
@@ -364,7 +340,7 @@ void
 pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_action_is_busy(widgets)) {
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 

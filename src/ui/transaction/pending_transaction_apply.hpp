@@ -41,6 +41,11 @@ const char *pending_transaction_apply_busy_message();
 bool pending_transaction_apply_is_busy(MainWindowUiState *widgets);
 
 // -----------------------------------------------------------------------------
+// Report work that blocks pending action changes and transaction previews.
+// -----------------------------------------------------------------------------
+bool pending_transaction_report_busy(MainWindowUiState *widgets);
+
+// -----------------------------------------------------------------------------
 // Continue failed Apply recovery after a package query finishes.
 // -----------------------------------------------------------------------------
 void pending_transaction_on_package_query_finished(MainWindowUiState *widgets);

@@ -268,6 +268,30 @@ pending_transaction_apply_is_busy(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Report work that blocks pending action changes and transaction previews.
+// -----------------------------------------------------------------------------
+bool
+pending_transaction_report_busy(MainWindowUiState *widgets)
+{
+  if (pending_transaction_preview_is_busy(widgets)) {
+    ui_helpers_set_status(widgets->query.status_label, pending_transaction_preview_busy_message(), "blue");
+    return true;
+  }
+
+  if (pending_transaction_apply_is_busy(widgets)) {
+    ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
+    return true;
+  }
+
+  if (repository_refresh_is_running()) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+    return true;
+  }
+
+  return false;
+}
+
+// -----------------------------------------------------------------------------
 // Enable or disable controls while a preview request is running.
 // -----------------------------------------------------------------------------
 static void
@@ -875,18 +899,7 @@ void
 pending_transaction_on_upgrade_all_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_preview_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_preview_busy_message(), "blue");
-    return;
-  }
-
-  if (pending_transaction_apply_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
-    return;
-  }
-
-  if (repository_refresh_is_running()) {
-    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 
@@ -914,18 +927,7 @@ void
 pending_transaction_on_apply_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  if (pending_transaction_preview_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_preview_busy_message(), "blue");
-    return;
-  }
-
-  if (pending_transaction_apply_is_busy(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
-    return;
-  }
-
-  if (repository_refresh_is_running()) {
-    ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+  if (pending_transaction_report_busy(widgets)) {
     return;
   }
 
