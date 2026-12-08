@@ -9,7 +9,6 @@
 
 #include "dnf_backend/dnf_backend.hpp"
 
-#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -157,7 +156,7 @@ struct PackageQueryState {
   // Count detail workers until completion, including cancelled requests.
   unsigned int active_details_requests = 0;
   bool clear_base_release_pending = false;
-  std::shared_ptr<std::atomic<bool>> clear_base_release_cancel;
+  std::unique_ptr<GCancellable, decltype(&g_object_unref)> clear_base_release_cancel { nullptr, g_object_unref };
   // Next package-list request id used to distinguish overlapping background tasks.
   uint64_t next_package_list_request_id = 1;
   // Remembers the last query-backed result view.
@@ -174,7 +173,7 @@ struct PackageQueryState {
   {
     clear_base_release_pending = false;
     if (clear_base_release_cancel) {
-      clear_base_release_cancel->store(true, std::memory_order_relaxed);
+      g_cancellable_cancel(clear_base_release_cancel.get());
       clear_base_release_cancel.reset();
     }
   }
@@ -182,20 +181,21 @@ struct PackageQueryState {
   void request_clear_base_release()
   {
     cancel_clear_base_release();
-    clear_base_release_cancel = std::make_shared<std::atomic<bool>>(false);
+    clear_base_release_cancel.reset(g_cancellable_new());
     clear_base_release_pending = true;
   }
 
   // Schedule the release only after all package workers finish.
-  // Retain the cancellation token until another query starts.
-  std::shared_ptr<std::atomic<bool>> take_clear_base_release_request()
+  // Retain the cancellable until another query starts.
+  // The scheduled task takes its own reference.
+  GCancellable *take_clear_base_release_request()
   {
     if (!clear_base_release_pending || active_request.cancellable || active_details_requests != 0) {
-      return {};
+      return nullptr;
     }
 
     clear_base_release_pending = false;
-    return clear_base_release_cancel;
+    return clear_base_release_cancel.get();
   }
 };
 

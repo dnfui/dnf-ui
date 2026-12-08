@@ -337,9 +337,9 @@ package_query_maybe_release_base_after_clear(MainWindowUiState *widgets)
     return;
   }
 
-  if (auto cancel = widgets->query_state.take_clear_base_release_request()) {
+  if (GCancellable *cancellable = widgets->query_state.take_clear_base_release_request()) {
     // The list worker may already have released the Base before GTK built the table.
-    package_query_drop_cached_base_async(cancel, true);
+    package_query_drop_cached_base_async(cancellable, true);
   }
 }
 

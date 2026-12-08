@@ -160,8 +160,9 @@ class BaseManager {
   // -----------------------------------------------------------------------------
   // Drop the cached Base so the next backend operation rebuilds it on demand.
   // Explicit list clearing may also trim free heap memory when no Base remains.
+  // The caller keeps the cancellable alive until the call returns.
   // -----------------------------------------------------------------------------
-  void drop_cached_base(std::shared_ptr<std::atomic<bool>> cancel_requested = {}, bool trim_when_empty = false);
+  void drop_cached_base(GCancellable *cancellable = nullptr, bool trim_when_empty = false);
 
 #ifdef DNFUI_BUILD_TESTS
   // -----------------------------------------------------------------------------

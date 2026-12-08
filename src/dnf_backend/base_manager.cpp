@@ -814,20 +814,20 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
 // Drop the cached Base so memory-heavy metadata does not stay resident after short-lived backend work.
 // -----------------------------------------------------------------------------
 void
-BaseManager::drop_cached_base(std::shared_ptr<std::atomic<bool>> cancel_requested, bool trim_when_empty)
+BaseManager::drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
 {
   {
     std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
-    if (cancel_requested) {
+    if (cancellable) {
       while (!lock.try_lock()) {
-        if (cancel_requested->load(std::memory_order_relaxed)) {
+        if (g_cancellable_is_cancelled(cancellable)) {
           return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
       }
 
       // A new query may have started while the release was waiting for the lock.
-      if (cancel_requested->load(std::memory_order_relaxed)) {
+      if (g_cancellable_is_cancelled(cancellable)) {
         return;
       }
     } else {

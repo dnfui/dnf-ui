@@ -174,9 +174,9 @@ TEST_CASE("Clear List defers Base release until package workers finish")
   REQUIRE_FALSE(state.take_clear_base_release_request());
 
   --state.active_details_requests;
-  auto cancel = state.take_clear_base_release_request();
+  GCancellable *cancel = state.take_clear_base_release_request();
   REQUIRE(cancel);
-  REQUIRE_FALSE(cancel->load(std::memory_order_relaxed));
+  REQUIRE_FALSE(g_cancellable_is_cancelled(cancel));
   REQUIRE_FALSE(state.take_clear_base_release_request());
 }
 
@@ -247,19 +247,21 @@ TEST_CASE("New package query cancels a scheduled Base release")
 {
   PackageQueryState state;
   state.request_clear_base_release();
-  auto cancel = state.take_clear_base_release_request();
+  GCancellable *cancel = state.take_clear_base_release_request();
   REQUIRE(cancel);
-  REQUIRE_FALSE(cancel->load(std::memory_order_relaxed));
+  auto task =
+      std::unique_ptr<GTask, decltype(&g_object_unref)>(g_task_new(nullptr, cancel, nullptr, nullptr), g_object_unref);
+  REQUIRE_FALSE(g_cancellable_is_cancelled(cancel));
 
   state.cancel_clear_base_release();
-  REQUIRE(cancel->load(std::memory_order_relaxed));
+  REQUIRE(g_cancellable_is_cancelled(g_task_get_cancellable(task.get())));
   REQUIRE_FALSE(state.take_clear_base_release_request());
 
   state.request_clear_base_release();
-  auto next = state.take_clear_base_release_request();
+  GCancellable *next = state.take_clear_base_release_request();
   REQUIRE(next);
-  REQUIRE_FALSE(next->load(std::memory_order_relaxed));
-  REQUIRE(cancel->load(std::memory_order_relaxed));
+  REQUIRE_FALSE(g_cancellable_is_cancelled(next));
+  REQUIRE(g_cancellable_is_cancelled(g_task_get_cancellable(task.get())));
 }
 
 // -----------------------------------------------------------------------------

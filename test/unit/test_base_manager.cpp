@@ -261,7 +261,8 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
   manager.reset_for_tests();
   manager.initialize_system_only_base_for_tests();
   const auto generation = manager.current_generation();
-  auto cancel = std::make_shared<std::atomic<bool>>(false);
+  auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  GCancellable *cancel = cancellable.get();
 
   std::promise<void> worker_started;
   auto started = worker_started.get_future();
@@ -279,7 +280,7 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
 
     start_status = started.wait_for(std::chrono::seconds(2));
     blocked_status = release.wait_for(std::chrono::milliseconds(50));
-    cancel->store(true, std::memory_order_relaxed);
+    g_cancellable_cancel(cancel);
     cancelled_status = release.wait_for(std::chrono::seconds(2));
   }
 
@@ -293,12 +294,13 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
   // Also check cancellation before the worker starts and normal uncancelled release.
   manager.drop_cached_base(cancel, true);
   REQUIRE(manager.has_cached_base_for_tests());
-  manager.drop_cached_base(std::make_shared<std::atomic<bool>>(false), true);
+  auto uncancelled = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  manager.drop_cached_base(uncancelled.get(), true);
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 
   // Clear List can request trimming after an earlier query already dropped the Base.
-  manager.drop_cached_base(std::make_shared<std::atomic<bool>>(false), true);
+  manager.drop_cached_base(uncancelled.get(), true);
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 }
