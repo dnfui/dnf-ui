@@ -735,6 +735,149 @@ start_apply_transaction(MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
+// Finish the transaction preview on the GTK thread.
+// -----------------------------------------------------------------------------
+static void
+on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
+{
+  GTask *task = G_TASK(res);
+  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  PreviewTaskData *td = static_cast<PreviewTaskData *>(g_task_get_task_data(task));
+
+  if (widgets_task_should_skip_completion(task, widgets)) {
+    return;
+  }
+
+  widgets_spinner_release(widgets->query.spinner);
+  set_preview_request_busy_state(widgets, false);
+  package_query_maybe_start_upgrade_indicator_refresh(widgets);
+
+  GError *error = nullptr;
+  gboolean success = g_task_propagate_boolean(task, &error);
+  if (!success || !td) {
+    const char *status_message = error && error->message ? error->message : _("Unable to prepare transaction preview.");
+    DNFUI_TRACE("Transaction preview request failed error=%s", status_message);
+    // A preview can fail because another process prepared an offline
+    // transaction while this window was open. Refresh the persistent cue.
+    pending_transaction_refresh_prepared_updates_indicator(widgets);
+    ui_helpers_set_status(widgets->query.status_label, status_message, "red");
+    transaction_dialogs_show_error_dialog(widgets,
+                                          _("Transaction Preview Failed"),
+                                          _("The transaction could not be prepared. Review the details below."),
+                                          status_message);
+    if (error) {
+      g_error_free(error);
+    }
+    return;
+  }
+
+  // A successful preview passed the offline-state guard, so any older
+  // prepared-update cue is stale (for example after external cleanup).
+  set_prepared_updates_indicator_visible(widgets, false);
+
+  if (td->preview.empty()) {
+    DNFUI_TRACE("Transaction preview request empty upgrade_all=%d install=%zu upgrade=%zu downgrade=%zu remove=%zu "
+                "reinstall=%zu path=%s",
+                td->request.upgrade_all ? 1 : 0,
+                td->request.install.size(),
+                td->request.upgrade.size(),
+                td->request.downgrade.size(),
+                td->request.remove.size(),
+                td->request.reinstall.size(),
+                td->transaction_path.c_str());
+    if (!td->transaction_path.empty()) {
+      transaction_service_client_release_request_async(td->transaction_path);
+      td->transaction_path.clear();
+    }
+    widgets->transaction_state.preview_transaction_path.clear();
+    const char *status_message = empty_preview_status_message(td->request);
+    const char *status_color = "green";
+    if (!td->preview.resolve_warnings.empty()) {
+      status_message = _("No package changes were prepared. The resolver reported a warning.");
+      status_color = "yellow";
+      transaction_dialogs_show_error_dialog(
+          widgets,
+          _("Transaction Preview Warning"),
+          _("No packages were changed. The package resolver reported the following warning:"),
+          td->preview.resolve_warnings,
+          "dialog-warning-symbolic");
+    }
+    ui_helpers_set_status(widgets->query.status_label, status_message, status_color);
+    return;
+  }
+
+  widgets->transaction_state.preview_transaction_path = std::move(td->transaction_path);
+  td->transaction_path.clear();
+  widgets->transaction_state.preview_upgrade_all = td->request.upgrade_all;
+  widgets->transaction_state.preview_requires_offline = td->preview.requires_offline;
+  DNFUI_TRACE("Transaction preview request ready upgrade_all=%d path=%s",
+              td->request.upgrade_all ? 1 : 0,
+              widgets->transaction_state.preview_transaction_path.c_str());
+  ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
+  transaction_dialogs_show_summary_dialog(
+      widgets, td->preview, start_apply_transaction, pending_transaction_cancel_service_preview);
+}
+
+// -----------------------------------------------------------------------------
+// Prepare the transaction preview on the worker thread.
+// -----------------------------------------------------------------------------
+static void
+on_preview_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
+{
+  PreviewTaskData *td = static_cast<PreviewTaskData *>(task_data);
+  std::string error;
+  bool ok = false;
+  if (td && td->request.upgrade_all) {
+    DNFUI_TRACE("Transaction preview worker start upgrade_all=1");
+    ok = transaction_service_client_preview_upgrade_all_request(
+        td->preview,
+        td->transaction_path,
+        error,
+        [td, cancellable](const TransactionKeyImportRequest &request) {
+          return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
+        },
+        cancellable);
+  } else if (td) {
+    DNFUI_TRACE("Transaction preview worker start upgrade_all=0 install=%zu upgrade=%zu downgrade=%zu remove=%zu "
+                "reinstall=%zu",
+                td->request.install.size(),
+                td->request.upgrade.size(),
+                td->request.downgrade.size(),
+                td->request.remove.size(),
+                td->request.reinstall.size());
+    if (!pending_transaction_validate_request(td->request, error)) {
+      ok = false;
+    } else {
+      ok = transaction_service_client_preview_request(
+          td->request,
+          td->preview,
+          td->transaction_path,
+          error,
+          [td, cancellable](const TransactionKeyImportRequest &request) {
+            return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
+          },
+          cancellable);
+    }
+  }
+
+  if (!ok) {
+    DNFUI_TRACE("Transaction preview worker failed error=%s", error.c_str());
+    g_task_return_new_error(task,
+                            G_IO_ERROR,
+                            G_IO_ERROR_FAILED,
+                            "%s",
+                            error.empty() ? _("Unable to prepare transaction preview.") : error.c_str());
+    return;
+  }
+
+  td->preview.identify_additional_removals(td->request.remove);
+  DNFUI_TRACE("Transaction preview worker done path=%s empty=%d",
+              td ? td->transaction_path.c_str() : "",
+              td && td->preview.empty() ? 1 : 0);
+  g_task_return_boolean(task, TRUE);
+}
+
+// -----------------------------------------------------------------------------
 // Prepare a service-backed transaction preview and show the confirmation dialog.
 // -----------------------------------------------------------------------------
 static void
@@ -759,143 +902,10 @@ start_preview_request(MainWindowUiState *widgets, TransactionRequest request)
   td->request = std::move(request);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
-  GTask *task = widgets_task_new_for_main_window_ui_state(
-      widgets, c, +[](GObject *, GAsyncResult *res, gpointer user_data) {
-        GTask *task = G_TASK(res);
-        MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-        PreviewTaskData *td = static_cast<PreviewTaskData *>(g_task_get_task_data(task));
-
-        if (widgets_task_should_skip_completion(task, widgets)) {
-          return;
-        }
-
-        widgets_spinner_release(widgets->query.spinner);
-        set_preview_request_busy_state(widgets, false);
-        package_query_maybe_start_upgrade_indicator_refresh(widgets);
-
-        GError *error = nullptr;
-        gboolean success = g_task_propagate_boolean(task, &error);
-        if (!success || !td) {
-          const char *status_message =
-              error && error->message ? error->message : _("Unable to prepare transaction preview.");
-          DNFUI_TRACE("Transaction preview request failed error=%s", status_message);
-          // A preview can fail because another process prepared an offline
-          // transaction while this window was open. Refresh the persistent cue.
-          pending_transaction_refresh_prepared_updates_indicator(widgets);
-          ui_helpers_set_status(widgets->query.status_label, status_message, "red");
-          transaction_dialogs_show_error_dialog(widgets,
-                                                _("Transaction Preview Failed"),
-                                                _("The transaction could not be prepared. Review the details below."),
-                                                status_message);
-          if (error) {
-            g_error_free(error);
-          }
-          return;
-        }
-
-        // A successful preview passed the offline-state guard, so any older
-        // prepared-update cue is stale (for example after external cleanup).
-        set_prepared_updates_indicator_visible(widgets, false);
-
-        if (td->preview.empty()) {
-          DNFUI_TRACE(
-              "Transaction preview request empty upgrade_all=%d install=%zu upgrade=%zu downgrade=%zu remove=%zu "
-              "reinstall=%zu path=%s",
-              td->request.upgrade_all ? 1 : 0,
-              td->request.install.size(),
-              td->request.upgrade.size(),
-              td->request.downgrade.size(),
-              td->request.remove.size(),
-              td->request.reinstall.size(),
-              td->transaction_path.c_str());
-          if (!td->transaction_path.empty()) {
-            transaction_service_client_release_request_async(td->transaction_path);
-            td->transaction_path.clear();
-          }
-          widgets->transaction_state.preview_transaction_path.clear();
-          const char *status_message = empty_preview_status_message(td->request);
-          const char *status_color = "green";
-          if (!td->preview.resolve_warnings.empty()) {
-            status_message = _("No package changes were prepared. The resolver reported a warning.");
-            status_color = "yellow";
-            transaction_dialogs_show_error_dialog(
-                widgets,
-                _("Transaction Preview Warning"),
-                _("No packages were changed. The package resolver reported the following warning:"),
-                td->preview.resolve_warnings,
-                "dialog-warning-symbolic");
-          }
-          ui_helpers_set_status(widgets->query.status_label, status_message, status_color);
-          return;
-        }
-
-        widgets->transaction_state.preview_transaction_path = std::move(td->transaction_path);
-        td->transaction_path.clear();
-        widgets->transaction_state.preview_upgrade_all = td->request.upgrade_all;
-        widgets->transaction_state.preview_requires_offline = td->preview.requires_offline;
-        DNFUI_TRACE("Transaction preview request ready upgrade_all=%d path=%s",
-                    td->request.upgrade_all ? 1 : 0,
-                    widgets->transaction_state.preview_transaction_path.c_str());
-        ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
-        transaction_dialogs_show_summary_dialog(
-            widgets, td->preview, start_apply_transaction, pending_transaction_cancel_service_preview);
-      });
+  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_preview_task_finished);
 
   g_task_set_task_data(task, td, preview_task_data_free);
-  g_task_run_in_thread(
-      task, +[](GTask *task, gpointer, gpointer task_data, GCancellable *cancellable) {
-        PreviewTaskData *td = static_cast<PreviewTaskData *>(task_data);
-        std::string error;
-        bool ok = false;
-        if (td && td->request.upgrade_all) {
-          DNFUI_TRACE("Transaction preview worker start upgrade_all=1");
-          ok = transaction_service_client_preview_upgrade_all_request(
-              td->preview,
-              td->transaction_path,
-              error,
-              [td, cancellable](const TransactionKeyImportRequest &request) {
-                return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
-              },
-              cancellable);
-        } else if (td) {
-          DNFUI_TRACE("Transaction preview worker start upgrade_all=0 install=%zu upgrade=%zu downgrade=%zu remove=%zu "
-                      "reinstall=%zu",
-                      td->request.install.size(),
-                      td->request.upgrade.size(),
-                      td->request.downgrade.size(),
-                      td->request.remove.size(),
-                      td->request.reinstall.size());
-          if (!pending_transaction_validate_request(td->request, error)) {
-            ok = false;
-          } else {
-            ok = transaction_service_client_preview_request(
-                td->request,
-                td->preview,
-                td->transaction_path,
-                error,
-                [td, cancellable](const TransactionKeyImportRequest &request) {
-                  return transaction_dialogs_confirm_key_import(td->widgets, request, cancellable);
-                },
-                cancellable);
-          }
-        }
-
-        if (!ok) {
-          DNFUI_TRACE("Transaction preview worker failed error=%s", error.c_str());
-          g_task_return_new_error(task,
-                                  G_IO_ERROR,
-                                  G_IO_ERROR_FAILED,
-                                  "%s",
-                                  error.empty() ? _("Unable to prepare transaction preview.") : error.c_str());
-          return;
-        }
-
-        td->preview.identify_additional_removals(td->request.remove);
-        DNFUI_TRACE("Transaction preview worker done path=%s empty=%d",
-                    td ? td->transaction_path.c_str() : "",
-                    td && td->preview.empty() ? 1 : 0);
-        g_task_return_boolean(task, TRUE);
-      });
+  g_task_run_in_thread(task, on_preview_task);
 
   g_object_unref(task);
   g_object_unref(c);
