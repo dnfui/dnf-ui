@@ -22,6 +22,10 @@ void pending_transaction_refresh_pending_tab(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 void pending_transaction_update_apply_label(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
+// Return the label for marking or unmarking an install-side action.
+// -----------------------------------------------------------------------------
+const char *pending_transaction_install_action_label(const PendingTransactionSelectionActions &actions);
+// -----------------------------------------------------------------------------
 // Update the selected package action labels from one resolved action state.
 // -----------------------------------------------------------------------------
 void pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,

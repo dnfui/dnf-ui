@@ -8,6 +8,7 @@
 #include "i18n.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_controller.hpp"
+#include "ui/transaction/pending_transaction_view.hpp"
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
 
@@ -93,24 +94,7 @@ pending_transaction_show_context_menu(GtkWidget *anchor,
   // while remove and reinstall use the installed row.
   // Keep the running app visible in the table, but block context-menu actions
   // that would modify the package currently owning this executable.
-  const char *install_label = nullptr;
-  if (actions.install_is_pending) {
-    if (actions.rows.install_is_upgrade) {
-      install_label = _("Unmark Upgrade");
-    } else if (actions.rows.install_is_downgrade) {
-      install_label = _("Unmark Downgrade");
-    } else {
-      install_label = _("Unmark Install");
-    }
-  } else {
-    if (actions.rows.install_is_upgrade) {
-      install_label = _("Mark for Upgrade");
-    } else if (actions.rows.install_is_downgrade) {
-      install_label = _("Mark for Downgrade");
-    } else {
-      install_label = _("Mark for Install");
-    }
-  }
+  const char *install_label = pending_transaction_install_action_label(actions);
   const char *remove_label = actions.remove_is_pending ? _("Unmark Removal") : _("Mark for Removal");
   const char *reinstall_label = actions.reinstall_is_pending ? _("Unmark Reinstall") : _("Mark for Reinstall");
 
