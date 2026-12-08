@@ -21,7 +21,6 @@
 #include "ui/common/widgets_internal.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
-#include <atomic>
 #include <gtk/gtk.h>
 #include <memory>
 
@@ -44,8 +43,8 @@ static const char *base_repo_state_trace_name(BaseRepoState state);
 #endif
 
 struct InstalledRefreshState {
-  // True while the periodic installed refresh task is running.
-  std::atomic<bool> running { false };
+  // True from task start until completion, accessed only on the GTK thread.
+  bool running = false;
   // GTK source ID for the periodic refresh timer. Zero means no timer is registered.
   guint source_id = 0;
 };
@@ -140,10 +139,11 @@ start_installed_refresh_task(void)
     return;
   }
 
-  if (g_installed_refresh_state.running.exchange(true)) {
+  if (g_installed_refresh_state.running) {
     DNFUI_TRACE("Installed package refresh skipped because the previous refresh is still running");
     return;
   }
+  g_installed_refresh_state.running = true;
 
   // A successful installed-state refresh can observe package changes that do
   // not rebuild the shared Base. Drop cached search rows now so older workers

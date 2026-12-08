@@ -14,7 +14,7 @@
 // -----------------------------------------------------------------------------
 void repository_refresh_on_button_clicked(GtkButton *, gpointer user_data);
 // -----------------------------------------------------------------------------
-// Return true while the repository refresh worker is running.
+// Return true from task start until completion, on the GTK thread.
 // -----------------------------------------------------------------------------
 bool repository_refresh_is_running();
 // -----------------------------------------------------------------------------

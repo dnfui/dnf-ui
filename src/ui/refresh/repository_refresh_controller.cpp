@@ -23,7 +23,6 @@
 #include "ui/common/widgets_internal.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
-#include <atomic>
 #include <memory>
 
 namespace {
@@ -31,8 +30,8 @@ namespace {
 constexpr const char *kTaskStartedAtUsKey = "dnfui-task-started-at-us";
 
 struct RepositoryRefreshOperation {
-  // Prevent starting more than one repository refresh task at the same time.
-  std::atomic<bool> running { false };
+  // True from task start until completion, accessed only on the GTK thread.
+  bool running = false;
   // Cancels dnf5daemon refresh and BaseManager rebuild work.
   GCancellable *operation_cancellable = nullptr;
   // Tracks whether this operation acquired the shared spinner.
@@ -54,12 +53,12 @@ struct RepositoryRefreshPhaseLabelUpdate {
 }
 
 // -----------------------------------------------------------------------------
-// Return true while the repository refresh worker is running.
+// Return true from task start until completion, on the GTK thread.
 // -----------------------------------------------------------------------------
 bool
 repository_refresh_is_running()
 {
-  return repository_refresh.running.load(std::memory_order_relaxed);
+  return repository_refresh.running;
 }
 
 // -----------------------------------------------------------------------------
@@ -378,10 +377,9 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  bool expected = false;
   // Only the first click may start a refresh task.
   // While it is running, the button asks the daemon and Base rebuild to stop.
-  if (!repository_refresh.running.compare_exchange_strong(expected, true)) {
+  if (repository_refresh.running) {
     if (repository_refresh.operation_cancellable && !repository_refresh_is_stopping()) {
       DNFUI_TRACE("Repository refresh stop requested from button");
       repository_refresh_cancel_active();
@@ -396,6 +394,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
     }
     return;
   }
+  repository_refresh.running = true;
 
   // Once a rebuild starts, stop serving cached search results so the UI does
   // not reuse rows from repository state that is changing.
