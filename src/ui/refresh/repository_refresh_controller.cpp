@@ -33,10 +33,8 @@ constexpr const char *kTaskStartedAtUsKey = "dnfui-task-started-at-us";
 struct RepositoryRefreshOperation {
   // Prevent starting more than one repository refresh task at the same time.
   std::atomic<bool> running { false };
-  // Cancels dnf5daemon calls made by the refresh worker.
+  // Cancels dnf5daemon refresh and BaseManager rebuild work.
   GCancellable *operation_cancellable = nullptr;
-  // Cancels BaseManager repository rebuild work.
-  std::shared_ptr<std::atomic<bool>> cancel_requested;
   // Tracks whether this operation acquired the shared spinner.
   bool spinner_owned = false;
 };
@@ -44,7 +42,6 @@ struct RepositoryRefreshOperation {
 RepositoryRefreshOperation repository_refresh;
 
 struct RepositoryRefreshTaskData {
-  std::shared_ptr<std::atomic<bool>> cancel_requested;
   GCancellable *operation_cancellable = nullptr;
   GtkLabel *progress_label = nullptr;
 };
@@ -71,7 +68,7 @@ repository_refresh_is_running()
 bool
 repository_refresh_is_stopping()
 {
-  return repository_refresh.cancel_requested && repository_refresh.cancel_requested->load(std::memory_order_relaxed);
+  return g_cancellable_is_cancelled(repository_refresh.operation_cancellable);
 }
 
 // -----------------------------------------------------------------------------
@@ -81,9 +78,6 @@ repository_refresh_is_stopping()
 void
 repository_refresh_cancel_active()
 {
-  if (repository_refresh.cancel_requested) {
-    repository_refresh.cancel_requested->store(true, std::memory_order_relaxed);
-  }
   if (repository_refresh.operation_cancellable) {
     g_cancellable_cancel(repository_refresh.operation_cancellable);
   }
@@ -172,7 +166,6 @@ repository_refresh_finish_operation(MainWindowUiState *widgets)
     g_object_unref(repository_refresh.operation_cancellable);
     repository_refresh.operation_cancellable = nullptr;
   }
-  repository_refresh.cancel_requested.reset();
   repository_refresh.running = false;
 }
 
@@ -255,10 +248,8 @@ repository_refresh_on_force_rebuild_task(GTask *task, gpointer, gpointer task_da
     auto progress_callback = [refresh_data](const std::string &message) {
       queue_repository_refresh_phase_label(refresh_data ? refresh_data->progress_label : nullptr, message);
     };
-    BaseRepoState refresh_state =
-        BaseManager::instance().rebuild(BaseRefreshMode::FORCE_METADATA_CHECK,
-                                        refresh_data ? refresh_data->cancel_requested : nullptr,
-                                        progress_callback);
+    BaseRepoState refresh_state = BaseManager::instance().rebuild(
+        BaseRefreshMode::FORCE_METADATA_CHECK, operation_cancellable, progress_callback);
     DNFUI_TRACE("Repository refresh worker done state=%d", static_cast<int>(refresh_state));
     // GTask completion transfers this heap value back to the GTK thread.
     // The force refresh completion handler deletes it after reading the result.
@@ -389,7 +380,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   // Only the first click may start a refresh task.
   // While it is running, the button asks the daemon and Base rebuild to stop.
   if (!repository_refresh.running.compare_exchange_strong(expected, true)) {
-    if (repository_refresh.cancel_requested && !repository_refresh.cancel_requested->load(std::memory_order_relaxed)) {
+    if (repository_refresh.operation_cancellable && !repository_refresh_is_stopping()) {
       DNFUI_TRACE("Repository refresh stop requested from button");
       repository_refresh_cancel_active();
       repository_refresh_set_button_idle(widgets);
@@ -424,9 +415,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   GTask *task =
       widgets_task_new_for_main_window_ui_state(widgets, c, repository_refresh_on_force_rebuild_task_finished);
   repository_refresh.operation_cancellable = g_cancellable_new();
-  repository_refresh.cancel_requested = std::make_shared<std::atomic<bool>>(false);
   auto *refresh_data = new RepositoryRefreshTaskData;
-  refresh_data->cancel_requested = repository_refresh.cancel_requested;
   refresh_data->operation_cancellable = G_CANCELLABLE(g_object_ref(repository_refresh.operation_cancellable));
   if (widgets->window_state.query_duration_label) {
     refresh_data->progress_label = GTK_LABEL(g_object_ref(widgets->window_state.query_duration_label));

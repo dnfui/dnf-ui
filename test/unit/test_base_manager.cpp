@@ -82,7 +82,8 @@ TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock"
 {
   ProviderRepositoryFixture fixture;
   auto &manager = BaseManager::instance();
-  auto cancel_requested = std::make_shared<std::atomic<bool>>(false);
+  auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  GCancellable *cancel_requested = cancellable.get();
   std::promise<void> rebuild_started;
   auto started = rebuild_started.get_future();
   std::future<bool> rebuild;
@@ -107,12 +108,15 @@ TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock"
 
     REQUIRE(started.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
     REQUIRE(rebuild.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout);
-    cancel_requested->store(true, std::memory_order_relaxed);
+    g_cancellable_cancel(cancel_requested);
     cancelled_status = rebuild.wait_for(std::chrono::seconds(2));
   }
 
   REQUIRE(cancelled_status == std::future_status::ready);
   REQUIRE(rebuild.get());
+  REQUIRE_THROWS_AS(manager.acquire_read(cancel_requested), BaseOperationCancelled);
+  REQUIRE_THROWS_AS(manager.acquire_filelists_read(cancel_requested), BaseOperationCancelled);
+  REQUIRE_THROWS_AS(manager.rebuild(BaseRefreshMode::NORMAL, cancel_requested), BaseOperationCancelled);
   REQUIRE(manager.current_generation() == original_generation);
   {
     auto read = manager.acquire_read();

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <gio/gio.h>
 #include <libdnf5/base/base.hpp>
 
 // Request repository file-list metadata before the Base loads enabled repositories.
@@ -111,12 +112,14 @@ class BaseManager {
   BaseRead acquire_read();
   // -----------------------------------------------------------------------------
   // Return serialized read access, stopping while waiting or initializing Base.
+  // The caller keeps the cancellable alive until the call returns.
   // -----------------------------------------------------------------------------
-  BaseRead acquire_read(std::shared_ptr<std::atomic<bool>> cancel_requested);
+  BaseRead acquire_read(GCancellable *cancellable);
   // -----------------------------------------------------------------------------
   // Return serialized access to a temporary Base with repository file lists.
+  // The caller keeps the cancellable alive until the call returns.
   // -----------------------------------------------------------------------------
-  TemporaryBaseRead acquire_filelists_read(std::shared_ptr<std::atomic<bool>> cancel_requested);
+  TemporaryBaseRead acquire_filelists_read(GCancellable *cancellable);
   // -----------------------------------------------------------------------------
   // Build a temporary Base that includes repository changelog metadata.
   // -----------------------------------------------------------------------------
@@ -149,9 +152,10 @@ class BaseManager {
 
   // -----------------------------------------------------------------------------
   // Rebuild the cached Base from repository metadata with fallback.
+  // The caller keeps the cancellable alive until the call returns.
   // -----------------------------------------------------------------------------
   BaseRepoState rebuild(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
-                        std::shared_ptr<std::atomic<bool>> cancel_requested = nullptr,
+                        GCancellable *cancellable = nullptr,
                         BaseProgressCallback progress_callback = {});
   // -----------------------------------------------------------------------------
   // Drop the cached Base so the next backend operation rebuilds it on demand.
@@ -195,7 +199,7 @@ class BaseManager {
   // -----------------------------------------------------------------------------
   // Initialize the cached Base when it has not been built yet.
   // -----------------------------------------------------------------------------
-  void ensure_base_initialized(std::shared_ptr<std::atomic<bool>> cancel_requested = nullptr);
+  void ensure_base_initialized(GCancellable *cancellable = nullptr);
 
   std::shared_ptr<libdnf5::Base> base_ptr;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;

@@ -13,7 +13,6 @@
 #include "i18n.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <map>
 #include <memory>
 #include <optional>
@@ -33,72 +32,6 @@
 #include <libdnf5/utils/patterns.hpp>
 
 namespace dnf_backend_internal {
-
-// -----------------------------------------------------------------------------
-// Bridge a GCancellable into the atomic token used by BaseManager.
-// GLib cancellation is signalled through GCancellable.
-// BaseManager cannot use that type directly, so query workers pass this small atomic flag instead.
-// -----------------------------------------------------------------------------
-class BaseCancelToken {
-  public:
-  explicit BaseCancelToken(GCancellable *cancellable)
-      : cancellable(cancellable)
-      , cancel_requested(std::make_shared<std::atomic<bool>>(package_query_cancelled(cancellable)))
-  {
-    if (cancellable) {
-      handler_id = g_cancellable_connect(cancellable, G_CALLBACK(on_cancelled), cancel_requested.get(), nullptr);
-    }
-  }
-
-  ~BaseCancelToken()
-  {
-    // Disconnect before the object is destroyed.
-    // Otherwise GLib could call back with a pointer to an atomic flag that no longer exists.
-    if (cancellable && handler_id != 0) {
-      g_cancellable_disconnect(cancellable, handler_id);
-    }
-  }
-
-  std::shared_ptr<std::atomic<bool>> token() const
-  {
-    return cancel_requested;
-  }
-
-  private:
-  // Runs on the thread that cancels the task and wakes BaseManager checks waiting for a package list operation to stop.
-  static void on_cancelled(GCancellable *, gpointer user_data)
-  {
-    auto *cancelled = static_cast<std::atomic<bool> *>(user_data);
-    if (cancelled) {
-      cancelled->store(true, std::memory_order_relaxed);
-    }
-  }
-
-  GCancellable *cancellable = nullptr;
-  gulong handler_id = 0;
-  // Shared with BaseManager while acquiring or initializing the shared Base.
-  std::shared_ptr<std::atomic<bool>> cancel_requested;
-};
-
-// -----------------------------------------------------------------------------
-// Return Base access for a query worker that can still be stopped.
-// -----------------------------------------------------------------------------
-static BaseRead
-acquire_interruptible_base_read(GCancellable *cancellable)
-{
-  BaseCancelToken cancel_token(cancellable);
-  return BaseManager::instance().acquire_read(cancel_token.token());
-}
-
-// -----------------------------------------------------------------------------
-// Keep file-list metadata separate from the Base used by ordinary package queries.
-// -----------------------------------------------------------------------------
-static TemporaryBaseRead
-acquire_interruptible_filelists_read(GCancellable *cancellable)
-{
-  BaseCancelToken cancel_token(cancellable);
-  return BaseManager::instance().acquire_filelists_read(cancel_token.token());
-}
 
 // -----------------------------------------------------------------------------
 // Keep the newest row for one package name and architecture tuple.
@@ -817,9 +750,9 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
       std::optional<TemporaryBaseRead> filelists_read;
       std::optional<BaseRead> normal_read;
       if (search_options.mode == DnfBackendSearchMode::FILES) {
-        filelists_read.emplace(acquire_interruptible_filelists_read(cancellable));
+        filelists_read.emplace(BaseManager::instance().acquire_filelists_read(cancellable));
       } else {
-        normal_read.emplace(acquire_interruptible_base_read(cancellable));
+        normal_read.emplace(BaseManager::instance().acquire_read(cancellable));
       }
       libdnf5::Base &base = filelists_read ? *filelists_read->base : normal_read->base;
       repo_state = filelists_read ? filelists_read->repo_state : normal_read->repo_state;
@@ -915,7 +848,7 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
   std::vector<PackageRow> unneeded_rows;
   {
     try {
-      auto read = acquire_interruptible_base_read(cancellable);
+      auto read = BaseManager::instance().acquire_read(cancellable);
       libdnf5::Base &base = read.base;
       const DnfBackendSearchOptions search_options {};
       installed = collect_installed_rows(base, cancellable, search_options);
@@ -1013,7 +946,7 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
   std::set<std::string> protected_names;
   {
     try {
-      auto read = acquire_interruptible_base_read(cancellable);
+      auto read = BaseManager::instance().acquire_read(cancellable);
       libdnf5::Base &base = read.base;
       const bool repo_metadata_available = read.repo_state != BaseRepoState::INSTALLED_ONLY;
 
@@ -1072,7 +1005,7 @@ dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::ve
   }
 
   try {
-    auto read = acquire_interruptible_base_read(cancellable);
+    auto read = BaseManager::instance().acquire_read(cancellable);
     libdnf5::Base &base = read.base;
     const std::set<std::string> installonly_nevras = collect_installonly_nevras(base, cancellable);
     if (package_query_cancelled(cancellable)) {
@@ -1119,7 +1052,7 @@ dnf_backend_refresh_reinstall_availability_interruptible(const std::vector<std::
 
   std::set<std::string> available_nevras;
   try {
-    auto read = acquire_interruptible_base_read(cancellable);
+    auto read = BaseManager::instance().acquire_read(cancellable);
     if (package_query_cancelled(cancellable)) {
       return;
     }

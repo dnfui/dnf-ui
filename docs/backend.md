@@ -109,9 +109,7 @@ Refreshing only one side could leave the table and the daemon using different re
 - repository refresh
 - package query workers waiting for the shared Base
 
-Repository refresh uses two cancellation paths.
-It passes a `GCancellable` to the dnf5daemon D-Bus calls, and it passes an atomic cancel flag into
-`BaseManager::rebuild`.
+Repository refresh passes the same `GCancellable` to the dnf5daemon D-Bus calls and `BaseManager::rebuild`.
 When the user presses Stop, the UI asks both the daemon call and the later UI Base rebuild to stop.
 The same cancellation path is used when the main window is closed during repository refresh.
 
@@ -119,8 +117,7 @@ This is cooperative cancellation.
 It cannot kill arbitrary libdnf or D-Bus work immediately, but stopped refresh work must not
 publish a partial replacement Base.
 
-Package query workers use `GCancellable`, because that is the normal GLib task cancellation type.
-`dnf_query.cpp` converts that into the same atomic flag before calling `BaseManager::acquire_read`.
+Package query workers pass their `GCancellable` directly to BaseManager.
 This lets a stopped search or package list task give up while it is waiting for the shared Base lock or while Base
 initialization is starting.
 

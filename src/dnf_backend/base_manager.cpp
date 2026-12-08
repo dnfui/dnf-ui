@@ -63,15 +63,6 @@ struct DownloadProgressState {
 };
 
 // -----------------------------------------------------------------------------
-// Return true when the caller has requested that a Base operation stop.
-// -----------------------------------------------------------------------------
-static bool
-base_operation_cancel_requested(const std::shared_ptr<std::atomic<bool>> &cancel_requested)
-{
-  return cancel_requested && cancel_requested->load(std::memory_order_relaxed);
-}
-
-// -----------------------------------------------------------------------------
 // Stop repository downloads when the caller cancels the rebuild and report real download progress when requested.
 // libdnf calls these methods while downloading repository metadata.
 // Returning ABORT tells libdnf to stop the current transfer.
@@ -79,9 +70,8 @@ base_operation_cancel_requested(const std::shared_ptr<std::atomic<bool>> &cancel
 // -----------------------------------------------------------------------------
 class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   public:
-  CancelableDownloadCallbacks(std::shared_ptr<std::atomic<bool>> cancel_requested,
-                              BaseProgressCallback progress_callback)
-      : cancel_requested(std::move(cancel_requested))
+  CancelableDownloadCallbacks(GCancellable *cancellable, BaseProgressCallback progress_callback)
+      : cancellable(cancellable)
       , progress_callback(std::move(progress_callback))
   {
   }
@@ -116,7 +106,8 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
     if (state && total_to_download > 0.0) {
       std::lock_guard<std::mutex> guard(downloads_mutex);
       if (active_downloads.find(state) == active_downloads.end()) {
-        return cancelled() ? libdnf5::repo::DownloadCallbacks::ABORT : libdnf5::repo::DownloadCallbacks::OK;
+        return g_cancellable_is_cancelled(cancellable) ? libdnf5::repo::DownloadCallbacks::ABORT
+                                                       : libdnf5::repo::DownloadCallbacks::OK;
       }
 
       int percent = static_cast<int>((downloaded * 100.0) / total_to_download);
@@ -131,7 +122,8 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
       }
     }
     emit_progress(progress_message);
-    return cancelled() ? libdnf5::repo::DownloadCallbacks::ABORT : libdnf5::repo::DownloadCallbacks::OK;
+    return g_cancellable_is_cancelled(cancellable) ? libdnf5::repo::DownloadCallbacks::ABORT
+                                                   : libdnf5::repo::DownloadCallbacks::OK;
   }
 
   int end(void *user_cb_data, TransferStatus status, const char *msg) override
@@ -161,7 +153,8 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
     if (msg && msg[0] != '\0') {
       emit_progress(msg);
     }
-    return cancelled() ? libdnf5::repo::DownloadCallbacks::ABORT : libdnf5::repo::DownloadCallbacks::OK;
+    return g_cancellable_is_cancelled(cancellable) ? libdnf5::repo::DownloadCallbacks::ABORT
+                                                   : libdnf5::repo::DownloadCallbacks::OK;
   }
 
   private:
@@ -169,7 +162,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   // NOTE: After Stop is pressed, libdnf may call several download callbacks before the load ends.
   void trace_cancel_once(const char *callback_name)
   {
-    if (!cancelled()) {
+    if (!g_cancellable_is_cancelled(cancellable)) {
       return;
     }
 
@@ -182,11 +175,6 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
     }
   }
 
-  bool cancelled() const
-  {
-    return base_operation_cancel_requested(cancel_requested);
-  }
-
   void emit_progress(const std::string &message)
   {
     if (progress_callback && !message.empty()) {
@@ -194,9 +182,8 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
     }
   }
 
-  // Shared with the UI task that owns this refresh.
-  // The button sets this flag, and the libdnf callback reads it from the worker thread.
-  std::shared_ptr<std::atomic<bool>> cancel_requested;
+  // Borrowed from the caller until repository loading finishes.
+  GCancellable *cancellable;
   BaseProgressCallback progress_callback;
   std::atomic<bool> cancel_trace_written { false };
   // libdnf gives the same pointer back to progress and end.
@@ -229,9 +216,9 @@ class DownloadCallbacksReset {
 // Throw when the caller has requested that a rebuild stop.
 // -----------------------------------------------------------------------------
 static void
-throw_if_base_operation_cancelled(const std::shared_ptr<std::atomic<bool>> &cancel_requested, const char *message)
+throw_if_base_operation_cancelled(GCancellable *cancellable, const char *message)
 {
-  if (base_operation_cancel_requested(cancel_requested)) {
+  if (g_cancellable_is_cancelled(cancellable)) {
     DNFUI_TRACE("BaseManager operation stop observed");
     throw BaseOperationCancelled(message ? message : "Base operation was cancelled.");
   }
@@ -241,9 +228,9 @@ throw_if_base_operation_cancelled(const std::shared_ptr<std::atomic<bool>> &canc
 // Throw when the caller has requested that a rebuild stop.
 // -----------------------------------------------------------------------------
 static void
-throw_if_rebuild_cancelled(const std::shared_ptr<std::atomic<bool>> &cancel_requested)
+throw_if_rebuild_cancelled(GCancellable *cancellable)
 {
-  throw_if_base_operation_cancelled(cancel_requested, "Repository refresh was cancelled.");
+  throw_if_base_operation_cancelled(cancellable, "Repository refresh was cancelled.");
 }
 
 // -----------------------------------------------------------------------------
@@ -401,7 +388,7 @@ expire_repository_metadata_cache(libdnf5::Base &base)
 // only trigger when this step fails for the full repo set.
 // -----------------------------------------------------------------------------
 static void
-load_repo_data(libdnf5::Base &base, RepoLoadMode mode, const std::shared_ptr<std::atomic<bool>> &cancel_requested)
+load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable)
 {
   auto repo_sack = base.get_repo_sack();
 
@@ -419,7 +406,7 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, const std::shared_ptr<std
   }
 #endif
 
-  throw_if_rebuild_cancelled(cancel_requested);
+  throw_if_rebuild_cancelled(cancellable);
   DNFUI_TRACE("BaseManager load repos start mode=%d", static_cast<int>(mode));
   if (mode == RepoLoadMode::SYSTEM_ONLY) {
     repo_sack->load_repos(libdnf5::repo::Repo::Type::SYSTEM);
@@ -427,7 +414,7 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, const std::shared_ptr<std
     repo_sack->load_repos();
   }
   DNFUI_TRACE("BaseManager load repos done mode=%d", static_cast<int>(mode));
-  throw_if_rebuild_cancelled(cancel_requested);
+  throw_if_rebuild_cancelled(cancellable);
 }
 
 } // namespace
@@ -438,7 +425,7 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, const std::shared_ptr<std
 static BuiltBase
 build_base_for_mode(RepoLoadMode mode,
                     BaseRefreshMode refresh_mode,
-                    const std::shared_ptr<std::atomic<bool>> &cancel_requested,
+                    GCancellable *cancellable,
                     BaseProgressCallback progress_callback,
                     bool load_changelog_metadata = false,
                     bool load_filelists_metadata = false)
@@ -446,22 +433,22 @@ build_base_for_mode(RepoLoadMode mode,
   BuiltBase result;
   DNFUI_TRACE(
       "BaseManager build base start mode=%d refresh=%d", static_cast<int>(mode), static_cast<int>(refresh_mode));
-  throw_if_rebuild_cancelled(cancel_requested);
+  throw_if_rebuild_cancelled(cancellable);
   result.base = create_configured_base(mode, load_changelog_metadata, load_filelists_metadata);
-  const bool has_download_callbacks = cancel_requested || static_cast<bool>(progress_callback);
+  const bool has_download_callbacks = cancellable || static_cast<bool>(progress_callback);
   if (has_download_callbacks) {
     result.base->set_download_callbacks(
-        std::make_unique<CancelableDownloadCallbacks>(cancel_requested, std::move(progress_callback)));
+        std::make_unique<CancelableDownloadCallbacks>(cancellable, std::move(progress_callback)));
   }
   std::optional<DownloadCallbacksReset> download_callbacks_reset;
   if (has_download_callbacks) {
     download_callbacks_reset.emplace(*result.base);
   }
   if (mode == RepoLoadMode::FULL && refresh_mode == BaseRefreshMode::FORCE_METADATA_CHECK) {
-    throw_if_rebuild_cancelled(cancel_requested);
+    throw_if_rebuild_cancelled(cancellable);
     expire_repository_metadata_cache(*result.base);
   }
-  load_repo_data(*result.base, mode, cancel_requested);
+  load_repo_data(*result.base, mode, cancellable);
   if (mode == RepoLoadMode::CACHE_ONLY_METADATA || mode == RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA) {
     result.repo_state = BaseRepoState::CACHED_METADATA;
   } else if (mode == RepoLoadMode::SYSTEM_ONLY) {
@@ -477,25 +464,25 @@ build_base_for_mode(RepoLoadMode mode,
 // Offline file searches require a complete cached file list.
 // -----------------------------------------------------------------------------
 static BuiltBase
-build_filelists_base(const std::shared_ptr<std::atomic<bool>> &cancel_requested)
+build_filelists_base(GCancellable *cancellable)
 {
   try {
-    return build_base_for_mode(RepoLoadMode::FULL, BaseRefreshMode::NORMAL, cancel_requested, {}, false, true);
+    return build_base_for_mode(RepoLoadMode::FULL, BaseRefreshMode::NORMAL, cancellable, {}, false, true);
   } catch (const BaseOperationCancelled &) {
     throw;
   } catch (const std::exception &error) {
-    throw_if_rebuild_cancelled(cancel_requested);
+    throw_if_rebuild_cancelled(cancellable);
     DNFUI_TRACE("BaseManager file search repo load failed, trying cached filelists: %s", error.what());
   }
 
   // Reuse file lists downloaded by this user before trying the system cache.
   for (const RepoLoadMode mode : { RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA, RepoLoadMode::CACHE_ONLY_METADATA }) {
     try {
-      return build_base_for_mode(mode, BaseRefreshMode::NORMAL, cancel_requested, {}, false, true);
+      return build_base_for_mode(mode, BaseRefreshMode::NORMAL, cancellable, {}, false, true);
     } catch (const BaseOperationCancelled &) {
       throw;
     } catch (const std::exception &cache_error) {
-      throw_if_rebuild_cancelled(cancel_requested);
+      throw_if_rebuild_cancelled(cancellable);
       DNFUI_TRACE(
           "BaseManager cached file search repo load failed mode=%d: %s", static_cast<int>(mode), cache_error.what());
     }
@@ -528,19 +515,19 @@ has_loaded_available_repo_metadata(libdnf5::Base &base)
 // -----------------------------------------------------------------------------
 static BuiltBase
 build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
-                                 std::shared_ptr<std::atomic<bool>> cancel_requested = nullptr,
+                                 GCancellable *cancellable = nullptr,
                                  BaseProgressCallback progress_callback = {},
                                  bool load_changelog_metadata = false)
 {
   try {
     return build_base_for_mode(
-        RepoLoadMode::FULL, refresh_mode, cancel_requested, progress_callback, load_changelog_metadata);
+        RepoLoadMode::FULL, refresh_mode, cancellable, progress_callback, load_changelog_metadata);
   } catch (const BaseOperationCancelled &) {
     // Stop is not a repo load failure. Do not continue into fallback modes.
     DNFUI_TRACE("BaseManager live repo load stopped before fallback");
     throw;
   } catch (const std::exception &repo_error) {
-    throw_if_rebuild_cancelled(cancel_requested);
+    throw_if_rebuild_cancelled(cancellable);
     DNFUI_TRACE("BaseManager load repos failed: %s", repo_error.what());
     dnfui_log(DnfuiLogLevel::WARNING,
               "Live repository load failed, retrying from cached metadata: " +
@@ -551,8 +538,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
          { RepoLoadMode::CACHE_ONLY_METADATA, RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA }) {
       const char *cache_source = mode == RepoLoadMode::CACHE_ONLY_METADATA ? "system" : "configured";
       try {
-        BuiltBase cached =
-            build_base_for_mode(mode, BaseRefreshMode::NORMAL, cancel_requested, {}, load_changelog_metadata);
+        BuiltBase cached = build_base_for_mode(mode, BaseRefreshMode::NORMAL, cancellable, {}, load_changelog_metadata);
         if (!has_loaded_available_repo_metadata(*cached.base)) {
           throw std::runtime_error("No enabled repository metadata was loaded from the cache.");
         }
@@ -564,7 +550,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
         DNFUI_TRACE("BaseManager cached repo load stopped before fallback");
         throw;
       } catch (const std::exception &cache_error) {
-        throw_if_rebuild_cancelled(cancel_requested);
+        throw_if_rebuild_cancelled(cancellable);
         dnfui_log(DnfuiLogLevel::WARNING,
                   std::string("Could not load repository metadata from the ") + cache_source +
                       " cache: " + libdnf5::format(cache_error, libdnf5::FormatDetailLevel::WithDomainAndName));
@@ -575,7 +561,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
     try {
       dnfui_log(DnfuiLogLevel::MESSAGE, "Repository metadata unavailable, loading installed packages only.");
       BuiltBase installed = build_base_for_mode(
-          RepoLoadMode::SYSTEM_ONLY, BaseRefreshMode::NORMAL, cancel_requested, {}, load_changelog_metadata);
+          RepoLoadMode::SYSTEM_ONLY, BaseRefreshMode::NORMAL, cancellable, {}, load_changelog_metadata);
       dnfui_log(DnfuiLogLevel::MESSAGE, "Loaded installed packages without repository metadata.");
       return installed;
     } catch (const BaseOperationCancelled &) {
@@ -669,7 +655,7 @@ BaseManager::acquire_read()
 // Return serialized read access, but stop if the caller cancels while waiting.
 // -----------------------------------------------------------------------------
 BaseRead
-BaseManager::acquire_read(std::shared_ptr<std::atomic<bool>> cancel_requested)
+BaseManager::acquire_read(GCancellable *cancellable)
 {
   // Keep the lock exclusive for the whole libdnf Base operation.
   // PackageQuery work can touch shared Base internals even when the caller only reads data.
@@ -678,16 +664,16 @@ BaseManager::acquire_read(std::shared_ptr<std::atomic<bool>> cancel_requested)
   // Use short try_lock waits so a package list worker can stop while another Base operation is still running.
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
-    throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
+    throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
     // Avoid busy waiting while another worker owns BaseManager.
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 
-  throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
+  throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
   if (!base_ptr) {
-    ensure_base_initialized(cancel_requested);
+    ensure_base_initialized(cancellable);
   }
-  throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
+  throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
   if (!base_ptr) {
     // Never return a null Base reference.
     throw std::runtime_error("DNF backend not initialized (Base is null).");
@@ -700,17 +686,17 @@ BaseManager::acquire_read(std::shared_ptr<std::atomic<bool>> cancel_requested)
 // Return serialized access to a temporary Base for file searches.
 // -----------------------------------------------------------------------------
 TemporaryBaseRead
-BaseManager::acquire_filelists_read(std::shared_ptr<std::atomic<bool>> cancel_requested)
+BaseManager::acquire_filelists_read(GCancellable *cancellable)
 {
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
-    throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
+    throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 
-  throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
-  BuiltBase filelists_base = build_filelists_base(cancel_requested);
-  throw_if_base_operation_cancelled(cancel_requested, "Package query was cancelled.");
+  throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
+  BuiltBase filelists_base = build_filelists_base(cancellable);
+  throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
 
   return TemporaryBaseRead(std::move(filelists_base.base), BaseGuard(std::move(lock)), filelists_base.repo_state);
 }
@@ -795,25 +781,22 @@ BaseManager::build_changelog_base()
 // Rebuild the cached Base after repository refresh or transaction work.
 // -----------------------------------------------------------------------------
 BaseRepoState
-BaseManager::rebuild(BaseRefreshMode refresh_mode,
-                     std::shared_ptr<std::atomic<bool>> cancel_requested,
-                     BaseProgressCallback progress_callback)
+BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, BaseProgressCallback progress_callback)
 {
   // Allow only one Base rebuild at a time.
   // Check Stop while waiting for another Base operation to release the lock.
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
-    throw_if_rebuild_cancelled(cancel_requested);
+    throw_if_rebuild_cancelled(cancellable);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 
-  throw_if_rebuild_cancelled(cancel_requested);
+  throw_if_rebuild_cancelled(cancellable);
 
   // Build the replacement first so a refresh failure does not discard the last usable Base.
   // Offline fallback keeps the UI query paths working from cached
   // metadata or, as a last resort, from the local rpmdb only.
-  BuiltBase rebuilt =
-      build_base_with_offline_fallback(refresh_mode, std::move(cancel_requested), std::move(progress_callback));
+  BuiltBase rebuilt = build_base_with_offline_fallback(refresh_mode, cancellable, std::move(progress_callback));
   if (!rebuilt.base) {
     throw std::runtime_error("Repository rebuild failed (Base is null).");
   }
@@ -888,10 +871,10 @@ BaseManager::build_initialized_system_only_base()
 // Create the shared Base while the caller holds the manager lock.
 // -----------------------------------------------------------------------------
 void
-BaseManager::ensure_base_initialized(std::shared_ptr<std::atomic<bool>> cancel_requested)
+BaseManager::ensure_base_initialized(GCancellable *cancellable)
 {
   if (!base_ptr) {
-    BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, std::move(cancel_requested));
+    BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, cancellable);
     base_ptr = built.base;
     repo_state = built.repo_state;
   }
