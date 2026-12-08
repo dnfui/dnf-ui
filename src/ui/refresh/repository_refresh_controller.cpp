@@ -283,12 +283,6 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   GError *error = nullptr;
   std::unique_ptr<BaseRepoState> refresh_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
 
-  if (!widgets || widgets->window_state.destroyed) {
-    repository_refresh_finish_operation(nullptr);
-    g_clear_error(&error);
-    return;
-  }
-
   repository_refresh_set_button_idle(widgets);
   repository_refresh_finish_operation(widgets);
   window_update_action_availability(widgets);
