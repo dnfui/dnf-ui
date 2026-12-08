@@ -29,11 +29,6 @@
 #include <memory>
 #include <string>
 
-struct MainWindowCleanupData {
-  std::shared_ptr<MainWindowUiState> widgets;
-  GCancellable *startup_cancellable = nullptr;
-};
-
 // -----------------------------------------------------------------------------
 // Function forward declarations
 // -----------------------------------------------------------------------------
@@ -44,8 +39,7 @@ static void connect_package_table_callbacks(MainWindowUiState *widgets);
 static void setup_css(MainWindowUiState *widgets);
 static void initialize_ui_state(MainWindowUiState *widgets);
 static void connect_signals(const AppWidgets *ui, MainWindowUiState *widgets);
-static void
-connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets, GCancellable *startup_cancellable);
+static void connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets);
 static void show_pending_quit_dialog(MainWindowUiState *widgets);
 static gboolean on_main_window_close_request(GtkWindow *window, gpointer user_data);
 
@@ -943,27 +937,20 @@ on_main_window_close_request(GtkWindow *window, gpointer user_data)
 // Connect window cleanup.
 // -----------------------------------------------------------------------------
 static void
-connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets, GCancellable *startup_cancellable)
+connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
 {
-  MainWindowCleanupData *cleanup_data = new MainWindowCleanupData();
-  cleanup_data->widgets = std::move(widgets);
-  cleanup_data->startup_cancellable = G_CANCELLABLE(g_object_ref(startup_cancellable));
+  auto *held_widgets = new std::shared_ptr<MainWindowUiState>(std::move(widgets));
 
   g_signal_connect(window,
                    "destroy",
                    G_CALLBACK(+[](GtkWidget *, gpointer data) {
-                     MainWindowCleanupData *cleanup_data = static_cast<MainWindowCleanupData *>(data);
-                     MainWindowUiState *widgets = cleanup_data ? cleanup_data->widgets.get() : nullptr;
-                     if (cleanup_data && cleanup_data->startup_cancellable) {
-                       g_cancellable_cancel(cleanup_data->startup_cancellable);
-                       g_object_unref(cleanup_data->startup_cancellable);
-                       cleanup_data->startup_cancellable = nullptr;
-                     }
-                     if (!widgets) {
-                       delete cleanup_data;
-                       return;
-                     }
+                     auto *held_widgets = static_cast<std::shared_ptr<MainWindowUiState> *>(data);
+                     MainWindowUiState *widgets = held_widgets->get();
                      widgets->window_state.destroyed = true;
+                     if (widgets->window_state.backend_warmup_source_id != 0) {
+                       g_source_remove(widgets->window_state.backend_warmup_source_id);
+                       widgets->window_state.backend_warmup_source_id = 0;
+                     }
                      transaction_history_close_window();
                      repository_view_close_window();
                      resource_monitor_close_window();
@@ -981,9 +968,9 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets, G
                      repository_refresh_cancel_active();
                      package_details_cancel_active_load(widgets->details_requests);
                      pending_transaction_invalidate_service_preview(widgets);
-                     delete cleanup_data;
+                     delete held_widgets;
                    }),
-                   cleanup_data);
+                   held_widgets);
 }
 
 // -----------------------------------------------------------------------------
@@ -998,18 +985,16 @@ main_window_create(GtkApplication *app)
   auto widgets = std::make_shared<MainWindowUiState>();
   main_window_build_layout(&ui, main_menu_create(), *widgets);
   connect_package_table_callbacks(widgets.get());
-  GCancellable *startup_cancellable = g_cancellable_new();
 
   setup_shortcuts(ui.window, GTK_WIDGET(widgets->query.entry), widgets.get());
   setup_css(widgets.get());
   initialize_ui_state(widgets.get());
   connect_signals(&ui, widgets.get());
-  connect_cleanup(ui.window, widgets, startup_cancellable);
+  connect_cleanup(ui.window, widgets);
 
   MainWindow main_window;
   main_window.window = ui.window;
   main_window.widgets = widgets.get();
-  main_window.startup_cancellable = startup_cancellable;
 
   return main_window;
 }

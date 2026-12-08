@@ -13,12 +13,10 @@ struct MainWindow {
   GtkWidget *window = nullptr;
   // Non-owning pointer used by startup code before window destruction.
   MainWindowUiState *widgets = nullptr;
-  // Caller owns this reference and should release it after scheduling startup work.
-  GCancellable *startup_cancellable = nullptr;
 };
 
 // -----------------------------------------------------------------------------
-// Build the main window and return its startup handles.
+// Build the main window and return its handles.
 // -----------------------------------------------------------------------------
 MainWindow main_window_create(GtkApplication *app);
 

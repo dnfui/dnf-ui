@@ -36,9 +36,7 @@ static void start_installed_refresh_task(void);
 static void
 on_installed_refresh_task(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable);
 static void on_installed_refresh_task_finished(GObject *source_object, GAsyncResult *result, gpointer user_data);
-static void startup_warmup_data_free(gpointer data);
 static gboolean start_backend_warmup_idle(gpointer user_data);
-static void start_backend_warmup_task(MainWindowUiState *widgets);
 static void on_backend_warmup_task(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable);
 static void on_backend_warmup_task_finished(GObject *source_object, GAsyncResult *result, gpointer user_data);
 #ifdef DNFUI_DEBUG_TRACE
@@ -59,11 +57,6 @@ static InstalledRefreshState g_installed_refresh_state;
 // refresh, spinner, or transaction state.
 static GtkWidget *g_main_window = nullptr;
 static MainWindowUiState *g_main_widgets = nullptr;
-
-struct StartupWarmupData {
-  MainWindowUiState *widgets = nullptr;
-  GCancellable *startup_cancellable = nullptr;
-};
 
 // -----------------------------------------------------------------------------
 // Bridge a GCancellable into the atomic token used by BaseManager.
@@ -257,46 +250,13 @@ on_installed_refresh_task_finished(GObject *, GAsyncResult *result, gpointer)
 }
 
 // -----------------------------------------------------------------------------
-// Start backend warm up after the first window show is out of the way.
-// -----------------------------------------------------------------------------
-static void
-startup_warmup_data_free(gpointer data)
-{
-  StartupWarmupData *warmup = static_cast<StartupWarmupData *>(data);
-  if (!warmup) {
-    return;
-  }
-  if (warmup->startup_cancellable) {
-    g_object_unref(warmup->startup_cancellable);
-  }
-  delete warmup;
-}
-
-// -----------------------------------------------------------------------------
 // Start backend warm up from the GTK idle queue.
 // -----------------------------------------------------------------------------
 static gboolean
 start_backend_warmup_idle(gpointer user_data)
 {
-  StartupWarmupData *warmup = static_cast<StartupWarmupData *>(user_data);
-  if (!warmup || !warmup->widgets || !warmup->startup_cancellable ||
-      g_cancellable_is_cancelled(warmup->startup_cancellable)) {
-    return G_SOURCE_REMOVE;
-  }
-  start_backend_warmup_task(warmup->widgets);
-
-  return G_SOURCE_REMOVE;
-}
-
-// -----------------------------------------------------------------------------
-// Start a quiet background task that warms up the shared DNF base.
-// -----------------------------------------------------------------------------
-static void
-start_backend_warmup_task(MainWindowUiState *widgets)
-{
-  if (!widgets || !widgets->window_state.backend_warmup_label) {
-    return;
-  }
+  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  widgets->window_state.backend_warmup_source_id = 0;
 
   DNFUI_TRACE("Backend warm up task start");
   gtk_widget_set_visible(GTK_WIDGET(widgets->window_state.backend_warmup_label), TRUE);
@@ -307,6 +267,8 @@ start_backend_warmup_task(MainWindowUiState *widgets)
       widgets, widgets->window_state.backend_warmup_cancellable, on_backend_warmup_task_finished);
   g_task_run_in_thread(task, on_backend_warmup_task);
   g_object_unref(task);
+
+  return G_SOURCE_REMOVE;
 }
 
 // -----------------------------------------------------------------------------
@@ -424,11 +386,8 @@ activate(GtkApplication *app, gpointer)
   pending_transaction_refresh_prepared_updates_indicator(main_window.widgets);
 
   // Warm up the shared backend after the window is on screen
-  StartupWarmupData *warmup = new StartupWarmupData();
-  warmup->widgets = main_window.widgets;
-  warmup->startup_cancellable = G_CANCELLABLE(g_object_ref(main_window.startup_cancellable));
-  g_idle_add_full(G_PRIORITY_LOW, start_backend_warmup_idle, warmup, startup_warmup_data_free);
-  g_object_unref(main_window.startup_cancellable);
+  main_window.widgets->window_state.backend_warmup_source_id =
+      g_idle_add_full(G_PRIORITY_LOW, start_backend_warmup_idle, main_window.widgets, nullptr);
 }
 
 // -----------------------------------------------------------------------------

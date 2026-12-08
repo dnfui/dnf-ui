@@ -49,6 +49,8 @@ struct MainWindowState {
   uint64_t prepared_updates_revision = 0;
   // Passive bottom-bar label showing how long the last package query took.
   GtkLabel *query_duration_label = nullptr;
+  // Idle source for backend warm up, zero once the callback starts.
+  guint backend_warmup_source_id = 0;
   // Cancellable owned by the startup backend warm up task.
   GCancellable *backend_warmup_cancellable = nullptr;
   // Set when the main window is being destroyed.
