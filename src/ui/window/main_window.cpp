@@ -40,7 +40,7 @@ struct MainWindowCleanupData {
 static GtkWidget *create_window(GtkApplication *app);
 static gboolean toggle_stateful_window_action(GtkWidget *widget, const char *action_name);
 static void setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets);
-static void initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets);
+static void connect_package_table_callbacks(MainWindowUiState *widgets);
 static void setup_css(MainWindowUiState *widgets);
 static void initialize_ui_state(MainWindowUiState *widgets);
 static void connect_signals(const AppWidgets *ui, MainWindowUiState *widgets);
@@ -275,18 +275,11 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 }
 
 // -----------------------------------------------------------------------------
-// Store the remaining window widget handles in MainWindowUiState
-// Kept alive by the main window cleanup data and running UI tasks
+// Connect package table interactions to the application controllers.
 // -----------------------------------------------------------------------------
 static void
-initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
+connect_package_table_callbacks(MainWindowUiState *widgets)
 {
-  widgets->table.list_scroller = GTK_SCROLLED_WINDOW(ui->scrolled_list);
-  widgets->table.quick_filter_bar = GTK_SEARCH_BAR(ui->quick_filter_bar);
-  widgets->table.quick_filter_entry = GTK_SEARCH_ENTRY(ui->quick_filter_entry);
-  widgets->results.inner_paned = GTK_PANED(ui->inner_paned);
-  widgets->table.count_label = GTK_LABEL(ui->count_label);
-
   widgets->table.callbacks.selection_changed = [widgets](const PackageTableRow *row) {
     if (row) {
       package_selection_select(widgets, *row);
@@ -301,19 +294,6 @@ initialize_main_window_widgets(const AppWidgets *ui, MainWindowUiState *widgets)
       [widgets](GtkWidget *anchor, const PackageTableRow &row, double x, double y) {
         pending_transaction_show_context_menu(anchor, widgets, row, x, y);
       };
-
-  widgets->transaction_widgets.install_button = GTK_BUTTON(ui->install_button);
-  widgets->transaction_widgets.remove_button = GTK_BUTTON(ui->remove_button);
-  widgets->transaction_widgets.reinstall_button = GTK_BUTTON(ui->reinstall_button);
-  widgets->transaction_widgets.upgrade_all_button = GTK_BUTTON(ui->upgrade_all_button);
-  widgets->transaction_widgets.mark_listed_upgrades_button = GTK_BUTTON(ui->mark_listed_upgrades_button);
-  widgets->transaction_widgets.apply_button = GTK_BUTTON(ui->apply_button);
-  widgets->transaction_widgets.clear_pending_button = GTK_BUTTON(ui->clear_pending_button);
-  widgets->transaction_widgets.pending_list = GTK_LIST_BOX(ui->pending_list);
-
-  widgets->window_state.prepared_updates_banner = ui->prepared_updates_banner;
-  widgets->window_state.backend_warmup_label = GTK_LABEL(ui->warmup_label);
-  widgets->window_state.query_duration_label = GTK_LABEL(ui->query_duration_label);
 }
 
 // -----------------------------------------------------------------------------
@@ -737,17 +717,27 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    G_CALLBACK(package_query_on_list_upgradeable_button_clicked),
                    widgets);
 
-  g_signal_connect(ui->install_button, "clicked", G_CALLBACK(pending_transaction_on_install_button_clicked), widgets);
+  g_signal_connect(widgets->transaction_widgets.install_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_install_button_clicked),
+                   widgets);
 
-  g_signal_connect(
-      ui->reinstall_button, "clicked", G_CALLBACK(pending_transaction_on_reinstall_button_clicked), widgets);
+  g_signal_connect(widgets->transaction_widgets.reinstall_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_reinstall_button_clicked),
+                   widgets);
 
-  g_signal_connect(ui->remove_button, "clicked", G_CALLBACK(pending_transaction_on_remove_button_clicked), widgets);
+  g_signal_connect(widgets->transaction_widgets.remove_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_remove_button_clicked),
+                   widgets);
 
-  g_signal_connect(
-      ui->upgrade_all_button, "clicked", G_CALLBACK(pending_transaction_on_upgrade_all_button_clicked), widgets);
+  g_signal_connect(widgets->transaction_widgets.upgrade_all_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_upgrade_all_button_clicked),
+                   widgets);
 
-  g_signal_connect(ui->mark_listed_upgrades_button,
+  g_signal_connect(widgets->transaction_widgets.mark_listed_upgrades_button,
                    "clicked",
                    G_CALLBACK(pending_transaction_on_mark_listed_upgrades_button_clicked),
                    widgets);
@@ -763,17 +753,22 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
 
   g_signal_connect(widgets->query.entry, "activate", G_CALLBACK(package_query_on_search_button_clicked), widgets);
   g_signal_connect(
-      ui->quick_filter_entry, "changed", G_CALLBACK(package_table_on_quick_filter_changed), &widgets->table);
-  g_signal_connect(ui->quick_filter_bar,
+      widgets->table.quick_filter_entry, "changed", G_CALLBACK(package_table_on_quick_filter_changed), &widgets->table);
+  g_signal_connect(widgets->table.quick_filter_bar,
                    "notify::search-mode-enabled",
                    G_CALLBACK(package_table_on_quick_filter_mode_changed),
                    &widgets->table);
   g_signal_connect(
       widgets->query.history_list, "row-activated", G_CALLBACK(package_query_on_history_row_activated), widgets);
 
-  g_signal_connect(ui->apply_button, "clicked", G_CALLBACK(pending_transaction_on_apply_button_clicked), widgets);
-  g_signal_connect(
-      ui->clear_pending_button, "clicked", G_CALLBACK(pending_transaction_on_clear_pending_button_clicked), widgets);
+  g_signal_connect(widgets->transaction_widgets.apply_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_apply_button_clicked),
+                   widgets);
+  g_signal_connect(widgets->transaction_widgets.clear_pending_button,
+                   "clicked",
+                   G_CALLBACK(pending_transaction_on_clear_pending_button_clicked),
+                   widgets);
 
   g_signal_connect(widgets->query.refresh_button, "clicked", G_CALLBACK(repository_refresh_on_button_clicked), widgets);
 
@@ -1001,8 +996,8 @@ main_window_create(GtkApplication *app)
   ui.window = create_window(app);
 
   auto widgets = std::make_shared<MainWindowUiState>();
-  main_window_build_layout(&ui, main_menu_create(), widgets->results.details, widgets->query);
-  initialize_main_window_widgets(&ui, widgets.get());
+  main_window_build_layout(&ui, main_menu_create(), *widgets);
+  connect_package_table_callbacks(widgets.get());
   GCancellable *startup_cancellable = g_cancellable_new();
 
   setup_shortcuts(ui.window, GTK_WIDGET(widgets->query.entry), widgets.get());

@@ -8,8 +8,7 @@
 
 #include "test_gtk_utils.hpp"
 #include "ui/common/ui_helpers.hpp"
-#include "ui/details/package_details_view.hpp"
-#include "ui/package_query/package_query_view.hpp"
+#include "ui/common/widgets.hpp"
 #include "ui/window/main_window_layout.hpp"
 
 #include <memory>
@@ -38,8 +37,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   g_object_get(settings, "gtk-overlay-scrolling", &restore.value, nullptr);
   g_object_set(settings, "gtk-overlay-scrolling", overlay_scrolling, nullptr);
 
-  PackageDetailsView details;
-  PackageQueryView query;
+  MainWindowUiState widgets;
   AppWidgets ui;
   std::unique_ptr<GtkWindow, decltype(&gtk_window_destroy)> window(GTK_WINDOW(gtk_window_new()), gtk_window_destroy);
   ui.window = GTK_WIDGET(window.get());
@@ -47,13 +45,22 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   GMenu *menu_model = g_menu_new();
   GtkWidget *menu_bar = gtk_popover_menu_bar_new_from_model(G_MENU_MODEL(menu_model));
   g_object_unref(menu_model);
-  main_window_build_layout(&ui, menu_bar, details, query);
+  main_window_build_layout(&ui, menu_bar, widgets);
 
-  gtk_label_set_text(GTK_LABEL(gtk_check_button_get_child(query.latest_checkbox)),
+  REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.install_button));
+  REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.apply_button));
+  REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.clear_pending_button));
+  REQUIRE(GTK_IS_SCROLLED_WINDOW(widgets.table.list_scroller));
+  REQUIRE(GTK_IS_LABEL(widgets.table.count_label));
+
+  gtk_label_set_text(GTK_LABEL(gtk_check_button_get_child(widgets.query.latest_checkbox)),
                      "Version la plus récente uniquement");
-  ui_helpers_set_icon_button(GTK_BUTTON(ui.install_button), "list-add-symbolic", "Marquer pour installation");
-  ui_helpers_set_icon_button(GTK_BUTTON(ui.apply_button), "system-run-symbolic", "Appliquer les transactions");
-  ui_helpers_set_icon_button(GTK_BUTTON(ui.clear_pending_button), "edit-clear-symbolic", "Effacer les transactions");
+  ui_helpers_set_icon_button(
+      widgets.transaction_widgets.install_button, "list-add-symbolic", "Marquer pour installation");
+  ui_helpers_set_icon_button(
+      widgets.transaction_widgets.apply_button, "system-run-symbolic", "Appliquer les transactions");
+  ui_helpers_set_icon_button(
+      widgets.transaction_widgets.clear_pending_button, "edit-clear-symbolic", "Effacer les transactions");
 
   constexpr int compact_width = 400;
   constexpr int compact_height = 260;
@@ -66,13 +73,13 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK(minimum_width <= compact_width);
   CHECK(minimum_height <= compact_height);
 
-  GtkWidget *scroller = gtk_widget_get_ancestor(GTK_WIDGET(query.entry), GTK_TYPE_SCROLLED_WINDOW);
+  GtkWidget *scroller = gtk_widget_get_ancestor(GTK_WIDGET(widgets.query.entry), GTK_TYPE_SCROLLED_WINDOW);
   REQUIRE(scroller != nullptr);
   GtkWidget *viewport = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroller));
   REQUIRE(GTK_IS_VIEWPORT(viewport));
   CHECK(gtk_viewport_get_scroll_to_focus(GTK_VIEWPORT(viewport)));
-  CHECK_FALSE(gtk_widget_is_ancestor(ui.scrolled_list, scroller));
-  CHECK_FALSE(gtk_widget_is_ancestor(ui.count_label, scroller));
+  CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.list_scroller), scroller));
+  CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.count_label), scroller));
 
   GtkAdjustment *horizontal = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroller));
   GtkAdjustment *vertical = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
