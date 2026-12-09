@@ -193,9 +193,9 @@ package_query_drop_cached_base_async(GCancellable *cancellable, bool trim_when_e
       cancellable,
       [](GObject *source, GAsyncResult *, gpointer) { g_application_release(G_APPLICATION(source)); },
       nullptr);
-  g_task_set_task_data(task, new bool(trim_when_empty), [](gpointer p) { delete static_cast<bool *>(p); });
+  g_task_set_task_data(task, GINT_TO_POINTER(trim_when_empty), nullptr);
   g_task_run_in_thread(task, [](GTask *task, gpointer, gpointer task_data, GCancellable *cancellable) {
-    const bool trim_when_empty = *static_cast<const bool *>(task_data);
+    const bool trim_when_empty = GPOINTER_TO_INT(task_data) != 0;
     BaseManager::instance().drop_cached_base(cancellable, trim_when_empty);
     g_task_return_boolean(task, TRUE);
   });
