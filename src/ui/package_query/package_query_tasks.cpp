@@ -72,6 +72,7 @@ struct PackageListTaskData {
   gint64 started_at_us;
   DnfBackendSearchOptions options;
   bool unneeded_only = false;
+  std::vector<PackageRow> packages;
 };
 
 struct UpgradeablePackageListResult {
@@ -220,17 +221,19 @@ package_query_drop_cached_base_async(GCancellable *cancellable, bool trim_when_e
 // Query installed packages on a worker thread.
 // -----------------------------------------------------------------------------
 static void
-on_list_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
+on_list_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
 
   try {
-    const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
-    auto *results = new std::vector<PackageRow>(
-        td && td->unneeded_only ? dnf_backend_get_unneeded_package_rows_interruptible(cancellable)
-                                : dnf_backend_get_installed_package_rows_interruptible(cancellable));
+    auto *td = static_cast<PackageListTaskData *>(task_data);
+    if (td->unneeded_only) {
+      td->packages = dnf_backend_get_unneeded_package_rows_interruptible(cancellable);
+    } else {
+      td->packages = dnf_backend_get_installed_package_rows_interruptible(cancellable);
+    }
     // Let GTask free results if completion is skipped or cancelled.
-    g_task_return_pointer(task, results, [](gpointer p) { delete static_cast<std::vector<PackageRow> *>(p); });
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
@@ -244,7 +247,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
+  auto *td = static_cast<PackageListTaskData *>(g_task_get_task_data(task));
   const bool unneeded_only = td && td->unneeded_only;
   const PackageListRequestKind request_kind =
       unneeded_only ? PackageListRequestKind::LIST_UNNEEDED : PackageListRequestKind::LIST_INSTALLED;
@@ -265,8 +268,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 
   GError *error = nullptr;
-  std::unique_ptr<std::vector<PackageRow>> packages(
-      static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
@@ -275,17 +277,17 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     package_query_end_package_list_request(widgets, td->request_id, request_kind);
   }
 
-  if (packages) {
+  if (loaded && td) {
     package_query_set_displayed_query_kind(
         widgets, unneeded_only ? DisplayedPackageQueryKind::LIST_UNNEEDED : DisplayedPackageQueryKind::LIST_INSTALLED);
 
     // Fill the package table and update status.
-    const size_t count = package_query_show_result_rows(widgets, std::move(*packages));
+    const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
     std::string msg = unneeded_only
         ? dnfui_i18n_format_count(count, "Found %zu unneeded package.", "Found %zu unneeded packages.")
         : dnfui_i18n_format_count(count, "Found %zu installed package.", "Found %zu installed packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, "green");
-    package_query_show_duration_label(widgets, query_title, td ? td->started_at_us : 0);
+    package_query_show_duration_label(widgets, query_title, td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {
     widgets->query_state.reload_selected_nevra.clear();
@@ -300,16 +302,14 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 // The result includes repository candidates and installed-only local RPMs.
 // -----------------------------------------------------------------------------
 static void
-on_list_packages_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
+on_list_packages_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
 
   try {
-    const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
-    const DnfBackendSearchOptions options = td ? td->options : DnfBackendSearchOptions {};
-    auto *results =
-        new std::vector<PackageRow>(dnf_backend_get_browse_package_rows_interruptible(options, cancellable));
-    g_task_return_pointer(task, results, [](gpointer p) { delete static_cast<std::vector<PackageRow> *>(p); });
+    auto *td = static_cast<PackageListTaskData *>(task_data);
+    td->packages = dnf_backend_get_browse_package_rows_interruptible(td->options, cancellable);
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
@@ -324,7 +324,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
+  auto *td = static_cast<PackageListTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
     if (td) {
@@ -339,8 +339,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 
   GError *error = nullptr;
-  std::unique_ptr<std::vector<PackageRow>> packages(
-      static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
@@ -349,13 +348,13 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_PACKAGES);
   }
 
-  if (packages) {
-    package_query_set_displayed_list_packages_query(widgets, td ? td->options.latest_only : true);
+  if (loaded && td) {
+    package_query_set_displayed_list_packages_query(widgets, td->options.latest_only);
 
-    const size_t count = package_query_show_result_rows(widgets, std::move(*packages));
+    const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
     std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, "green");
-    package_query_show_duration_label(widgets, _("List Packages"), td ? td->started_at_us : 0);
+    package_query_show_duration_label(widgets, _("List Packages"), td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {
     widgets->query_state.reload_selected_nevra.clear();
