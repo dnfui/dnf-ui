@@ -26,6 +26,9 @@ RUN dnf install -y \
     mesa-libGLES \
     dbus-daemon \
     dbus-glib \
+    xorg-x11-server-Xvfb \
+    xorg-x11-xauth \
+    gsettings-desktop-schemas \
     procps-ng \
     psmisc \
     valgrind \

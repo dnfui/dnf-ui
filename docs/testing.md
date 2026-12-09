@@ -107,6 +107,16 @@ DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
 
 These commands do not enable the opt-in tests that require real package or repository changes.
 
+Run both test suites in Docker, including GTK tests, without a host display:
+
+```sh
+make dockersetup
+make dockertest
+```
+
+The development image includes Xvfb. The test target requires a working display so GTK tests cannot silently skip.
+The real daemon and offline cached metadata tests remain separate targets.
+
 Run the offline cached metadata smoke tests separately:
 
 ```sh

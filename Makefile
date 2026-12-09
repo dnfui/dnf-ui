@@ -99,7 +99,7 @@ help:
 	@printf '%-36s %s\n' 'dockercli' 'Open a Docker shell with the backend CLI probe ready.'
 	@printf '%-36s %s\n' 'dockerrun' 'Run the desktop app in Docker.'
 	@printf '%-36s %s\n' 'dockerheaptrack' 'Profile desktop app heap allocations in Docker.'
-	@printf '%-36s %s\n' 'dockertest' 'Run the backend test suite in Docker.'
+	@printf '%-36s %s\n' 'dockertest' 'Run the backend and GTK test suites in Docker.'
 	@printf '%-36s %s\n' 'dockerrunoffline' 'Run the desktop app in Docker without networking.'
 	@printf '%-36s %s\n' 'dockerruncoldoffline' 'Run the desktop app in Docker without networking or repo cache.'
 	@printf '%-36s %s\n' 'dockerofflinetest' 'Run the Docker offline smoke tests.'
@@ -238,7 +238,7 @@ dockerrun:
 dockerheaptrack:
 	@HEAPTRACK=y FINAL= ASAN= THEME="$(THEME)" ./docker/docker_build.sh
 
-# Run the backend test suite in Docker:
+# Run the backend and GTK test suites in Docker:
 .PHONY: dockertest
 dockertest:
 	@$(CONTAINER_RUNTIME) run --rm \
@@ -251,7 +251,10 @@ dockertest:
 		-e DNFUI_MESON_BUILD_ROOT=/tmp/dnfui-build \
 		-v "$(CURDIR):/workspace" \
 		dnfui-dev \
-		bash -lc 'BUILD_DIR="$$(./utils/meson_build.sh build-dir)" && ./utils/meson_build.sh tests && "$$BUILD_DIR/test/dnfui-tests" "~[dnf5daemon]" "~[offline]"'
+		bash -lc './utils/meson_build.sh tests && \
+			DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
+			meson test -C /tmp/dnfui-build/$(MESON_BUILD_NAME) --verbose --print-errorlogs \
+			--test-args="~[dnf5daemon]~[offline]"'
 
 # Run the app in Docker with networking disabled:
 .PHONY: dockerrunoffline
