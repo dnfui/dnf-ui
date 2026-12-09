@@ -17,10 +17,8 @@
 #include "ui/package_table/package_table_view.hpp"
 #include "ui/package_table/package_table_status.hpp"
 
-#include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 // Task data for one package details load.
@@ -33,6 +31,7 @@ struct InfoTaskData {
   unsigned long long upgrade_download_size = 0;
   PackageDetailsContext details_context = PackageDetailsContext::INSTALLED_CONTEXT;
   uint64_t generation;
+  PackageInfoPresentation info;
 };
 
 // Details tabs that load only after the user opens them.
@@ -317,33 +316,26 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
 
   InfoTaskData *td = static_cast<InfoTaskData *>(task_data);
   try {
-    DNFUI_TRACE("Package info task start nevra=%s", td ? td->details_query_nevra.c_str() : "");
+    DNFUI_TRACE("Package info task start nevra=%s", td->details_query_nevra.c_str());
     const PackageRow *upgrade_row_override = nullptr;
-    if (td && td->upgrade_row_override.has_value()) {
+    if (td->upgrade_row_override.has_value()) {
       upgrade_row_override = &td->upgrade_row_override.value();
     }
 
-    PackageInfoPresentation info =
-        dnf_backend_get_package_info_presentation(td ? td->details_query_nevra : "",
-                                                  td ? td->details_context : PackageDetailsContext::INSTALLED_CONTEXT,
-                                                  upgrade_row_override,
-                                                  td ? td->upgrade_download_size : 0);
-    DNFUI_TRACE("Package info details loaded nevra=%s bytes=%zu",
-                td ? td->details_query_nevra.c_str() : "",
-                info.full_text.size());
+    td->info = dnf_backend_get_package_info_presentation(
+        td->details_query_nevra, td->details_context, upgrade_row_override, td->upgrade_download_size);
+    DNFUI_TRACE(
+        "Package info details loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->info.full_text.size());
 
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return_package_details_task_cancelled(task);
       return;
     }
 
-    DNFUI_TRACE("Package info task done nevra=%s", td ? td->details_query_nevra.c_str() : "");
-    g_task_return_pointer(
-        task, new PackageInfoPresentation(std::move(info)), +[](gpointer p) {
-          delete static_cast<PackageInfoPresentation *>(p);
-        });
+    DNFUI_TRACE("Package info task done nevra=%s", td->details_query_nevra.c_str());
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
-    DNFUI_TRACE("Package info task failed nevra=%s error=%s", td ? td->details_query_nevra.c_str() : "", e.what());
+    DNFUI_TRACE("Package info task failed nevra=%s error=%s", td->details_query_nevra.c_str(), e.what());
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
 }
@@ -363,8 +355,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 
   const InfoTaskData *td = static_cast<const InfoTaskData *>(g_task_get_task_data(task));
   GError *error = nullptr;
-  std::unique_ptr<PackageInfoPresentation> info(
-      static_cast<PackageInfoPresentation *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   if (!td) {
     g_clear_error(&error);
@@ -380,14 +371,14 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
     return;
   }
 
-  if (!info) {
+  if (!loaded) {
     ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error loading info."), "red");
     package_details_view_show_info_message(widgets->results.details, error ? error->message : _("Error loading info."));
     g_clear_error(&error);
     return;
   }
 
-  package_details_view_show_info(widgets->results.details, *info);
+  package_details_view_show_info(widgets->results.details, td->info);
 
   ui_helpers_set_status(widgets->query.status_label, _("Package info loaded."), "gray");
 
