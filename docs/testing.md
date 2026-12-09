@@ -107,7 +107,7 @@ DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
 
 These commands do not enable the opt-in tests that require real package or repository changes.
 
-Run both test suites in Docker, including GTK tests, without a host display:
+Build the application and backend CLI and run both test suites in Docker without a host display:
 
 ```sh
 make dockersetup
