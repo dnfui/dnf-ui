@@ -88,10 +88,6 @@ struct HistoryTaskUserData {
   std::shared_ptr<TransactionHistoryQuery> retired_query;
   gint64 started_at_us = 0;
   std::string duration_title;
-};
-
-struct HistoryTaskResult {
-  std::shared_ptr<TransactionHistoryQuery> query;
   TransactionHistoryPage page;
 };
 
@@ -139,15 +135,11 @@ history_release_query_on_worker(std::shared_ptr<TransactionHistoryQuery> query)
 // Release an unused task result without destroying its query on the GTK thread.
 // -----------------------------------------------------------------------------
 void
-history_task_result_free(gpointer data)
+history_task_data_free(gpointer data)
 {
-  auto *task_result = static_cast<HistoryTaskResult *>(data);
-  if (!task_result) {
-    return;
-  }
-
-  history_release_query_on_worker(std::move(task_result->query));
-  delete task_result;
+  auto *task_data = static_cast<HistoryTaskUserData *>(data);
+  history_release_query_on_worker(std::move(task_data->query));
+  delete task_data;
 }
 
 // -----------------------------------------------------------------------------
@@ -693,15 +685,11 @@ on_history_search_requested(gpointer user_data)
 // Load history rows on a worker thread.
 // -----------------------------------------------------------------------------
 void
-on_history_load_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
+on_history_load_task(GTask *task, gpointer, gpointer data, GCancellable *cancellable)
 {
-  auto *task_data = static_cast<HistoryTaskUserData *>(g_task_get_task_data(task));
-  const TransactionHistoryCursor cursor = task_data ? task_data->cursor : TransactionHistoryCursor {};
-  const TransactionHistoryFilter filter = task_data ? task_data->filter : TransactionHistoryFilter {};
-  std::shared_ptr<TransactionHistoryQuery> query = task_data ? std::move(task_data->query) : nullptr;
-  if (task_data) {
-    task_data->retired_query.reset();
-  }
+  auto *task_data = static_cast<HistoryTaskUserData *>(data);
+  std::shared_ptr<TransactionHistoryQuery> query = std::move(task_data->query);
+  task_data->retired_query.reset();
 
   if (cancellable && g_cancellable_is_cancelled(cancellable)) {
     g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("History load was cancelled."));
@@ -710,12 +698,12 @@ on_history_load_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
 
   try {
     if (!query) {
-      query = dnf_backend_create_transaction_history_query(filter, cancellable);
+      query = dnf_backend_create_transaction_history_query(task_data->filter, cancellable);
     }
-    TransactionHistoryPage page =
-        dnf_backend_list_transaction_history_page(query, cursor, kHistoryPackageRowsPerPage, cancellable);
-    auto *task_result = new HistoryTaskResult { std::move(query), std::move(page) };
-    g_task_return_pointer(task, task_result, history_task_result_free);
+    task_data->page =
+        dnf_backend_list_transaction_history_page(query, task_data->cursor, kHistoryPackageRowsPerPage, cancellable);
+    task_data->query = std::move(query);
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("History load was cancelled."));
@@ -737,27 +725,23 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
   auto *task_user_data = static_cast<HistoryTaskUserData *>(g_task_get_task_data(task));
   std::shared_ptr<TransactionHistoryWindowState> state = task_user_data ? task_user_data->state : nullptr;
   uint64_t load_id = task_user_data ? task_user_data->load_id : 0;
-  TransactionHistoryCursor requested_cursor = task_user_data ? task_user_data->cursor : TransactionHistoryCursor {};
-  TransactionHistoryFilter requested_filter = task_user_data ? task_user_data->filter : TransactionHistoryFilter {};
-  gint64 started_at_us = task_user_data ? task_user_data->started_at_us : 0;
-  std::string duration_title = task_user_data ? task_user_data->duration_title : "";
 
   if (!state || state->destroyed || load_id != state->load_id) {
     return;
   }
 
   history_set_loading(state, false);
-  history_show_duration_label(state, duration_title, started_at_us);
+  history_show_duration_label(state, task_user_data->duration_title, task_user_data->started_at_us);
 
   GError *error = nullptr;
-  auto *task_result = static_cast<HistoryTaskResult *>(g_task_propagate_pointer(task, &error));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   if (state->cancellable) {
     g_object_unref(state->cancellable);
     state->cancellable = nullptr;
   }
 
-  if (!task_result) {
+  if (!loaded) {
     if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
       std::string message = _("Failed to load transaction history.");
       message += " ";
@@ -770,19 +754,18 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
     return;
   }
 
-  state->query = std::move(task_result->query);
+  state->query = std::move(task_user_data->query);
   state->query_invalidated = false;
-  state->current_cursor = requested_cursor;
-  state->current_page = history_page_for_cursor(requested_cursor);
-  state->rows = std::move(task_result->page.rows);
-  state->next_cursor = task_result->page.next_cursor;
-  state->current_filter = requested_filter;
-  state->has_older_history = task_result->page.has_more;
+  state->current_cursor = task_user_data->cursor;
+  state->current_page = history_page_for_cursor(task_user_data->cursor);
+  state->rows = std::move(task_user_data->page.rows);
+  state->next_cursor = task_user_data->page.next_cursor;
+  state->current_filter = task_user_data->filter;
+  state->has_older_history = task_user_data->page.has_more;
   if (state->page_spin_button) {
     gtk_spin_button_set_value(state->page_spin_button, static_cast<double>(state->current_page));
   }
 
-  delete task_result;
   history_set_loading(state, false);
   history_render_rows(state);
 }
@@ -830,11 +813,12 @@ history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &state,
     std::move(retired_query),
     g_get_monotonic_time(),
     duration_title ? duration_title : _("Page"),
+    {},
   };
   // The task state already keeps the data needed by the worker.
   // Do not keep the window alive while a cancelled history load finishes.
   GTask *task = g_task_new(nullptr, state->cancellable, on_history_load_finished, nullptr);
-  g_task_set_task_data(task, task_user_data, [](gpointer p) { delete static_cast<HistoryTaskUserData *>(p); });
+  g_task_set_task_data(task, task_user_data, history_task_data_free);
   g_task_run_in_thread(task, on_history_load_task);
   g_object_unref(task);
 }
