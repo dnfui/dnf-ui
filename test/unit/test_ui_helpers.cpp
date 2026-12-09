@@ -452,15 +452,26 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
   GtkWidget *panel = package_details_view_create(view);
   g_object_ref_sink(panel);
 
+  auto wait_for_filter = [&view]() {
+    const gint64 deadline = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
+    while (gtk_filter_list_model_get_pending(view.filtered_files_model) > 0 && g_get_monotonic_time() < deadline) {
+      if (!g_main_context_iteration(nullptr, FALSE)) {
+        g_usleep(1000);
+      }
+    }
+    REQUIRE(gtk_filter_list_model_get_pending(view.filtered_files_model) == 0);
+  };
+
   package_details_view_show_files(view, { "/usr/bin/example", "/usr/share/example" }, "No files.");
-  gtk_filter_list_model_set_incremental(view.filtered_files_model, FALSE);
   gtk_editable_set_text(GTK_EDITABLE(view.files_search_entry), "bin");
   g_signal_emit_by_name(view.files_search_entry, "search-changed");
+  wait_for_filter();
   CHECK(g_list_model_get_n_items(G_LIST_MODEL(view.filtered_files_model)) == 1);
   CHECK(std::string(gtk_label_get_text(view.files_count_label)) ==
         dnfui_i18n_format_two_counts(1, 2, "%zu of %zu file", "%zu of %zu files"));
 
   package_details_view_show_files_message(view, "Loading files.");
+  wait_for_filter();
   CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.files_count_label)));
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.files_search_entry)));
   CHECK(std::string(gtk_editable_get_text(GTK_EDITABLE(view.files_search_entry))).empty());
