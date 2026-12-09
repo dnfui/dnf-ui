@@ -50,9 +50,6 @@ struct SearchTaskData {
   // Used to avoid storing rows back into a cache state the UI invalidated while the worker was still running.
   uint64_t cache_epoch;
   DnfBackendSearchOptions options;
-};
-
-struct SearchTaskResult {
   std::vector<PackageRow> packages;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
 };
@@ -588,29 +585,23 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 static void
 on_search_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
-  const SearchTaskData *td = static_cast<const SearchTaskData *>(task_data);
+  auto *td = static_cast<SearchTaskData *>(task_data);
   std::optional<QueryBackendBaseDropGuard> base_drop_guard;
-  if (!td || td->options.mode != DnfBackendSearchMode::FILES) {
+  if (td->options.mode != DnfBackendSearchMode::FILES) {
     base_drop_guard.emplace(cancellable);
   }
 
-  const std::string pattern = td ? td->term : "";
   try {
-    DNFUI_TRACE("Search task start request=%llu pattern=%s",
-                td ? static_cast<unsigned long long>(td->request_id) : 0,
-                pattern.c_str());
-    const DnfBackendSearchOptions search_options = td ? td->options : DnfBackendSearchOptions {};
-    auto results = std::make_unique<SearchTaskResult>();
-    results->packages =
-        dnf_backend_search_package_rows_interruptible(pattern, search_options, cancellable, &results->repo_state);
-    DNFUI_TRACE("Search task done request=%llu results=%zu",
-                td ? static_cast<unsigned long long>(td->request_id) : 0,
-                results->packages.size());
-    // Let GTask free results if completion is skipped or cancelled.
-    g_task_return_pointer(task, results.release(), [](gpointer p) { delete static_cast<SearchTaskResult *>(p); });
-  } catch (const std::exception &e) {
     DNFUI_TRACE(
-        "Search task failed request=%llu error=%s", td ? static_cast<unsigned long long>(td->request_id) : 0, e.what());
+        "Search task start request=%llu pattern=%s", static_cast<unsigned long long>(td->request_id), td->term.c_str());
+    td->packages = dnf_backend_search_package_rows_interruptible(td->term, td->options, cancellable, &td->repo_state);
+    DNFUI_TRACE("Search task done request=%llu results=%zu",
+                static_cast<unsigned long long>(td->request_id),
+                td->packages.size());
+    // Let GTask free results if completion is skipped or cancelled.
+    g_task_return_boolean(task, TRUE);
+  } catch (const std::exception &e) {
+    DNFUI_TRACE("Search task failed request=%llu error=%s", static_cast<unsigned long long>(td->request_id), e.what());
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
 }
@@ -623,7 +614,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const SearchTaskData *td = static_cast<const SearchTaskData *>(g_task_get_task_data(task));
+  auto *td = static_cast<SearchTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
     if (td) {
@@ -638,7 +629,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 
   GError *error = nullptr;
-  std::unique_ptr<SearchTaskResult> result(static_cast<SearchTaskResult *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
@@ -647,26 +638,24 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::SEARCH);
   }
 
-  if (result) {
-    const bool installed_only = result->repo_state == BaseRepoState::INSTALLED_ONLY;
-    const bool cached_metadata = result->repo_state == BaseRepoState::CACHED_METADATA;
+  if (loaded && td) {
+    const bool installed_only = td->repo_state == BaseRepoState::INSTALLED_ONLY;
+    const bool cached_metadata = td->repo_state == BaseRepoState::CACHED_METADATA;
     // Save rows so the same search can be shown faster next time.
     // Dropping the cached Base releases memory, but it does not make this result stale.
-    if (td && !td->cache_key.empty() && !installed_only) {
-      package_query_cache_store(td->cache_key, td->generation, td->cache_epoch, result->packages, cached_metadata);
+    if (!td->cache_key.empty() && !installed_only) {
+      package_query_cache_store(td->cache_key, td->generation, td->cache_epoch, td->packages, cached_metadata);
     }
 
-    if (td) {
-      package_query_set_displayed_search_query(widgets,
-                                               td->term,
-                                               td->options.search_in_description,
-                                               td->options.exact_match,
-                                               td->options.latest_only,
-                                               td->options.mode);
-    }
+    package_query_set_displayed_search_query(widgets,
+                                             td->term,
+                                             td->options.search_in_description,
+                                             td->options.exact_match,
+                                             td->options.latest_only,
+                                             td->options.mode);
 
     // Fill the package table and display the result count.
-    const size_t count = package_query_show_result_rows(widgets, std::move(result->packages));
+    const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
     std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
     if (installed_only) {
       msg += " ";
@@ -676,7 +665,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       msg += _("Using cached repository data. Results may differ from an online search.");
     }
     ui_helpers_set_status(widgets->query.status_label, msg, installed_only || cached_metadata ? "blue" : "green");
-    package_query_show_duration_label(widgets, _("Search"), td ? td->started_at_us : 0);
+    package_query_show_duration_label(widgets, _("Search"), td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {
     widgets->query_state.reload_selected_nevra.clear();
