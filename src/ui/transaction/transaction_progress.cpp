@@ -57,8 +57,9 @@ struct ProgressUpdateData {
 // Free data owned by one queued progress message.
 // -----------------------------------------------------------------------------
 static void
-progress_append_data_free(ProgressAppendData *data)
+progress_append_data_free(gpointer user_data)
 {
+  auto *data = static_cast<ProgressAppendData *>(user_data);
   if (!data) {
     return;
   }
@@ -71,8 +72,9 @@ progress_append_data_free(ProgressAppendData *data)
 // Free data owned by one queued progress update.
 // -----------------------------------------------------------------------------
 static void
-progress_update_data_free(ProgressUpdateData *data)
+progress_update_data_free(gpointer user_data)
 {
+  auto *data = static_cast<ProgressUpdateData *>(user_data);
   if (!data) {
     return;
   }
@@ -287,22 +289,22 @@ append_transaction_progress_line(TransactionProgressWindow *progress, const std:
   data->progress = transaction_progress_retain(progress);
   data->message = message;
 
-  g_main_context_invoke(
+  g_main_context_invoke_full(
       nullptr,
+      G_PRIORITY_DEFAULT,
       +[](gpointer user_data) -> gboolean {
         auto *data = static_cast<ProgressAppendData *>(user_data);
         TransactionProgressWindow *progress = data ? data->progress : nullptr;
 
         if (!progress || !progress->stage_label || !progress->buffer || !progress->view) {
-          progress_append_data_free(data);
           return G_SOURCE_REMOVE;
         }
 
         append_progress_line_on_main(progress, data->message.c_str());
-        progress_append_data_free(data);
         return G_SOURCE_REMOVE;
       },
-      data);
+      data,
+      progress_append_data_free);
 }
 
 // -----------------------------------------------------------------------------
@@ -339,21 +341,20 @@ transaction_progress_update(TransactionProgressWindow *progress, const Transacti
   data->progress = transaction_progress_retain(progress);
   data->update = update;
 
-  g_main_context_invoke(
+  g_main_context_invoke_full(
       nullptr,
+      G_PRIORITY_DEFAULT,
       +[](gpointer user_data) -> gboolean {
         auto *data = static_cast<ProgressUpdateData *>(user_data);
         TransactionProgressWindow *progress = data ? data->progress : nullptr;
 
         if (!progress || !progress->progress_bar || progress->finished) {
-          progress_update_data_free(data);
           return G_SOURCE_REMOVE;
         }
 
         if (!data->update.determinate || data->update.total == 0) {
           gtk_progress_bar_set_show_text(progress->progress_bar, FALSE);
           gtk_progress_bar_pulse(progress->progress_bar);
-          progress_update_data_free(data);
           return G_SOURCE_REMOVE;
         }
 
@@ -362,10 +363,10 @@ transaction_progress_update(TransactionProgressWindow *progress, const Transacti
         gtk_progress_bar_set_show_text(progress->progress_bar, TRUE);
         gtk_progress_bar_set_text(progress->progress_bar, nullptr);
         gtk_progress_bar_set_fraction(progress->progress_bar, std::clamp(fraction, 0.0, 1.0));
-        progress_update_data_free(data);
         return G_SOURCE_REMOVE;
       },
-      data);
+      data,
+      progress_update_data_free);
 }
 
 // -----------------------------------------------------------------------------
