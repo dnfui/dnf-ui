@@ -470,10 +470,9 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 
   GError *error = nullptr;
-  // repository_refresh_on_rebuild_task() returns the refreshed Base state as a pointer.
-  std::unique_ptr<BaseRepoState> refresh_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
+  const bool refreshed = g_task_propagate_boolean(task, &error);
 
-  if (!refresh_state) {
+  if (!refreshed) {
 #ifdef DNFUI_DEBUG_TRACE
     if (rebuild_started_at_us) {
       DNFUI_TRACE("Post-apply Base rebuild failed elapsed_ms=%lld", elapsed_ms_since(*rebuild_started_at_us));

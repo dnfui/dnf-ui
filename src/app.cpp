@@ -22,7 +22,6 @@
 #include "upgrade/daemon_upgrade_state.hpp"
 
 #include <gtk/gtk.h>
-#include <memory>
 
 // -----------------------------------------------------------------------------
 // Function forward declarations
@@ -244,8 +243,7 @@ on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellabl
       return;
     }
     BaseRepoState repo_state = BaseManager::instance().current_repo_state();
-    g_task_return_pointer(
-        task, new BaseRepoState(repo_state), [](gpointer p) { delete static_cast<BaseRepoState *>(p); });
+    g_task_return_int(task, static_cast<int>(repo_state));
   } catch (const std::exception &e) {
     if (g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Backend warm up was cancelled."));
@@ -281,7 +279,7 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   }
 
   GError *error = nullptr;
-  std::unique_ptr<BaseRepoState> repo_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
+  const gssize state = g_task_propagate_int(task, &error);
 
   if (error && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
     DNFUI_TRACE("Backend warm up task cancelled");
@@ -292,10 +290,11 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   if (error) {
     DNFUI_TRACE("Backend warm up task failed: %s", error->message);
   } else {
-    DNFUI_TRACE("Backend warm up task done: %s", base_repo_state_trace_name(*repo_state));
-    if (*repo_state == BaseRepoState::LIVE_METADATA) {
+    const BaseRepoState repo_state = static_cast<BaseRepoState>(state);
+    DNFUI_TRACE("Backend warm up task done: %s", base_repo_state_trace_name(repo_state));
+    if (repo_state == BaseRepoState::LIVE_METADATA) {
       ui_helpers_set_status(widgets->query.status_label, _("Ready. Repository metadata loaded."), "gray");
-    } else if (*repo_state == BaseRepoState::CACHED_METADATA) {
+    } else if (repo_state == BaseRepoState::CACHED_METADATA) {
       ui_helpers_set_status(widgets->query.status_label, _("Ready. Using cached repository metadata."), "blue");
     } else {
       ui_helpers_set_status(widgets->query.status_label, _("Ready. Showing installed packages only."), "blue");

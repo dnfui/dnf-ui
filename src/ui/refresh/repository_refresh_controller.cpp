@@ -23,8 +23,6 @@
 #include "ui/common/widgets_internal.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
-#include <memory>
-
 namespace {
 
 struct RepositoryRefreshOperation {
@@ -188,12 +186,9 @@ repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable
 {
   try {
     dnfui_log(DnfuiLogLevel::MESSAGE, "Reloading package data after the transaction.");
-    BaseRepoState refresh_state = BaseManager::instance().rebuild();
+    BaseManager::instance().rebuild();
     dnfui_log(DnfuiLogLevel::MESSAGE, "Package data reloaded after the transaction.");
-    // GTask completion transfers this heap value back to the GTK thread.
-    // The caller completion handler deletes it after reading the result.
-    g_task_return_pointer(
-        task, new BaseRepoState(refresh_state), [](gpointer p) { delete static_cast<BaseRepoState *>(p); });
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     dnfui_log(DnfuiLogLevel::ERROR, std::string("Post-transaction package data reload failed: ") + e.what());
     BaseManager::instance().drop_cached_base();
@@ -235,10 +230,7 @@ repository_refresh_on_force_rebuild_task(GTask *task, gpointer, gpointer task_da
     BaseRepoState refresh_state = BaseManager::instance().rebuild(
         BaseRefreshMode::FORCE_METADATA_CHECK, operation_cancellable, progress_callback);
     DNFUI_TRACE("Repository refresh worker done state=%d", static_cast<int>(refresh_state));
-    // GTask completion transfers this heap value back to the GTK thread.
-    // The force refresh completion handler deletes it after reading the result.
-    g_task_return_pointer(
-        task, new BaseRepoState(refresh_state), [](gpointer p) { delete static_cast<BaseRepoState *>(p); });
+    g_task_return_int(task, static_cast<int>(refresh_state));
   } catch (const BaseOperationCancelled &e) {
     DNFUI_TRACE("Repository refresh worker stopped: %s", e.what());
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_CANCELLED, e.what()));
@@ -264,7 +256,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   }
 
   GError *error = nullptr;
-  std::unique_ptr<BaseRepoState> refresh_state(static_cast<BaseRepoState *>(g_task_propagate_pointer(task, &error)));
+  const gssize state = g_task_propagate_int(task, &error);
 
   repository_refresh_set_button_idle(widgets);
   repository_refresh_finish_operation(widgets);
@@ -283,13 +275,14 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
     return;
   }
 
-  if (refresh_state) {
-    DNFUI_TRACE("Repository refresh completion done state=%d", static_cast<int>(*refresh_state));
+  if (state != -1) {
+    const BaseRepoState refresh_state = static_cast<BaseRepoState>(state);
+    DNFUI_TRACE("Repository refresh completion done state=%d", static_cast<int>(refresh_state));
     // Search caches are bound to the old Base generation and must be dropped
     // before the user can query against freshly refreshed repositories.
     package_query_clear_search_cache();
     bool cleared_upgradeable_table = package_query_clear_displayed_upgradeable_table(widgets);
-    if (*refresh_state == BaseRepoState::LIVE_METADATA) {
+    if (refresh_state == BaseRepoState::LIVE_METADATA) {
       if (cleared_upgradeable_table) {
         ui_helpers_set_status(widgets->query.status_label,
                               _("Repositories refreshed. Press List Upgradable to load updated upgrades."),
@@ -297,7 +290,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
       } else {
         ui_helpers_set_status(widgets->query.status_label, _("Repositories refreshed."), "green");
       }
-    } else if (*refresh_state == BaseRepoState::CACHED_METADATA) {
+    } else if (refresh_state == BaseRepoState::CACHED_METADATA) {
       ui_helpers_set_status(
           widgets->query.status_label, _("Live repo refresh failed. Using cached repository metadata."), "blue");
     } else {
@@ -307,7 +300,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
     if (!cleared_upgradeable_table) {
       package_query_reload_current_view(widgets);
     }
-    if (*refresh_state == BaseRepoState::LIVE_METADATA) {
+    if (refresh_state == BaseRepoState::LIVE_METADATA) {
       package_query_start_upgrade_indicator_refresh(widgets);
     }
   } else {
