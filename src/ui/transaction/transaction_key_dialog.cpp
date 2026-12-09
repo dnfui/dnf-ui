@@ -30,6 +30,15 @@ using KeyImportDialogStatePtr = std::shared_ptr<KeyImportDialogState>;
 constexpr const char *kKeyImportDialogStateKey = "dnfui-key-import-dialog-state";
 
 // -----------------------------------------------------------------------------
+// Release a reference to the key import dialog state.
+// -----------------------------------------------------------------------------
+static void
+key_import_dialog_state_free(gpointer data)
+{
+  delete static_cast<KeyImportDialogStatePtr *>(data);
+}
+
+// -----------------------------------------------------------------------------
 // Return repository key identities as text for the key import dialog.
 // -----------------------------------------------------------------------------
 static std::string
@@ -128,8 +137,8 @@ finish_key_import_dialog(GtkWindow *dialog, bool accepted)
 static gboolean
 destroy_key_import_dialog_on_main(gpointer user_data)
 {
-  std::unique_ptr<KeyImportDialogStatePtr> holder(static_cast<KeyImportDialogStatePtr *>(user_data));
-  KeyImportDialogStatePtr state = holder ? *holder : nullptr;
+  auto *holder = static_cast<KeyImportDialogStatePtr *>(user_data);
+  const KeyImportDialogStatePtr &state = *holder;
   GtkWindow *dialog = nullptr;
 
   if (state) {
@@ -154,7 +163,11 @@ key_import_dialog_cancelled(GCancellable *, gpointer user_data)
   auto *state_ptr = static_cast<KeyImportDialogStatePtr *>(user_data);
   KeyImportDialogStatePtr state = state_ptr ? *state_ptr : nullptr;
   complete_key_import_state(state, false);
-  g_main_context_invoke(nullptr, destroy_key_import_dialog_on_main, new KeyImportDialogStatePtr(state));
+  g_main_context_invoke_full(nullptr,
+                             G_PRIORITY_DEFAULT,
+                             destroy_key_import_dialog_on_main,
+                             new KeyImportDialogStatePtr(state),
+                             key_import_dialog_state_free);
 }
 
 // -----------------------------------------------------------------------------
@@ -163,8 +176,8 @@ key_import_dialog_cancelled(GCancellable *, gpointer user_data)
 static gboolean
 show_key_import_dialog_on_main(gpointer user_data)
 {
-  std::unique_ptr<KeyImportDialogStatePtr> holder(static_cast<KeyImportDialogStatePtr *>(user_data));
-  KeyImportDialogStatePtr state = holder ? *holder : nullptr;
+  auto *holder = static_cast<KeyImportDialogStatePtr *>(user_data);
+  const KeyImportDialogStatePtr &state = *holder;
   if (!state || !state->widgets || state->widgets->window_state.destroyed) {
     complete_key_import_state(state, false);
     return G_SOURCE_REMOVE;
@@ -193,9 +206,7 @@ show_key_import_dialog_on_main(gpointer user_data)
   }
 
   auto *dialog_state = new KeyImportDialogStatePtr(state);
-  g_object_set_data_full(G_OBJECT(dialog), kKeyImportDialogStateKey, dialog_state, [](gpointer p) {
-    delete static_cast<KeyImportDialogStatePtr *>(p);
-  });
+  g_object_set_data_full(G_OBJECT(dialog), kKeyImportDialogStateKey, dialog_state, key_import_dialog_state_free);
 
   bool destroy_dialog = false;
   {
@@ -310,19 +321,19 @@ transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
   state->widgets = widgets;
   state->request = request;
 
-  auto *cancel_data = new KeyImportDialogStatePtr(state);
   gulong cancel_handler_id = 0;
   if (cancellable) {
+    auto *cancel_data = new KeyImportDialogStatePtr(state);
     // GLib frees cancel_data when this handler is disconnected, or immediately if the task was already cancelled.
-    cancel_handler_id =
-        g_cancellable_connect(cancellable, G_CALLBACK(key_import_dialog_cancelled), cancel_data, [](gpointer p) {
-          delete static_cast<KeyImportDialogStatePtr *>(p);
-        });
-  } else {
-    delete cancel_data;
+    cancel_handler_id = g_cancellable_connect(
+        cancellable, G_CALLBACK(key_import_dialog_cancelled), cancel_data, key_import_dialog_state_free);
   }
 
-  g_main_context_invoke(nullptr, show_key_import_dialog_on_main, new KeyImportDialogStatePtr(state));
+  g_main_context_invoke_full(nullptr,
+                             G_PRIORITY_DEFAULT,
+                             show_key_import_dialog_on_main,
+                             new KeyImportDialogStatePtr(state),
+                             key_import_dialog_state_free);
 
   std::unique_lock<std::mutex> lock(state->mutex);
   state->condition.wait(lock, [&]() { return state->done; });
