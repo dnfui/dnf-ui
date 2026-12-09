@@ -102,6 +102,7 @@ struct ExactPackageReloadTaskData {
   uint64_t request_id;
   uint64_t generation;
   gint64 started_at_us;
+  std::vector<PackageRow> packages;
 };
 
 // -----------------------------------------------------------------------------
@@ -694,8 +695,7 @@ on_exact_package_reload_task(GTask *task, gpointer, gpointer task_data, GCancell
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
 
-  const ExactPackageReloadTaskData *td = static_cast<const ExactPackageReloadTaskData *>(task_data);
-  const std::string nevra = td ? td->nevra : "";
+  auto *td = static_cast<ExactPackageReloadTaskData *>(task_data);
 
   try {
     dnf_backend_refresh_installed_snapshot();
@@ -705,11 +705,11 @@ on_exact_package_reload_task(GTask *task, gpointer, gpointer task_data, GCancell
       return;
     }
 
-    auto *results = new std::vector<PackageRow>(dnf_backend_get_installed_package_rows_by_nevra(nevra));
-    if (results->empty()) {
-      *results = dnf_backend_get_available_package_rows_by_nevra(nevra);
+    td->packages = dnf_backend_get_installed_package_rows_by_nevra(td->nevra);
+    if (td->packages.empty()) {
+      td->packages = dnf_backend_get_available_package_rows_by_nevra(td->nevra);
     }
-    g_task_return_pointer(task, results, [](gpointer p) { delete static_cast<std::vector<PackageRow> *>(p); });
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
@@ -723,7 +723,7 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const ExactPackageReloadTaskData *td = static_cast<const ExactPackageReloadTaskData *>(g_task_get_task_data(task));
+  auto *td = static_cast<ExactPackageReloadTaskData *>(g_task_get_task_data(task));
   const std::string task_nevra = td ? td->nevra : "";
 
   if (widgets_task_should_skip_completion(task, widgets)) {
@@ -747,8 +747,7 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
   }
 
   GError *error = nullptr;
-  std::unique_ptr<std::vector<PackageRow>> packages(
-      static_cast<std::vector<PackageRow> *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   widgets_spinner_release(widgets->query);
 
@@ -756,14 +755,14 @@ on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer use
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
   }
 
-  if (packages) {
-    widgets->results.selected_nevra = packages->empty() ? "" : task_nevra;
-    const size_t count = packages->size();
+  if (loaded && td) {
+    widgets->results.selected_nevra = td->packages.empty() ? "" : task_nevra;
+    const size_t count = td->packages.size();
     package_table_fill_package_view(&widgets->table,
-                                    std::move(*packages),
+                                    std::move(td->packages),
                                     widgets->results.selected_nevra,
                                     count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
-    package_query_show_duration_label(widgets, _("Refresh"), td ? td->started_at_us : 0);
+    package_query_show_duration_label(widgets, _("Refresh"), td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {
     widgets->query_state.reload_selected_nevra.clear();
