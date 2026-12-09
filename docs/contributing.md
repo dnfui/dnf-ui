@@ -4,6 +4,8 @@ Contributions are welcome: bug reports, testing, translations, fixes, and docume
 Small focused patches are easier to understand and review.
 For a change, explain the problem, the solution, and how you tested it.
 
+See [Development principles](development-principles.md) for our approach to correctness, clarity and maintainability.
+
 ## Getting started
 
 On Fedora, run these commands from the repository root:
