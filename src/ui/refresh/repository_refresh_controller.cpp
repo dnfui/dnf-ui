@@ -32,8 +32,6 @@ struct RepositoryRefreshOperation {
   bool running = false;
   // Cancels dnf5daemon refresh and BaseManager rebuild work.
   GCancellable *operation_cancellable = nullptr;
-  // Tracks whether this operation acquired the shared spinner.
-  bool spinner_owned = false;
 };
 
 RepositoryRefreshOperation repository_refresh;
@@ -139,28 +137,14 @@ queue_repository_refresh_phase_label(GtkLabel *label, const std::string &message
 }
 
 // -----------------------------------------------------------------------------
-// Release the spinner slot owned by user-triggered repository refresh.
-// -----------------------------------------------------------------------------
-static void
-repository_refresh_release_spinner(MainWindowUiState *widgets)
-{
-  if (!repository_refresh.spinner_owned) {
-    return;
-  }
-
-  repository_refresh.spinner_owned = false;
-  if (widgets) {
-    widgets_spinner_release(widgets->query);
-  }
-}
-
-// -----------------------------------------------------------------------------
 // Release state owned by the current repository refresh operation.
 // -----------------------------------------------------------------------------
 static void
 repository_refresh_finish_operation(MainWindowUiState *widgets)
 {
-  repository_refresh_release_spinner(widgets);
+  if (widgets) {
+    widgets_spinner_release(widgets->query);
+  }
 
   if (repository_refresh.operation_cancellable) {
     g_object_unref(repository_refresh.operation_cancellable);
@@ -399,7 +383,6 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   package_query_clear_duration_label(widgets);
   ui_helpers_set_status(widgets->query.status_label, _("Refreshing repositories..."), "blue");
   widgets_spinner_acquire(widgets->query);
-  repository_refresh.spinner_owned = true;
   repository_refresh_set_button_stop(widgets);
   // Keep the query and preview controls aligned with the backend rebuild state
   // so the user cannot queue work that only waits behind the refresh.
