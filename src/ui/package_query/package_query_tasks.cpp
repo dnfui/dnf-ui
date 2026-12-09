@@ -20,7 +20,6 @@
 #include "ui/common/widgets_internal.hpp"
 
 #include <set>
-#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -72,26 +71,12 @@ struct PackageListTaskData {
   gint64 started_at_us;
   DnfBackendSearchOptions options;
   bool unneeded_only = false;
+  // List Upgradable uses these rows as optional metadata for the daemon targets.
   std::vector<PackageRow> packages;
-};
-
-struct UpgradeablePackageListResult {
   DaemonUpgradeRefreshOwner refresh_owner;
   std::vector<DaemonUpgradeTarget> targets;
-  std::vector<PackageRow> metadata_rows;
   bool package_state_changed = false;
 };
-
-// -----------------------------------------------------------------------------
-// Return a List Upgradable result that tells completion to show the retry message.
-// -----------------------------------------------------------------------------
-static void
-return_package_state_changed_result(GTask *task)
-{
-  auto *results = new UpgradeablePackageListResult;
-  results->package_state_changed = true;
-  g_task_return_pointer(task, results, [](gpointer p) { delete static_cast<UpgradeablePackageListResult *>(p); });
-}
 
 // Data passed to one exact selected-package reload task.
 // The selected NEVRA and generation are checked again before the table is updated.
@@ -368,9 +353,11 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 // Query packages that have available updates on a worker thread.
 // -----------------------------------------------------------------------------
 static void
-on_list_upgradeable_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
+on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
+  auto *td = static_cast<PackageListTaskData *>(task_data);
+  // Keep the refresh local until a result is ready to publish.
   DaemonUpgradeRefreshOwner refresh_owner;
 
   try {
@@ -394,9 +381,8 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer, GCancellable *cancella
       return;
     }
 
-    std::vector<DaemonUpgradeTarget> targets;
     std::string error;
-    if (!transaction_service_client_list_upgrade_targets(targets, error, cancellable)) {
+    if (!transaction_service_client_list_upgrade_targets(td->targets, error, cancellable)) {
       if (cancellable && g_cancellable_is_cancelled(cancellable)) {
         g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("List Upgradable was cancelled."));
         return;
@@ -408,33 +394,34 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer, GCancellable *cancella
     }
 #ifdef DNFUI_DEBUG_TRACE
     DNFUI_TRACE(
-        "Upgradable list task daemon targets=%zu elapsed_ms=%lld", targets.size(), elapsed_ms_since(started_at_us));
+        "Upgradable list task daemon targets=%zu elapsed_ms=%lld", td->targets.size(), elapsed_ms_since(started_at_us));
 #endif
 
     std::vector<std::string> target_nevras;
     std::vector<std::string> target_names;
-    for (const auto &target : targets) {
+    for (const auto &target : td->targets) {
       target_names.push_back(target.name);
       if (target.summary.empty()) {
         target_nevras.push_back(target.nevra.empty() ? target.full_nevra : target.nevra);
       }
     }
 
-    std::vector<PackageRow> metadata_rows;
     try {
       if (!target_nevras.empty()) {
-        metadata_rows = dnf_backend_get_available_package_metadata_by_nevras_interruptible(target_nevras, cancellable);
+        td->packages = dnf_backend_get_available_package_metadata_by_nevras_interruptible(target_nevras, cancellable);
       }
     } catch (const std::exception &) {
       // Metadata from libdnf5 is optional here. The dnf5daemon target remains
       // visible because it is the upgrade reported by the transaction service.
-      metadata_rows.clear();
+      td->packages.clear();
     }
 
     dnf_backend_refresh_reinstall_availability_interruptible(target_names, cancellable);
 
     if (dnf_backend_refresh_installed_snapshot()) {
-      return_package_state_changed_result(task);
+      // Return a List Upgradable result that tells completion to show the retry message.
+      td->package_state_changed = true;
+      g_task_return_boolean(task, TRUE);
       return;
     }
 
@@ -445,14 +432,11 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer, GCancellable *cancella
 
 #ifdef DNFUI_DEBUG_TRACE
     DNFUI_TRACE(
-        "Upgradable list task metadata=%zu total_ms=%lld", metadata_rows.size(), elapsed_ms_since(started_at_us));
+        "Upgradable list task metadata=%zu total_ms=%lld", td->packages.size(), elapsed_ms_since(started_at_us));
 #endif
 
-    auto *results = new UpgradeablePackageListResult;
-    results->refresh_owner = std::move(refresh_owner);
-    results->targets = std::move(targets);
-    results->metadata_rows = std::move(metadata_rows);
-    g_task_return_pointer(task, results, [](gpointer p) { delete static_cast<UpgradeablePackageListResult *>(p); });
+    td->refresh_owner = std::move(refresh_owner);
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     if (refresh_owner.id() != 0 && cancellable && g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("List Upgradable was cancelled."));
@@ -483,7 +467,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  const PackageListTaskData *td = static_cast<const PackageListTaskData *>(g_task_get_task_data(task));
+  auto *td = static_cast<PackageListTaskData *>(g_task_get_task_data(task));
 
   if (widgets_task_should_skip_completion(task, widgets)) {
     if (td) {
@@ -493,13 +477,12 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 
   GError *error = nullptr;
-  std::unique_ptr<UpgradeablePackageListResult> result(
-      static_cast<UpgradeablePackageListResult *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   if (td && td->generation != BaseManager::instance().current_generation()) {
-    if (result) {
-      DaemonUpgradeState::instance().abandon_refresh(result->refresh_owner.id());
-      result->refresh_owner.close();
+    if (loaded) {
+      DaemonUpgradeState::instance().abandon_refresh(td->refresh_owner.id());
+      td->refresh_owner.close();
     }
     g_clear_error(&error);
     package_query_finish_generation_rejected_request(widgets, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
@@ -513,27 +496,25 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::LIST_UPGRADEABLE);
   }
 
-  if (result) {
-    if (result->package_state_changed) {
-      DaemonUpgradeState::instance().abandon_refresh(result->refresh_owner.id());
-      result->refresh_owner.close();
+  if (loaded && td) {
+    if (td->package_state_changed) {
       package_query_show_upgrade_retry_status(widgets);
       return;
     }
 
     std::string publish_error;
     DaemonUpgradePublishResult publish_result =
-        DaemonUpgradeState::instance().publish_success(result->refresh_owner.id(), result->targets, publish_error);
+        DaemonUpgradeState::instance().publish_success(td->refresh_owner.id(), td->targets, publish_error);
     switch (publish_result) {
     case DaemonUpgradePublishResult::PUBLISHED:
       widgets->query_state.upgrade_indicator_refresh_pending = false;
       break;
     case DaemonUpgradePublishResult::REFRESH_NO_LONGER_ACTIVE:
-      result->refresh_owner.close();
+      td->refresh_owner.close();
       package_query_show_upgrade_retry_status(widgets);
       return;
     case DaemonUpgradePublishResult::CONFLICTING_TARGETS:
-      result->refresh_owner.close();
+      td->refresh_owner.close();
       ui_helpers_set_status(widgets->query.status_label,
                             publish_error.empty() ? _("Unable to publish dnf5daemon upgrade information.")
                                                   : publish_error.c_str(),
@@ -541,7 +522,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
       package_query_refresh_upgrade_indicator(widgets);
       return;
     }
-    result->refresh_owner.close();
+    td->refresh_owner.close();
     package_query_refresh_upgrade_indicator(widgets);
 
     DaemonUpgradeSnapshot snapshot = DaemonUpgradeState::instance().snapshot();
@@ -550,14 +531,14 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
       return;
     }
 
-    auto rows = package_table_rows_from_daemon_targets(snapshot, result->metadata_rows);
+    auto rows = package_table_rows_from_daemon_targets(snapshot, td->packages);
 
     package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_UPGRADEABLE);
 
     const size_t count = package_query_show_result_rows(widgets, std::move(rows));
     std::string msg = dnfui_i18n_format_count(count, "Found %zu upgradable package.", "Found %zu upgradable packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, count == 0 ? "gray" : "green");
-    package_query_show_duration_label(widgets, _("List Upgradable"), td ? td->started_at_us : 0);
+    package_query_show_duration_label(widgets, _("List Upgradable"), td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {
     if (error && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
