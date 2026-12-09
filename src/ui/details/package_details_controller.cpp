@@ -50,6 +50,7 @@ struct DeferredDetailsTaskData {
   PackageDetailsContext details_context = PackageDetailsContext::INSTALLED_CONTEXT;
   uint64_t generation;
   DeferredDetailsPage page;
+  std::string text;
   std::optional<std::vector<std::string>> file_paths;
   std::vector<PackageRequirementLink> requirement_links;
 };
@@ -408,23 +409,23 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
 
   DeferredDetailsTaskData *td = static_cast<DeferredDetailsTaskData *>(task_data);
   try {
-    std::string text;
     switch (td->page) {
     case DeferredDetailsPage::FILES:
       DNFUI_TRACE("Package file list load start nevra=%s", td->details_query_nevra.c_str());
       // NOTE: Load every file path because the list view copies one selected path at a time.
-      text = dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context, 0, &td->file_paths);
-      DNFUI_TRACE("Package file list loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), text.size());
+      td->text =
+          dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context, 0, &td->file_paths);
+      DNFUI_TRACE("Package file list loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     case DeferredDetailsPage::DEPENDENCIES:
       DNFUI_TRACE("Package dependencies load start nevra=%s", td->details_query_nevra.c_str());
-      text = dnf_backend_get_package_deps(td->details_query_nevra, td->details_context, &td->requirement_links);
-      DNFUI_TRACE("Package dependencies loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), text.size());
+      td->text = dnf_backend_get_package_deps(td->details_query_nevra, td->details_context, &td->requirement_links);
+      DNFUI_TRACE("Package dependencies loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     case DeferredDetailsPage::CHANGELOG:
       DNFUI_TRACE("Package changelog load start nevra=%s", td->details_query_nevra.c_str());
-      text = dnf_backend_get_package_changelog(td->details_query_nevra);
-      DNFUI_TRACE("Package changelog loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), text.size());
+      td->text = dnf_backend_get_package_changelog(td->details_query_nevra);
+      DNFUI_TRACE("Package changelog loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     }
 
@@ -433,7 +434,7 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
       return;
     }
 
-    g_task_return_pointer(task, g_strdup(text.c_str()), g_free);
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     DNFUI_TRACE(
         "Deferred package details load failed nevra=%s error=%s", td ? td->details_query_nevra.c_str() : "", e.what());
@@ -456,10 +457,9 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   const DeferredDetailsTaskData *td = static_cast<const DeferredDetailsTaskData *>(g_task_get_task_data(task));
   GError *error = nullptr;
-  char *text = static_cast<char *>(g_task_propagate_pointer(task, &error));
+  const bool loaded = g_task_propagate_boolean(task, &error);
 
   if (!td) {
-    g_free(text);
     g_clear_error(&error);
     return;
   }
@@ -471,12 +471,11 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   if (td->generation != BaseManager::instance().current_generation() ||
       widgets->results.selected_nevra != td->selected_nevra || current_query_nevra != td->details_query_nevra) {
-    g_free(text);
     g_clear_error(&error);
     return;
   }
 
-  if (!text) {
+  if (!loaded) {
     set_deferred_details_text(widgets->results.details, td->page, ui.error_text);
     if (error && error->message) {
       ui_helpers_set_status(widgets->query.status_label, error->message, "red");
@@ -486,6 +485,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 
   *ui.loaded_nevra = td->details_query_nevra;
+  const char *text = td->text.c_str();
   if (td->page == DeferredDetailsPage::FILES && td->file_paths) {
     package_details_view_show_files(widgets->results.details, *td->file_paths, text);
   } else if (td->page == DeferredDetailsPage::DEPENDENCIES) {
@@ -493,7 +493,6 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   } else {
     set_deferred_details_text(widgets->results.details, td->page, text);
   }
-  g_free(text);
 }
 
 // -----------------------------------------------------------------------------
