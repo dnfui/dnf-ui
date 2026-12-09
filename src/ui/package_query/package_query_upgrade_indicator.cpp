@@ -16,21 +16,15 @@
 #include "ui/transaction/pending_transaction_apply.hpp"
 #include "upgrade/daemon_upgrade_state.hpp"
 
-#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
-
-struct UpgradeIndicatorRefreshResult {
-  DaemonUpgradeRefreshOwner refresh_owner;
-  std::vector<DaemonUpgradeTarget> targets;
-  bool package_state_changed = false;
-};
 
 struct UpgradeIndicatorRefreshTaskData {
   DaemonUpgradeRefreshOwner refresh_owner;
+  std::vector<DaemonUpgradeTarget> targets;
+  bool package_state_changed = false;
 };
 
 static void
@@ -90,6 +84,7 @@ package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
   package_query_refresh_upgrade_indicator(widgets);
   auto *task_data = new UpgradeIndicatorRefreshTaskData {
     DaemonUpgradeRefreshOwner(refresh_id.value()),
+    {},
   };
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_upgrade_indicator_refresh_finished);
@@ -123,15 +118,13 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
     if (dnf_backend_refresh_installed_snapshot_preserving_cached_base()) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
       refresh_owner.close();
-      auto *result = new UpgradeIndicatorRefreshResult;
-      result->package_state_changed = true;
-      g_task_return_pointer(task, result, [](gpointer p) { delete static_cast<UpgradeIndicatorRefreshResult *>(p); });
+      td->package_state_changed = true;
+      g_task_return_boolean(task, TRUE);
       return;
     }
 
-    std::vector<DaemonUpgradeTarget> targets;
     std::string error;
-    if (!transaction_service_client_list_upgrade_targets(targets, error, cancellable)) {
+    if (!transaction_service_client_list_upgrade_targets(td->targets, error, cancellable)) {
       if (cancellable && g_cancellable_is_cancelled(cancellable)) {
         DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
         refresh_owner.close();
@@ -147,16 +140,12 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
     if (dnf_backend_refresh_installed_snapshot_preserving_cached_base()) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
       refresh_owner.close();
-      auto *result = new UpgradeIndicatorRefreshResult;
-      result->package_state_changed = true;
-      g_task_return_pointer(task, result, [](gpointer p) { delete static_cast<UpgradeIndicatorRefreshResult *>(p); });
+      td->package_state_changed = true;
+      g_task_return_boolean(task, TRUE);
       return;
     }
 
-    auto *result = new UpgradeIndicatorRefreshResult;
-    result->refresh_owner = std::move(refresh_owner);
-    result->targets = std::move(targets);
-    g_task_return_pointer(task, result, [](gpointer p) { delete static_cast<UpgradeIndicatorRefreshResult *>(p); });
+    g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     if (refresh_owner.id() != 0 && cancellable && g_cancellable_is_cancelled(cancellable)) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
@@ -183,8 +172,8 @@ on_upgrade_indicator_refresh_finished(GObject *, GAsyncResult *result, gpointer 
   }
 
   GError *error = nullptr;
-  std::unique_ptr<UpgradeIndicatorRefreshResult> check_result(
-      static_cast<UpgradeIndicatorRefreshResult *>(g_task_propagate_pointer(task, &error)));
+  const bool loaded = g_task_propagate_boolean(task, &error);
+  auto *td = static_cast<UpgradeIndicatorRefreshTaskData *>(g_task_get_task_data(task));
 
   if (error) {
     if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
@@ -195,12 +184,12 @@ on_upgrade_indicator_refresh_finished(GObject *, GAsyncResult *result, gpointer 
     return;
   }
 
-  if (!check_result) {
+  if (!loaded || !td) {
     package_query_refresh_upgrade_indicator(widgets);
     return;
   }
 
-  if (check_result->package_state_changed) {
+  if (td->package_state_changed) {
     widgets->query_state.upgrade_indicator_refresh_pending = true;
     package_query_refresh_upgrade_indicator(widgets);
     package_query_maybe_start_upgrade_indicator_refresh(widgets);
@@ -208,9 +197,9 @@ on_upgrade_indicator_refresh_finished(GObject *, GAsyncResult *result, gpointer 
   }
 
   std::string publish_error;
-  DaemonUpgradePublishResult publish_result = DaemonUpgradeState::instance().publish_success(
-      check_result->refresh_owner.id(), check_result->targets, publish_error);
-  check_result->refresh_owner.close();
+  DaemonUpgradePublishResult publish_result =
+      DaemonUpgradeState::instance().publish_success(td->refresh_owner.id(), td->targets, publish_error);
+  td->refresh_owner.close();
 
   if (publish_result == DaemonUpgradePublishResult::PUBLISHED) {
     widgets->query_state.upgrade_indicator_refresh_pending = false;
