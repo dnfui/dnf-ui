@@ -59,6 +59,7 @@ struct RepositoryWindowState {
 struct RepositoryLoadTaskData {
   std::shared_ptr<RepositoryWindowState> state;
   uint64_t load_id = 0;
+  std::vector<RepositoryInfo> repositories;
 };
 
 struct RepositoryToggleData {
@@ -73,6 +74,7 @@ struct RepositoryApplyTaskData {
   uint64_t load_id = 0;
   std::vector<std::string> enable_ids;
   std::vector<std::string> disable_ids;
+  RepositoryApplyResult result;
 };
 
 struct RepositoryReviewDialogData {
@@ -803,12 +805,11 @@ repository_view_clear_pending_changes(const std::shared_ptr<RepositoryWindowStat
 // Load repositories on a worker thread.
 // -----------------------------------------------------------------------------
 void
-on_repository_load_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
+on_repository_load_task(GTask *task, gpointer, gpointer data, GCancellable *cancellable)
 {
-  auto *repositories = new std::vector<RepositoryInfo>();
+  auto *task_data = static_cast<RepositoryLoadTaskData *>(data);
   std::string error;
-  if (!repository_service_client_list(*repositories, error, cancellable)) {
-    delete repositories;
+  if (!repository_service_client_list(task_data->repositories, error, cancellable)) {
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Repository load was cancelled."));
     } else {
@@ -817,7 +818,7 @@ on_repository_load_task(GTask *task, gpointer, gpointer, GCancellable *cancellab
     return;
   }
 
-  g_task_return_pointer(task, repositories, [](gpointer p) { delete static_cast<std::vector<RepositoryInfo> *>(p); });
+  g_task_return_boolean(task, TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -843,8 +844,8 @@ on_repository_load_finished(GObject *, GAsyncResult *result, gpointer)
   }
 
   GError *error = nullptr;
-  auto *repositories = static_cast<std::vector<RepositoryInfo> *>(g_task_propagate_pointer(task, &error));
-  if (!repositories) {
+  const bool loaded = g_task_propagate_boolean(task, &error);
+  if (!loaded) {
     if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
       std::string message = _("Failed to load repositories.");
       message += " ";
@@ -859,13 +860,11 @@ on_repository_load_finished(GObject *, GAsyncResult *result, gpointer)
 
   state->pending_enabled.clear();
   state->needs_reload = false;
-  repository_view_render_repositories(state, *repositories);
+  repository_view_render_repositories(state, task_data->repositories);
 
   std::string message =
-      dnfui_i18n_format_count(repositories->size(), "Showing %zu repository.", "Showing %zu repositories.");
+      dnfui_i18n_format_count(task_data->repositories.size(), "Showing %zu repository.", "Showing %zu repositories.");
   gtk_label_set_text(state->status_label, message.c_str());
-
-  delete repositories;
 }
 
 // -----------------------------------------------------------------------------
@@ -900,6 +899,7 @@ repository_view_start_load(const std::shared_ptr<RepositoryWindowState> &state)
   auto *task_data = new RepositoryLoadTaskData {
     state,
     state->load_id,
+    {},
   };
   GTask *task = g_task_new(nullptr, state->cancellable, on_repository_load_finished, nullptr);
   g_task_set_task_data(task, task_data, [](gpointer p) { delete static_cast<RepositoryLoadTaskData *>(p); });
@@ -911,17 +911,14 @@ repository_view_start_load(const std::shared_ptr<RepositoryWindowState> &state)
 // Apply pending repository changes on a worker thread.
 // -----------------------------------------------------------------------------
 void
-on_repository_apply_task(GTask *task, gpointer, gpointer, GCancellable *)
+on_repository_apply_task(GTask *task, gpointer, gpointer data, GCancellable *)
 {
-  const auto *task_data = static_cast<const RepositoryApplyTaskData *>(g_task_get_task_data(task));
-  const std::vector<std::string> desired_enable_ids = task_data ? task_data->enable_ids : std::vector<std::string> {};
-  const std::vector<std::string> desired_disable_ids = task_data ? task_data->disable_ids : std::vector<std::string> {};
-
-  auto *apply_result = new RepositoryApplyResult(repository_apply_run(desired_enable_ids, desired_disable_ids));
-  if (apply_result->sync_needed && apply_result->backend_sync_result == RepositoryBackendSyncResult::FAILED) {
+  auto *task_data = static_cast<RepositoryApplyTaskData *>(data);
+  task_data->result = repository_apply_run(task_data->enable_ids, task_data->disable_ids);
+  if (task_data->result.sync_needed && task_data->result.backend_sync_result == RepositoryBackendSyncResult::FAILED) {
     BaseManager::instance().drop_cached_base();
   }
-  g_task_return_pointer(task, apply_result, [](gpointer p) { delete static_cast<RepositoryApplyResult *>(p); });
+  g_task_return_boolean(task, TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -944,8 +941,8 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
   window_set_repository_apply_in_progress(main_widgets.get(), false);
 
   GError *error = nullptr;
-  auto *apply_result = static_cast<RepositoryApplyResult *>(g_task_propagate_pointer(task, &error));
-  if (!apply_result) {
+  const bool completed = g_task_propagate_boolean(task, &error);
+  if (!completed) {
     if (state->destroyed) {
       if (error) {
         g_error_free(error);
@@ -966,34 +963,33 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
     return;
   }
 
-  if (apply_result->sync_needed) {
-    repository_view_refresh_main_after_apply(main_widgets, *apply_result);
+  const RepositoryApplyResult &apply_result = task_data->result;
+  if (apply_result.sync_needed) {
+    repository_view_refresh_main_after_apply(main_widgets, apply_result);
   }
 
-  if (apply_result->sync_needed && apply_result->repository_state_loaded) {
+  if (apply_result.sync_needed && apply_result.repository_state_loaded) {
     state->pending_enabled.clear();
     state->needs_reload = false;
-    repository_view_render_repositories(state, apply_result->repositories);
-  } else if (apply_result->sync_needed && repository_view_write_was_attempted(apply_result->write_outcome)) {
+    repository_view_render_repositories(state, apply_result.repositories);
+  } else if (apply_result.sync_needed && repository_view_write_was_attempted(apply_result.write_outcome)) {
     state->pending_enabled.clear();
     repository_view_refresh_visible_pending_css(state);
     state->needs_reload = true;
   }
 
   if (state->destroyed) {
-    delete apply_result;
     return;
   }
 
   repository_view_set_loading(state, false);
 
-  std::string message = repository_view_window_status_for_result(*apply_result);
-  if (!apply_result->error.empty()) {
+  std::string message = repository_view_window_status_for_result(apply_result);
+  if (!apply_result.error.empty()) {
     message += " ";
-    message += apply_result->error;
+    message += apply_result.error;
   }
   gtk_label_set_text(state->status_label, message.c_str());
-  delete apply_result;
 }
 
 // -----------------------------------------------------------------------------
@@ -1023,10 +1019,7 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
   gtk_label_set_text(state->status_label, _("Applying repository changes..."));
 
   auto *task_data = new RepositoryApplyTaskData {
-    state,
-    state->load_id,
-    std::move(enable_ids),
-    std::move(disable_ids),
+    state, state->load_id, std::move(enable_ids), std::move(disable_ids), {},
   };
   GTask *task = g_task_new(nullptr, nullptr, on_repository_apply_finished, nullptr);
   g_task_set_task_data(task, task_data, [](gpointer p) { delete static_cast<RepositoryApplyTaskData *>(p); });
