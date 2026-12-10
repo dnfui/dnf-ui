@@ -181,8 +181,12 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_box_append(GTK_BOX(controls_box), package_query_view_create_search_row(query));
 
   // Package query buttons.
+  GtkWidget *query_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_box_append(GTK_BOX(controls_box), query_row);
+
   GtkWidget *query_buttons = ui_helpers_create_button_flow();
-  gtk_box_append(GTK_BOX(controls_box), query_buttons);
+  gtk_widget_set_hexpand(query_buttons, TRUE);
+  gtk_box_append(GTK_BOX(query_row), query_buttons);
 
   GtkWidget *list_packages_button = ui_helpers_create_icon_button_with_fallback(
       "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
@@ -264,12 +268,23 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
                             G_CONNECT_DEFAULT);
   }
 
+  GtkWidget *tools_buttons = ui_helpers_create_button_flow();
+  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(tools_buttons), 2);
+  gtk_widget_set_halign(tools_buttons, GTK_ALIGN_END);
+  gtk_box_append(GTK_BOX(query_row), tools_buttons);
+
   // Starts repository refresh on a background task.
   GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh Repositories"));
   gtk_widget_add_css_class(refresh_button, "flat");
   gtk_widget_set_tooltip_text(refresh_button, _("Refresh package data from enabled repositories."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), refresh_button);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(tools_buttons), refresh_button);
   query.refresh_button = GTK_BUTTON(refresh_button);
+
+  GtkWidget *columns_button = gtk_menu_button_new();
+  gtk_menu_button_set_label(GTK_MENU_BUTTON(columns_button), _("Columns"));
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(tools_buttons), columns_button);
+  gtk_widget_set_halign(columns_button, GTK_ALIGN_END);
+  ui->columns_button = GTK_MENU_BUTTON(columns_button);
 
   // Persistent cue for a ready offline transaction. The ordinary status label
   // below is transient and may be replaced by search or package-detail messages.

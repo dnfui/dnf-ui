@@ -34,7 +34,7 @@ struct MainMenuActionData {
   GtkWidget *window = nullptr;
   GtkWidget *history_panel = nullptr;
   GtkWidget *info_panel = nullptr;
-  HistoryPanelMode history_panel_mode = HistoryPanelMode::AUTOMATIC;
+  HistoryPanelMode history_panel_mode = HistoryPanelMode::HIDDEN;
 };
 
 // -----------------------------------------------------------------------------
@@ -454,6 +454,22 @@ on_menu_restore_default_columns(GSimpleAction *, GVariant *, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
+// Use the same column actions in the View menu and the toolbar.
+// -----------------------------------------------------------------------------
+static GMenu *
+create_columns_menu()
+{
+  GMenu *columns_menu = g_menu_new();
+  for (const auto &column : package_table_column_definitions()) {
+    std::string detailed_action = "win.";
+    detailed_action += column_action_name_for_id(column.id);
+    g_menu_append(columns_menu, _(column.title), detailed_action.c_str());
+  }
+  g_menu_append(columns_menu, _("Restore Default Columns"), "win.restore-default-columns");
+  return columns_menu;
+}
+
+// -----------------------------------------------------------------------------
 // Build the top menu bar shown above the package workflow controls
 // -----------------------------------------------------------------------------
 GtkWidget *
@@ -472,13 +488,7 @@ main_menu_create()
   g_menu_append(view_menu, _("Package Info Panel"), "win.show-info");
   g_menu_append(view_menu, _("Repositories..."), "win.repositories");
   g_menu_append(view_menu, _("Resource Monitor..."), "win.resource-monitor");
-  GMenu *columns_menu = g_menu_new();
-  for (const auto &column : package_table_column_definitions()) {
-    std::string detailed_action = "win.";
-    detailed_action += column_action_name_for_id(column.id);
-    g_menu_append(columns_menu, _(column.title), detailed_action.c_str());
-  }
-  g_menu_append(columns_menu, _("Restore Default Columns"), "win.restore-default-columns");
+  GMenu *columns_menu = create_columns_menu();
   g_menu_append_submenu(view_menu, _("Columns"), G_MENU_MODEL(columns_menu));
   g_object_unref(columns_menu);
   g_menu_append_submenu(menu_bar, _("View"), G_MENU_MODEL(view_menu));
@@ -526,7 +536,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
     { "quit", on_menu_quit, nullptr, nullptr, nullptr, {} },
     { "clear-list", on_menu_clear_list, nullptr, nullptr, nullptr, {} },
     { "clear-cache", on_menu_clear_cache, nullptr, nullptr, nullptr, {} },
-    { "show-history", nullptr, nullptr, "true", on_menu_show_history_changed, {} },
+    { "show-history", nullptr, nullptr, "false", on_menu_show_history_changed, {} },
     { "show-info", nullptr, nullptr, "true", on_menu_show_info_changed, {} },
     { "about", on_menu_about, nullptr, nullptr, nullptr, {} },
     { "restore-default-columns", on_menu_restore_default_columns, nullptr, nullptr, nullptr, {} },
@@ -554,6 +564,12 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
   }
   gtk_widget_insert_action_group(menu_widgets.window, "win", G_ACTION_GROUP(actions));
   g_object_set_data_full(G_OBJECT(menu_widgets.window), "dnfui-menu-action-group", actions, g_object_unref);
+
+  if (menu_widgets.columns_button) {
+    GMenu *columns_menu = create_columns_menu();
+    gtk_menu_button_set_menu_model(menu_widgets.columns_button, G_MENU_MODEL(columns_menu));
+    g_object_unref(columns_menu);
+  }
 
   int width = 0;
   gtk_window_get_default_size(GTK_WINDOW(menu_widgets.window), &width, nullptr);

@@ -147,6 +147,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   };
 
   check_group_width(GTK_WIDGET(widgets.transaction_widgets.apply_button));
+  check_group_width(GTK_WIDGET(ui.columns_button));
 }
 
 // -----------------------------------------------------------------------------

@@ -680,6 +680,7 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
   menu_widgets.window = ui->window;
   menu_widgets.history_panel = ui->vbox_history;
   menu_widgets.info_panel = ui->details_panel;
+  menu_widgets.columns_button = ui->columns_button;
   main_menu_connect_actions(menu_widgets, widgets);
 
   g_signal_connect_object(ui->vbox_history,

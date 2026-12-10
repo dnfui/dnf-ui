@@ -21,6 +21,8 @@ struct AppWidgets {
   GtkWidget *vbox_history = NULL;
   GtkWidget *history_toggle_button = NULL;
 
+  GtkMenuButton *columns_button = nullptr;
+
   GtkWidget *details_panel = NULL;
   GtkWidget *info_toggle_button = NULL;
 };

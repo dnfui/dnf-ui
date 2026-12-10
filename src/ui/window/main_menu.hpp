@@ -12,6 +12,7 @@ struct MainMenuWidgets {
   GtkWidget *window = nullptr;
   GtkWidget *history_panel = nullptr;
   GtkWidget *info_panel = nullptr;
+  GtkMenuButton *columns_button = nullptr;
 };
 
 // -----------------------------------------------------------------------------
