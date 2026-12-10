@@ -15,6 +15,15 @@ package_table_item_install_size(const PackageItem &item)
 }
 
 // -----------------------------------------------------------------------------
+// Return the repository shown in the package table.
+// -----------------------------------------------------------------------------
+static const std::string &
+package_table_item_repo(const PackageItem &item)
+{
+  return item.display_values ? item.display_values->repo : item.row.repo;
+}
+
+// -----------------------------------------------------------------------------
 // Return the visible text for one package table cell.
 // -----------------------------------------------------------------------------
 std::string
@@ -38,7 +47,7 @@ package_table_column_text(const PackageItem &item, PackageColumnKind kind)
   case PackageColumnKind::ARCH:
     return item.row.arch;
   case PackageColumnKind::REPO:
-    return display ? display->repo : item.row.repo;
+    return package_table_item_repo(item);
   case PackageColumnKind::SIZE: {
     const auto &size = package_table_item_install_size(item);
     if (!size) {
@@ -194,8 +203,7 @@ compare_package_items(const PackageItem &lhs, const PackageItem &rhs, PackageCol
     result = compare_text(lhs.row.arch, rhs.row.arch);
     break;
   case PackageColumnKind::REPO:
-    result = compare_text(package_table_column_text(lhs, PackageColumnKind::REPO),
-                          package_table_column_text(rhs, PackageColumnKind::REPO));
+    result = compare_text(package_table_item_repo(lhs), package_table_item_repo(rhs));
     break;
   case PackageColumnKind::SIZE:
     result = compare_install_size(package_table_item_install_size(lhs), package_table_item_install_size(rhs));

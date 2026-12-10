@@ -831,6 +831,34 @@ TEST_CASE("Package table Repo sorter uses stored item values")
 }
 
 // -----------------------------------------------------------------------------
+// Verify that Repo sorting follows the displayed update repository.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package table Repo sorter uses the candidate repository")
+{
+  reset_backend_globals();
+
+  PackageTableTestState state;
+  PackageRow left = make_table_test_row("left-1.0-1.x86_64", "left", "1.0", "1", "x86_64");
+  left.repo = "@System";
+  left.repo_candidate_relation = PackageRepoCandidateRelation::NEWER;
+  left.set_repo_candidate({
+      .nevra = "left-2.0-1.x86_64",
+      .version = "2.0",
+      .release = "1",
+      .repo = "updates",
+      .is_newest_available = true,
+  });
+  PackageRow right = make_table_test_row("right-1.0-1.x86_64", "right", "1.0", "1", "x86_64");
+  right.repo = "fedora";
+
+  dnf_backend_testonly_replace_installed_snapshot_rows({ left });
+
+  REQUIRE(package_table_column_text(make_table_test_item(left), PackageColumnKind::REPO) == "updates");
+  REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::REPO) > 0);
+  REQUIRE(compare_table_test_rows(state, right, left, PackageColumnKind::REPO) < 0);
+}
+
+// -----------------------------------------------------------------------------
 // Verify that equal column values fall back to package name and then NEVRA.
 // -----------------------------------------------------------------------------
 TEST_CASE("Package table sorter falls back to name and NEVRA")
