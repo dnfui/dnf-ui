@@ -150,7 +150,7 @@ TEST_CASE("Pending table removes unmarked rows from the underlying model", "[gtk
     { PendingAction::INSTALL, first.nevra, first.nevra },
     { PendingAction::REINSTALL, second.nevra, second.nevra },
   };
-  package_table_fill_package_view(&table, std::vector<PackageRow> { first, second }, first.nevra);
+  package_table_fill_package_view(&table, std::vector<PackageRow> { first, second }, {});
   GtkWidget *view = gtk_scrolled_window_get_child(table.list_scroller);
   gtk_search_bar_set_search_mode(table.quick_filter_bar, TRUE);
   gtk_editable_set_text(GTK_EDITABLE(table.quick_filter_entry), "example-first");
@@ -160,12 +160,18 @@ TEST_CASE("Pending table removes unmarked rows from the underlying model", "[gtk
   }
   REQUIRE(package_table_get_displayed_packages(&table).size() == 1);
 
+  // Select the remaining row after incremental filtering has finished.
+  auto *selection = GTK_SINGLE_SELECTION(gtk_column_view_get_model(GTK_COLUMN_VIEW(view)));
+  gtk_single_selection_set_selected(selection, 0);
+  PackageTableRow selected;
+  REQUIRE(package_table_get_selected_package(&table, selected));
+  REQUIRE(selected.row.nevra == first.nevra);
+
   // A filtered-out mark must also disappear from the underlying store.
   state.pending_actions.pop_back();
   package_table_remove_unmarked_rows(&table);
   CHECK(gtk_scrolled_window_get_child(table.list_scroller) == view);
   CHECK(std::string(gtk_editable_get_text(GTK_EDITABLE(table.quick_filter_entry))) == "example-first");
-  PackageTableRow selected;
   REQUIRE(package_table_get_selected_package(&table, selected));
   CHECK(selected.row.nevra == first.nevra);
 
