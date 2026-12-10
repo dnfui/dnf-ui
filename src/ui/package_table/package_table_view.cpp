@@ -917,24 +917,14 @@ package_table_get_selected_package(PackageTableView *table, PackageTableRow &out
     return false;
   }
 
-  guint index = gtk_single_selection_get_selected(sel);
-  if (index == GTK_INVALID_LIST_POSITION) {
-    return false;
-  }
-
-  GObject *obj = G_OBJECT(g_list_model_get_item(gtk_single_selection_get_model(sel), index));
-  if (!obj) {
-    return false;
-  }
-
+  GObject *obj = G_OBJECT(gtk_single_selection_get_selected_item(sel));
   const PackageItem *item = package_item_from_object(obj);
-  bool ok = item != nullptr;
-  if (ok) {
-    out_pkg = package_table_row_from_item(*item);
+  if (!item) {
+    return false;
   }
 
-  g_object_unref(obj);
-  return ok;
+  out_pkg = package_table_row_from_item(*item);
+  return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -1136,23 +1126,14 @@ finish_package_table_view(PackageTableView *table,
                    "selection-changed",
                    G_CALLBACK(+[](GtkSingleSelection *self, guint, guint, gpointer user_data) {
                      PackageTableView *table = static_cast<PackageTableView *>(user_data);
-                     guint index = gtk_single_selection_get_selected(self);
-
-                     if (index == GTK_INVALID_LIST_POSITION) {
-                       notify_selection_changed(table, nullptr);
-                       return;
-                     }
-
-                     GObject *obj = G_OBJECT(g_list_model_get_item(gtk_single_selection_get_model(self), index));
+                     GObject *obj = G_OBJECT(gtk_single_selection_get_selected_item(self));
                      const PackageItem *item = package_item_from_object(obj);
                      if (!item) {
-                       g_object_unref(obj);
                        notify_selection_changed(table, nullptr);
                        return;
                      }
 
                      PackageTableRow selected = package_table_row_from_item(*item);
-                     g_object_unref(obj);
                      notify_selection_changed(table, &selected);
                    }),
                    table);
