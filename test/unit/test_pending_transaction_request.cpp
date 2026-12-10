@@ -271,6 +271,57 @@ TEST_CASE("Pending transaction request builder rejects mixed installonly identit
 }
 
 // -----------------------------------------------------------------------------
+// Verify that exact installonly installs cannot share an identity with ordinary install-side actions.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction request builder rejects ordinary and installonly identity conflicts")
+{
+  PendingAction exact_install {
+    PendingAction::INSTALL, "demo-2.0-1.x86_64", "demo-2.0-1.x86_64", "demo\nx86_64", true
+  };
+  PendingAction upgrade { PendingAction::UPGRADE, "demo-3.0-1.x86_64", "demo.x86_64", "demo\nx86_64" };
+  PendingAction name_install { PendingAction::INSTALL, "demo-3.0-1.x86_64", "demo.x86_64", "demo\nx86_64", true };
+
+  TransactionRequest request;
+  std::string error;
+
+  REQUIRE_FALSE(pending_transaction_build_request({ exact_install, upgrade }, request, error));
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(request.empty());
+
+  REQUIRE_FALSE(pending_transaction_build_request({ upgrade, exact_install }, request, error));
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(request.empty());
+
+  REQUIRE_FALSE(pending_transaction_build_request({ exact_install, name_install }, request, error));
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(request.empty());
+
+  REQUIRE_FALSE(pending_transaction_build_request({ name_install, exact_install }, request, error));
+  REQUIRE_FALSE(error.empty());
+  REQUIRE(request.empty());
+}
+
+// -----------------------------------------------------------------------------
+// Verify that installed-side actions may target multiple installed versions of a package.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending transaction request builder accepts multiple installed-side actions")
+{
+  std::vector<PendingAction> actions = {
+    { PendingAction::REMOVE, "demo-1.0-1.x86_64", "demo-1.0-1.x86_64", "demo\nx86_64" },
+    { PendingAction::REINSTALL, "demo-2.0-1.x86_64", "demo-2.0-1.x86_64", "demo\nx86_64" },
+    { PendingAction::REMOVE, "demo-3.0-1.x86_64", "demo-3.0-1.x86_64", "demo\nx86_64" },
+  };
+
+  TransactionRequest request;
+  std::string error;
+
+  REQUIRE(pending_transaction_build_request(actions, request, error));
+  REQUIRE(error.empty());
+  REQUIRE(request.remove == std::vector<std::string> { "demo-1.0-1.x86_64", "demo-3.0-1.x86_64" });
+  REQUIRE(request.reinstall == std::vector<std::string> { "demo-2.0-1.x86_64" });
+}
+
+// -----------------------------------------------------------------------------
 // Verify that request building keeps different architecture downgrade identities separate.
 // -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder accepts different architecture downgrades")

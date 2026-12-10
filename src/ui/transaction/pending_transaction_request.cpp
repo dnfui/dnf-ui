@@ -10,7 +10,7 @@
 #include "i18n.hpp"
 
 #include <exception>
-#include <set>
+#include <map>
 #include <utility>
 
 namespace {
@@ -40,9 +40,8 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
   request.remove.reserve(actions.size());
   request.reinstall.reserve(actions.size());
 
-  std::set<std::string> install_side_keys;
-  std::set<std::string> installonly_install_keys;
-  std::set<std::string> installed_side_keys;
+  enum class IdentityKind { INSTALL_SIDE, INSTALLONLY_INSTALL, INSTALLED_SIDE };
+  std::map<std::string, IdentityKind> identity_kinds;
 
   for (const auto &action : actions) {
     if (!action.is_install_side() && !action.is_installed_side()) {
@@ -60,26 +59,22 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
       return false;
     }
 
-    if (action.is_install_side()) {
-      const bool installonly_install =
-          action.type == PendingAction::INSTALL && action.installonly && action.nevra == action.transaction_spec;
-      if (installed_side_keys.count(action.package_key) > 0 ||
-          (installonly_install && install_side_keys.count(action.package_key) > 0) ||
-          (!installonly_install &&
-           (installonly_install_keys.count(action.package_key) > 0 ||
-            !install_side_keys.insert(action.package_key).second))) {
+    IdentityKind kind = IdentityKind::INSTALLED_SIDE;
+    if (action.type == PendingAction::INSTALL && action.installonly && action.nevra == action.transaction_spec) {
+      kind = IdentityKind::INSTALLONLY_INSTALL;
+    } else if (action.is_install_side()) {
+      kind = IdentityKind::INSTALL_SIDE;
+    }
+
+    // Only exact installonly installs and installed-side actions may repeat a package identity.
+    auto existing = identity_kinds.find(action.package_key);
+    if (existing != identity_kinds.end()) {
+      if (existing->second != kind || kind == IdentityKind::INSTALL_SIDE) {
         error_out = _("Pending package actions contain conflicting package identities.");
         return false;
       }
-      if (installonly_install) {
-        installonly_install_keys.insert(action.package_key);
-      }
-    } else if (action.is_installed_side()) {
-      if (install_side_keys.count(action.package_key) > 0 || installonly_install_keys.count(action.package_key) > 0) {
-        error_out = _("Pending package actions contain conflicting package identities.");
-        return false;
-      }
-      installed_side_keys.insert(action.package_key);
+    } else {
+      identity_kinds.emplace(action.package_key, kind);
     }
 
     switch (action.type) {
