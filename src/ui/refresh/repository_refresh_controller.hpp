@@ -29,7 +29,3 @@ void repository_refresh_cancel_active();
 // Rebuild repositories on a background task thread.
 // -----------------------------------------------------------------------------
 void repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable *);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -38,7 +38,3 @@ void transaction_progress_update(TransactionProgressWindow *progress, const Tran
 // Mark the transaction progress window as finished.
 // -----------------------------------------------------------------------------
 void transaction_progress_finish(TransactionProgressWindow *progress, bool success, const std::string &summary);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

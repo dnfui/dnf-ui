@@ -47,7 +47,3 @@ void pending_transaction_on_apply_button_clicked(GtkButton *, gpointer user_data
 // Clear all pending package actions.
 // -----------------------------------------------------------------------------
 void pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_data);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

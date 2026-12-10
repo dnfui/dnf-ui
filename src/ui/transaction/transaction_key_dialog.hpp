@@ -23,7 +23,3 @@ bool transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
 // Format the key details shown to the user, without requiring a GTK window.
 // -----------------------------------------------------------------------------
 std::string transaction_key_dialog_details_text(const TransactionKeyImportRequest &request);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

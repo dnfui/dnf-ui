@@ -49,7 +49,3 @@ DnfBackendSearchOptions package_query_view_search_options(const PackageQueryView
 void package_query_view_add_history(PackageQueryView &view, const std::string &term);
 void package_query_view_clear_history(PackageQueryView &view);
 std::string package_query_view_history_term(GtkListBoxRow *row);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

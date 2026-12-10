@@ -474,7 +474,3 @@ ui_helpers_show_duration_label(GtkLabel *label, const char *title, const char *f
   gtk_label_set_text(label, text.c_str());
   gtk_widget_set_visible(GTK_WIDGET(label), TRUE);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

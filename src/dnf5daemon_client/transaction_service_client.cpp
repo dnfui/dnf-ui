@@ -432,7 +432,3 @@ transaction_service_client_release_request_async(const std::string &transaction_
   g_task_run_in_thread(task, release_request_task);
   g_object_unref(task);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

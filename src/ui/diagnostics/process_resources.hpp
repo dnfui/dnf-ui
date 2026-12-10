@@ -28,7 +28,3 @@ bool process_resources_read_cpu(ProcessCpuSample &out);
 double process_resources_cpu_fraction(const ProcessCpuSample &previous,
                                       const ProcessCpuSample &current,
                                       unsigned int logical_cpus);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

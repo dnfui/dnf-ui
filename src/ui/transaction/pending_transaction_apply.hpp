@@ -49,7 +49,3 @@ bool pending_transaction_report_busy(MainWindowUiState *widgets);
 // Continue failed Apply recovery after a package query finishes.
 // -----------------------------------------------------------------------------
 void pending_transaction_on_package_query_finished(MainWindowUiState *widgets);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -576,7 +576,3 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
   update_history_panel_visibility(menu_widgets.window, width);
   g_signal_connect(menu_widgets.window, "realize", G_CALLBACK(on_history_window_realize), nullptr);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

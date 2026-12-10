@@ -106,7 +106,3 @@ TEST_CASE("Repository apply write outcome keeps partial writes distinct")
   succeeded.disable_succeeded = true;
   REQUIRE(repository_apply_write_outcome(succeeded) == RepositoryWriteOutcome::SUCCEEDED);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

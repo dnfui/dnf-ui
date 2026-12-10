@@ -726,10 +726,6 @@ TEST_CASE("Cancelled all-version browse returns no results")
 }
 
 // -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
 // Exact identity lookup keeps all requested versions even without repository metadata.
 // -----------------------------------------------------------------------------
 TEST_CASE("Exact package metadata lookup retains missing package identities")

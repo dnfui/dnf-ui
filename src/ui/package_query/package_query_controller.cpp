@@ -373,7 +373,3 @@ package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data)
 
   package_query_start_list_pending_task(widgets);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

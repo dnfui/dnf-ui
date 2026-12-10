@@ -34,6 +34,3 @@ const char *pending_transaction_install_action_label(const PendingTransactionSel
 // -----------------------------------------------------------------------------
 void pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
                                                  const PendingTransactionSelectionActions &actions);
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

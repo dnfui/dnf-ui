@@ -61,7 +61,3 @@ void package_query_reload_current_view(MainWindowUiState *widgets);
 // Show all marked packages in the main table.
 // -----------------------------------------------------------------------------
 void package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

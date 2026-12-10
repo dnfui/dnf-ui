@@ -326,7 +326,3 @@ TEST_CASE("Repository Apply reports unavailable verification after a write", "[r
     REQUIRE(result.error == "Disable failed Rebuild failed Verification failed");
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

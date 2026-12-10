@@ -228,7 +228,3 @@ package_table_reset_visible_column_ids()
 {
   return package_table_save_visible_column_ids(package_table_default_visible_column_ids());
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

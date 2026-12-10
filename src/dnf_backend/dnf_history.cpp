@@ -522,7 +522,3 @@ dnf_backend_list_transaction_history_page(const std::shared_ptr<TransactionHisto
   }
   return query->page(cursor, max_package_rows, cancellable);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

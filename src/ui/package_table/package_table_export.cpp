@@ -224,7 +224,3 @@ package_table_export_visible_rows_to_csv(MainWindowUiState *widgets, GtkWindow *
   gtk_file_dialog_save(dialog, parent, nullptr, on_export_dialog_response, data);
   g_object_unref(dialog);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

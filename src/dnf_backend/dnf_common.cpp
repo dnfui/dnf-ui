@@ -157,7 +157,3 @@ dnf_backend_compare_rpm_version_text(const std::string &left, const std::string 
 {
   return libdnf5::rpm::rpmvercmp(left.c_str(), right.c_str());
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

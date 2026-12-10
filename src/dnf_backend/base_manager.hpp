@@ -210,7 +210,3 @@ class BaseManager {
   // Serializes Base queries, rebuilds, and Base destruction.
   mutable std::mutex base_mutex;
 };
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

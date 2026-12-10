@@ -34,6 +34,3 @@ void transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
 // Ask before discarding DNF's stored offline transaction, regardless of its origin.
 // -----------------------------------------------------------------------------
 void transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApplyCallback on_discard);
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

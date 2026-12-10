@@ -121,7 +121,3 @@ widgets_spinner_release(PackageQueryView &view)
     gtk_stack_set_visible_child_name(GTK_STACK(slot), kSpinnerIdlePage);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

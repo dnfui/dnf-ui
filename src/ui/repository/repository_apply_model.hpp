@@ -68,7 +68,3 @@ RepositoryBackendSyncResult repository_apply_backend_sync_result(BaseRepoState r
 // Classify the daemon repository write result without using later verification.
 // -----------------------------------------------------------------------------
 RepositoryWriteOutcome repository_apply_write_outcome(const RepositoryWriteResult &write_result);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

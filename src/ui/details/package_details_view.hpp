@@ -87,7 +87,3 @@ void package_details_view_show_dependencies(PackageDetailsView &view,
 // Disable links when the selected package is cleared without replacing the text.
 // -----------------------------------------------------------------------------
 void package_details_view_clear_requirement_links(PackageDetailsView &view);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

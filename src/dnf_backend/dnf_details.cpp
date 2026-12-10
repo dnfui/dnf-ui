@@ -594,7 +594,3 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
   auto pkg = *available_changelog.begin();
   return format_changelog_entries(pkg);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

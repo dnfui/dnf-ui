@@ -52,7 +52,3 @@ TEST_CASE("Package table CSV export protects formula fields after whitespace")
 
   REQUIRE(csv == "Summary\n\"'  =SUM(1,1)\"\n");
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

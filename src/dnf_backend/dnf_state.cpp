@@ -516,7 +516,3 @@ dnf_backend_testonly_publish_installed_snapshot_rows(const std::vector<PackageRo
   return publish_installed_snapshot(std::move(installed), protected_names);
 }
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

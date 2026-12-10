@@ -275,7 +275,3 @@ package_query_view_history_term(GtkListBoxRow *row)
   GtkWidget *child = row ? gtk_list_box_row_get_child(row) : nullptr;
   return GTK_IS_LABEL(child) ? gtk_label_get_text(GTK_LABEL(child)) : "";
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

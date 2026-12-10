@@ -1212,7 +1212,3 @@ TEST_CASE("dnf5daemon client discards unreadable offline updates", "[dnf5daemon]
   REQUIRE(std::filesystem::is_empty(data_dir));
   transaction_service_client_reset_for_tests();
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

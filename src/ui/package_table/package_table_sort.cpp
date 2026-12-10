@@ -233,7 +233,3 @@ package_table_column_sorter_compare(gconstpointer item1, gconstpointer item2, gp
   PackageColumnKind kind = static_cast<PackageColumnKind>(kind_value - 1);
   return compare_package_items(*lhs, *rhs, kind);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

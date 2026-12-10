@@ -15,7 +15,3 @@
 // -----------------------------------------------------------------------------
 std::vector<PackageTableRow> package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
                                                                     const std::vector<PackageRow> &metadata_rows);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

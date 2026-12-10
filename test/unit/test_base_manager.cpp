@@ -779,7 +779,3 @@ TEST_CASE("File searches reject repositories that omit filelists metadata")
   REQUIRE(rows.size() == 1);
   manager.reset_for_tests();
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

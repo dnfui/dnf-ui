@@ -832,7 +832,3 @@ package_query_start_list_pending_task(MainWindowUiState *widgets)
   g_object_unref(task);
   g_object_unref(c);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

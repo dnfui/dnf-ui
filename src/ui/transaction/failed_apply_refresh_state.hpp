@@ -21,7 +21,3 @@ FailedApplyRefreshAction failed_apply_refresh_after_query(FailedApplyRefreshStat
 // Finish when reloading did not start a package query.
 // -----------------------------------------------------------------------------
 FailedApplyRefreshAction failed_apply_refresh_after_reload_start(FailedApplyRefreshState &state, bool query_active);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

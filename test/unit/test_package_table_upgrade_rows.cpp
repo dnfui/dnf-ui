@@ -221,7 +221,3 @@ TEST_CASE("Upgrade rows use full NEVRA when the normal NEVRA is missing", "[upgr
     REQUIRE(rows.front().row.summary == metadata_rows.front().summary);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

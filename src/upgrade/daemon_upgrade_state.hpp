@@ -100,7 +100,3 @@ class DaemonUpgradeState {
   DaemonUpgradeRefreshId next_refresh_id = 1;
   std::optional<DaemonUpgradeRefreshId> active_refresh_id;
 };
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

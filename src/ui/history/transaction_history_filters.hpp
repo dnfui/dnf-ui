@@ -18,7 +18,3 @@ std::string history_trim_filter_text(const char *text);
 // -----------------------------------------------------------------------------
 bool
 history_parse_date_range(const char *from_text, const char *to_text, int64_t &from, int64_t &to, std::string &error);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

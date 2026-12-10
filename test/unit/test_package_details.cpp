@@ -435,7 +435,3 @@ TEST_CASE("File list selected-version mode requires exact installed package")
 
   REQUIRE(files.find("File list available only for installed packages.") != std::string::npos);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

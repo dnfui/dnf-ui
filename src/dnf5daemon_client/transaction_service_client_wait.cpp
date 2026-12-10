@@ -489,7 +489,3 @@ transaction_service_client_subscribe_progress(GDBusConnection *connection,
                                             progress_forwarder,
                                             nullptr);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

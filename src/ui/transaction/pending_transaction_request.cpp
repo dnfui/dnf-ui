@@ -171,7 +171,3 @@ pending_transaction_validate_request(const TransactionRequest &request, std::str
 
   return true;
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

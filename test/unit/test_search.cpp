@@ -273,7 +273,3 @@ TEST_CASE("File search resolves a repository-only file from filelists metadata")
     REQUIRE(matches.count(package.get_nevra()) == 1);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

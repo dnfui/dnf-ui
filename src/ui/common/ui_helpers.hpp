@@ -68,7 +68,3 @@ void ui_helpers_clear_duration_label(GtkLabel *label);
 // -----------------------------------------------------------------------------
 void
 ui_helpers_show_duration_label(GtkLabel *label, const char *title, const char *fallback_title, gint64 started_at_us);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

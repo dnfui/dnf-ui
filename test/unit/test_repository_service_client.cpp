@@ -385,7 +385,3 @@ TEST_CASE("Repository client applies changes through fresh daemon sessions", "[d
   REQUIRE(disabled_repo);
   REQUIRE_FALSE(disabled_repo->enabled);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -184,7 +184,3 @@ package_query_cache_store(const std::string &key,
       CachedSearchResults { generation, cache_epoch, ++g_search_cache.use_counter, packages, cached_metadata };
   package_query_cache_prune_locked(entries);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

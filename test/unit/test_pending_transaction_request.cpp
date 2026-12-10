@@ -455,7 +455,3 @@ TEST_CASE("Pending transaction request validation keeps self protection after em
 
   reset_backend_globals();
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

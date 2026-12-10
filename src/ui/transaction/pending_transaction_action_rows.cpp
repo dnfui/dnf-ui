@@ -744,7 +744,3 @@ pending_transaction_activation_should_remove(const PackageRow &selected, const P
 {
   return rows.has_installed_row && selected.nevra == rows.installed_row.nevra && !rows.install_is_upgrade;
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

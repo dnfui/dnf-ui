@@ -58,7 +58,3 @@ package_table_update_visible_column_ids(std::set<std::string> &visible_columns, 
 // Reset visible package table columns to the default set.
 // -----------------------------------------------------------------------------
 bool package_table_reset_visible_column_ids();
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

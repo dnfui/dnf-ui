@@ -260,7 +260,3 @@ TEST_CASE("Transaction history dates reject invalid ranges", "[history-filters]"
     REQUIRE(error == _("The start date must be before the end date."));
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

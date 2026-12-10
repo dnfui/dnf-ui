@@ -961,7 +961,3 @@ TEST_CASE("Package table sorter keeps existing item values after installed snaps
 
   REQUIRE(result < 0);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

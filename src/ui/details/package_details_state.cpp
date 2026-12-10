@@ -73,7 +73,3 @@ package_details_cancel_active_load(PackageDetailsRequestState &requests)
   cancel_request(requests.package_deps_cancellable);
   cancel_request(requests.package_changelog_cancellable);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

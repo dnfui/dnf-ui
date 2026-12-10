@@ -1282,7 +1282,3 @@ package_table_fill_package_view(PackageTableView *table,
   // Large package lists otherwise keep the old and new row objects alive at the same time.
   fill_package_view(table, std::move(items), restore_nevra, empty_state);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

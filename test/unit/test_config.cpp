@@ -340,7 +340,3 @@ TEST_CASE("Package table columns report a failed save")
 
   REQUIRE(package_table_load_visible_column_ids() == saved);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

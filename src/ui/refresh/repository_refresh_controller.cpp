@@ -396,7 +396,3 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   g_object_unref(task);
   g_object_unref(c);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

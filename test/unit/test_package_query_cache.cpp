@@ -328,7 +328,3 @@ TEST_CASE("Package query cache validates provider generation and epoch")
   package_query_cache_store(key, 7, new_epoch, rows);
   REQUIRE(package_query_cache_lookup(key, 7, new_epoch, loaded));
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

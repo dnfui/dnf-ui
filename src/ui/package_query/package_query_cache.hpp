@@ -46,7 +46,3 @@ void package_query_cache_store(const std::string &key,
                                uint64_t cache_epoch,
                                const std::vector<PackageRow> &packages,
                                bool cached_metadata = false);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

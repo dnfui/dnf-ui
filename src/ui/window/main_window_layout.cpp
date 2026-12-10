@@ -443,7 +443,3 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_halign(apply_button, GTK_ALIGN_END);
   widgets.transaction_widgets.apply_button = GTK_BUTTON(apply_button);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -647,7 +647,3 @@ TEST_CASE("Annotation fallback keeps installed rows usable when repo lookup fail
   REQUIRE(rows.front().repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
   REQUIRE(dnf_backend_resolve_installed_package(rows.front()).state == PackageInstallState::INSTALLED);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

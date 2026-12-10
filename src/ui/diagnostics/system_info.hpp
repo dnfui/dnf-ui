@@ -19,7 +19,3 @@ struct SystemInfo {
 
 std::string system_info_parse_cpu_model(const std::string &cpuinfo);
 SystemInfo system_info_read();
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

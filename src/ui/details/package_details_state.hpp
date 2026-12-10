@@ -40,7 +40,3 @@ void package_details_reset_details_view(PackageDetailsRequestState &requests, Pa
 // Cancel active requests. Workers are counted until their completion callbacks run.
 // -----------------------------------------------------------------------------
 void package_details_cancel_active_load(PackageDetailsRequestState &requests);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -173,7 +173,3 @@ bool transaction_service_client_testonly_request_loads_available_repos(const Tra
 std::string transaction_service_client_testonly_apply_error_message(const std::string &remote_error,
                                                                     const std::string &daemon_message);
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

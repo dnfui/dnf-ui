@@ -1161,7 +1161,3 @@ dnf_backend_refresh_reinstall_availability_interruptible(const std::vector<std::
     update_installed_reinstall_availability(names, available_nevras);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

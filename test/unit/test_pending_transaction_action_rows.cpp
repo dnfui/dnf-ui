@@ -1947,10 +1947,6 @@ TEST_CASE("Pending transaction action rows allow reinstall for older exact avail
 }
 
 // -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
 // Pending is a review view even if the package can no longer be installed or removed.
 // -----------------------------------------------------------------------------
 TEST_CASE("Pending view only allows unmarking the exact existing action")

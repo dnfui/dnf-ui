@@ -66,7 +66,3 @@ void package_table_apply_resolved_status_label(GtkWidget *cell,
                                                const PendingTransactionActionRows &action_rows,
                                                const char *text,
                                                std::optional<PendingAction::Type> pending_action);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

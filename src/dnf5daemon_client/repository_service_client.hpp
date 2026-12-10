@@ -49,7 +49,3 @@ bool repository_service_client_testonly_parse_repository_list(GVariant *reposito
                                                               std::vector<RepositoryInfo> &repositories_out,
                                                               std::string &error_out);
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -19,7 +19,3 @@ void pending_transaction_show_context_menu(GtkWidget *anchor,
                                            const PackageTableRow &row,
                                            double x,
                                            double y);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

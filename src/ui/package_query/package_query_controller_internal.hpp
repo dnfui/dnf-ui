@@ -117,7 +117,3 @@ void package_query_drop_cached_base_async(GCancellable *cancellable = nullptr, b
 // Release metadata after Clear List when all package workers have finished.
 // -----------------------------------------------------------------------------
 void package_query_maybe_release_base_after_clear(MainWindowUiState *widgets);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

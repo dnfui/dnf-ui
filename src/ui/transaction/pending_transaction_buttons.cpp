@@ -98,7 +98,3 @@ pending_transaction_update_footer(MainWindowUiState *widgets)
     ui_helpers_set_icon_button(widgets->transaction_widgets.apply_button, "system-run-symbolic", label);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -23,7 +23,3 @@ bool pending_transaction_build_request(const std::vector<PendingAction> &actions
 // Reject self-protected package changes before preview.
 // -----------------------------------------------------------------------------
 bool pending_transaction_validate_request(const TransactionRequest &request, std::string &error_out);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

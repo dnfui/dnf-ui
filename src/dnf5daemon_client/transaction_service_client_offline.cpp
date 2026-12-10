@@ -266,7 +266,3 @@ transaction_service_client_discard_offline_request(GDBusConnection *connection,
   }
   return true;
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

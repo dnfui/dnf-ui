@@ -534,7 +534,3 @@ TEST_CASE("daemon upgrade refresh owner keeps accepted results")
   REQUIRE(snapshot.generation == 1);
   REQUIRE(snapshot.targets_by_name_arch.size() == 1);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

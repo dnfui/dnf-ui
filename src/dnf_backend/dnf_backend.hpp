@@ -481,7 +481,3 @@ void dnf_backend_testonly_replace_installed_snapshot_rows(const std::vector<Pack
 bool dnf_backend_testonly_publish_installed_snapshot_rows(const std::vector<PackageRow> &rows,
                                                           const std::set<std::string> &protected_names);
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

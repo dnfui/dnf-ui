@@ -31,7 +31,3 @@ void package_details_update_selected_status(MainWindowUiState *widgets,
 // Load tab content that is fetched only when the tab is opened.
 // -----------------------------------------------------------------------------
 void package_details_on_details_page_changed(GtkStack *stack, GParamSpec *, gpointer user_data);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

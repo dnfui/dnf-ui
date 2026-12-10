@@ -76,7 +76,3 @@ dnfui_i18n_format_two_counts(size_t first, size_t count, const char *singular, c
 {
   return dnfui_i18n_format_unchecked(g_dngettext(GETTEXT_PACKAGE, singular, plural, count), first, count);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

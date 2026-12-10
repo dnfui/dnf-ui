@@ -1169,7 +1169,3 @@ transaction_history_show_window(GtkWindow *parent)
   gtk_window_present(window);
   history_start_load(state, TransactionHistoryCursor {}, TransactionHistoryFilter {}, nullptr, true);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

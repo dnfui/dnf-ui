@@ -109,7 +109,3 @@ bool transaction_service_client_list_daemon_upgrade_targets(GDBusConnection *con
 guint transaction_service_client_subscribe_progress(GDBusConnection *connection,
                                                     const std::string &transaction_path,
                                                     TransactionServiceProgressForwarder *progress_forwarder);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

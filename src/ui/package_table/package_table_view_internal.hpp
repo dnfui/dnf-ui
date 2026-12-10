@@ -65,7 +65,3 @@ void package_table_fill_item_display_values(PackageItem &item,
 
 std::string package_table_column_text(const PackageItem &item, PackageColumnKind kind);
 int package_table_column_sorter_compare(gconstpointer item1, gconstpointer item2, gpointer user_data);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

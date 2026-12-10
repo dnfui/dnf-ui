@@ -70,7 +70,3 @@ struct MainWindowUiState : std::enable_shared_from_this<MainWindowUiState> {
   PackageTableView table { query_state.displayed_query, transaction_state.actions };
   MainWindowState window_state;
 };
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

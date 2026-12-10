@@ -140,7 +140,3 @@ package_table_set_column_visible(PackageTableView *table, const char *column_id,
 // Reset package table columns to their default visibility and update the table.
 // -----------------------------------------------------------------------------
 bool package_table_reset_columns_to_default(PackageTableView *table);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

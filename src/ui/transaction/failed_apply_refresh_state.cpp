@@ -60,7 +60,3 @@ failed_apply_refresh_after_reload_start(FailedApplyRefreshState &state, bool que
   state = FailedApplyRefreshState::IDLE;
   return FailedApplyRefreshAction::FINISH;
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

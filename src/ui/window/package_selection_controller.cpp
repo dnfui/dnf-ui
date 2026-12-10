@@ -97,7 +97,3 @@ package_selection_refresh_actions(MainWindowUiState *widgets)
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
   update_selected_package_actions(widgets, selected, resolution);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

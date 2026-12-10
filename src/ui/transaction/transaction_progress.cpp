@@ -414,7 +414,3 @@ transaction_progress_finish(TransactionProgressWindow *progress, bool success, c
     gtk_window_set_title(progress->window, title);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

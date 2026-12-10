@@ -1586,7 +1586,3 @@ transaction_service_client_session_exists_for_tests(const std::string &transacti
   return true;
 }
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -10,7 +10,3 @@ struct PackageTableRow;
 void package_selection_clear(MainWindowUiState *widgets);
 void package_selection_select(MainWindowUiState *widgets, const PackageTableRow &selected);
 void package_selection_refresh_actions(MainWindowUiState *widgets);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

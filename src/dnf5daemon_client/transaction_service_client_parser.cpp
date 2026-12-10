@@ -335,7 +335,3 @@ transaction_service_client_testonly_build_upgrade_target_from_fields(const std::
   return ok;
 }
 #endif
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

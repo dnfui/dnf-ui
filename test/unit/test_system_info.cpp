@@ -40,7 +40,3 @@ TEST_CASE("System information reads kernel and process identity", "[resources]")
   REQUIRE_FALSE(info.architecture.empty());
   REQUIRE(info.pid > 0);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

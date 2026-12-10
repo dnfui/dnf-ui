@@ -632,10 +632,6 @@ TEST_CASE("Package table daemon upgrade pending status is shared")
 }
 
 // -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
 // Pending status is the stored action even if repository or installed metadata is missing.
 // -----------------------------------------------------------------------------
 TEST_CASE("Pending table status follows exact marks independently of package state")

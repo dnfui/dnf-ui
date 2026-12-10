@@ -177,7 +177,3 @@ TEST_CASE("Repository Apply feedback distinguishes verification failures", "[rep
           _("Repository changes may be incomplete. Package data refreshed."));
   REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

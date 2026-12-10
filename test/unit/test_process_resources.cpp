@@ -69,7 +69,3 @@ TEST_CASE("Resource monitor reads process counters", "[resources]")
   REQUIRE(process_resources_read_cpu(cpu));
   REQUIRE(cpu.monotonic_microseconds > 0);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

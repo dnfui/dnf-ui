@@ -630,7 +630,3 @@ package_details_on_details_page_changed(GtkStack *stack, GParamSpec *, gpointer 
 
   load_visible_package_details_page(widgets, stack);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

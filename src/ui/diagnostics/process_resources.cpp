@@ -140,7 +140,3 @@ process_resources_cpu_fraction(const ProcessCpuSample &previous,
 
   return std::clamp(used_nanoseconds / elapsed_nanoseconds / logical_cpus, 0.0, 1.0);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -36,7 +36,3 @@ bool verify_no_offline_transaction(GDBusConnection *connection,
                                    GCancellable *cancellable);
 
 } // namespace dnfui_offline
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

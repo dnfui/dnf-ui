@@ -126,7 +126,3 @@ void update_installed_reinstall_availability(const std::set<std::string> &packag
                                              const std::set<std::string> &available_nevras);
 
 } // namespace dnf_backend_internal
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

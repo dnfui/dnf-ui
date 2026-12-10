@@ -60,7 +60,3 @@ TEST_CASE("Failed Apply refresh finishes after rebuild failure")
   REQUIRE(state == FailedApplyRefreshState::IDLE);
   REQUIRE(failed_apply_refresh_after_query(state) == FailedApplyRefreshAction::NONE);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

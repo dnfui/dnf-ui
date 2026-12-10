@@ -45,7 +45,3 @@ RepositoryApplyResult repository_apply_run(const std::vector<std::string> &desir
 RepositoryApplyResult repository_apply_run(const std::vector<std::string> &desired_enable_ids,
                                            const std::vector<std::string> &desired_disable_ids,
                                            const RepositoryApplyDependencies &dependencies);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -1349,7 +1349,3 @@ repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowU
   repository_view_start_load(state);
   gtk_window_present(window);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

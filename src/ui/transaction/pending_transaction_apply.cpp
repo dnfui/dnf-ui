@@ -954,7 +954,3 @@ pending_transaction_on_apply_button_clicked(GtkButton *, gpointer user_data)
 
   start_preview_request(widgets, std::move(request));
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

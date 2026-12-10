@@ -124,7 +124,3 @@ window_set_repository_apply_in_progress(MainWindowUiState *widgets, bool applyin
   widgets->window_state.repository_apply_in_progress = applying;
   window_update_main_window_sensitivity(widgets);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

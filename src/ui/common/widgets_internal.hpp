@@ -36,7 +36,3 @@ void widgets_spinner_acquire(PackageQueryView &view);
 // Decrement the active task count for a spinner.
 // -----------------------------------------------------------------------------
 void widgets_spinner_release(PackageQueryView &view);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

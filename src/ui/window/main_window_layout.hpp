@@ -31,7 +31,3 @@ struct AppWidgets {
 // Build the window layout and store widget handles in their respective components.
 // -----------------------------------------------------------------------------
 void main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState &widgets);
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

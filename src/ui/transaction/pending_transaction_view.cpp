@@ -32,7 +32,3 @@ pending_transaction_refresh_pending_view(MainWindowUiState *widgets)
     package_details_reset_details_view(widgets->details_requests, widgets->results.details);
   }
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

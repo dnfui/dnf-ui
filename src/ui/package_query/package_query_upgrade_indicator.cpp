@@ -209,7 +209,3 @@ on_upgrade_indicator_refresh_finished(GObject *, GAsyncResult *result, gpointer 
 
   package_query_refresh_upgrade_indicator(widgets);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

@@ -223,7 +223,3 @@ config_save_window_geometry(GtkWindow *window)
   config["window_height"] = std::to_string(h);
   config_save_map(config);
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

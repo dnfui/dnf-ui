@@ -119,7 +119,3 @@ repository_apply_write_outcome(const RepositoryWriteResult &write_result)
 
   return RepositoryWriteOutcome::SUCCEEDED;
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------

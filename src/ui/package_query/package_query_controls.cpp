@@ -371,7 +371,3 @@ package_query_cancel_active_package_list_request(MainWindowUiState *widgets)
 
   ui_helpers_set_status(widgets->query.status_label, package_list_stopping_status(kind), "gray");
 }
-
-// -----------------------------------------------------------------------------
-// EOF
-// -----------------------------------------------------------------------------
