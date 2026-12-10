@@ -52,6 +52,29 @@ pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
 }
 
 // -----------------------------------------------------------------------------
+// Show the number of marked actions unless Pending is loading.
+// -----------------------------------------------------------------------------
+void
+pending_transaction_update_pending_indicator(MainWindowUiState *widgets)
+{
+  if (!widgets || !widgets->query.list_pending_button) {
+    return;
+  }
+
+  if (widgets->query_state.active_request.cancellable &&
+      widgets->query_state.active_request.kind == PackageListRequestKind::LIST_PENDING) {
+    return;
+  }
+
+  const size_t count = widgets->transaction_state.actions.size();
+  std::string label = _("Pending");
+  if (count > 0) {
+    label = dnfui_i18n_format_count(count, "Pending (%zu)", "Pending (%zu)");
+  }
+  ui_helpers_set_icon_button(widgets->query.list_pending_button, "view-list-symbolic", label.c_str());
+}
+
+// -----------------------------------------------------------------------------
 // Show the current pending count and preview progress in the footer.
 // -----------------------------------------------------------------------------
 void
@@ -60,6 +83,8 @@ pending_transaction_update_footer(MainWindowUiState *widgets)
   if (!widgets) {
     return;
   }
+
+  pending_transaction_update_pending_indicator(widgets);
 
   const size_t count = widgets->transaction_state.actions.size();
   if (widgets->transaction_widgets.pending_count_label) {

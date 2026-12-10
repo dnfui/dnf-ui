@@ -26,7 +26,7 @@ enum class PackageListRequestKind {
   LIST_UNNEEDED,
   LIST_PACKAGES,
   LIST_UPGRADEABLE,
-  EXACT_RELOAD
+  LIST_PENDING
 };
 
 struct ActivePackageListRequest {
@@ -56,12 +56,17 @@ package_query_mode_for_requirement(const std::string &requirement)
 }
 
 // -----------------------------------------------------------------------------
-// Last query-backed package view shown in the main table.
-// This intentionally tracks only views that can be reproduced through the main query controls.
-// Exact one-package views from the pending-actions sidebar are
-// refreshed via the currently selected NEVRA instead of adding more global UI state.
+// Last package view shown in the main table.
 // -----------------------------------------------------------------------------
-enum class DisplayedPackageQueryKind { NONE, SEARCH, LIST_INSTALLED, LIST_UNNEEDED, LIST_PACKAGES, LIST_UPGRADEABLE };
+enum class DisplayedPackageQueryKind {
+  NONE,
+  SEARCH,
+  LIST_INSTALLED,
+  LIST_UNNEEDED,
+  LIST_PACKAGES,
+  LIST_UPGRADEABLE,
+  LIST_PENDING
+};
 
 struct DisplayedPackageQueryState {
   DisplayedPackageQueryKind kind = DisplayedPackageQueryKind::NONE;
@@ -70,7 +75,6 @@ struct DisplayedPackageQueryState {
   bool exact_match = false;
   bool latest_only = true;
   DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
-  bool exact_installonly_action = false;
 };
 
 // -----------------------------------------------------------------------------
@@ -145,7 +149,7 @@ displayed_package_query_uses_exact_available_rows(const DisplayedPackageQuerySta
 inline bool
 displayed_package_query_uses_exact_installonly_actions(const DisplayedPackageQueryState &displayed)
 {
-  return displayed_package_query_uses_exact_available_rows(displayed) || displayed.exact_installonly_action;
+  return displayed_package_query_uses_exact_available_rows(displayed);
 }
 
 // -----------------------------------------------------------------------------

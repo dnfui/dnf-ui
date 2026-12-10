@@ -39,19 +39,61 @@ static void
 pending_transaction_marks_changed(MainWindowUiState *widgets)
 {
   pending_transaction_invalidate_service_preview(widgets);
-  pending_transaction_refresh_pending_tab(widgets);
+  pending_transaction_refresh_pending_view(widgets);
 
-  // Refresh status badges without rebuilding the package table.
-  package_table_refresh_statuses(&widgets->table);
+  // Remaining marks in Pending are unchanged, so only other views need a status refresh.
+  if (widgets->query_state.displayed_query.kind != DisplayedPackageQueryKind::LIST_PENDING) {
+    package_table_refresh_statuses(&widgets->table);
+  }
   package_selection_refresh_actions(widgets);
 }
 
 // -----------------------------------------------------------------------------
-// Double-click uses the install action first, or removal for an installed row.
+// Unmark the exact action in Pending rather than resolving a new transaction action.
+// -----------------------------------------------------------------------------
+static bool
+pending_transaction_unmark_from_pending_view(MainWindowUiState *widgets,
+                                             const PackageTableRow &selected,
+                                             PendingAction::Type requested)
+{
+  if (widgets->query_state.displayed_query.kind != DisplayedPackageQueryKind::LIST_PENDING) {
+    return false;
+  }
+
+  auto &actions = widgets->transaction_state.actions;
+  const PendingAction *action = pending_transaction_find_action(actions, selected.row.nevra);
+  if (!action) {
+    return true;
+  }
+  const bool matches = requested == PendingAction::INSTALL ? action->is_install_side() : action->type == requested;
+  if (!matches) {
+    return true;
+  }
+
+  if (pending_transaction_unmark_action(actions, selected.row.nevra, action->type)) {
+    pending_transaction_marks_changed(widgets);
+    ui_helpers_set_status(widgets->query.status_label, std::string(_("Unmarked: ")) + selected.row.name, "gray");
+  }
+  return true;
+}
+
+// -----------------------------------------------------------------------------
+// Double-click unmarks in Pending, or uses the normal package action elsewhere.
 // -----------------------------------------------------------------------------
 void
 pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTableRow &row)
 {
+  if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    if (pending_transaction_report_busy(widgets)) {
+      return;
+    }
+    const auto *action = pending_transaction_find_action(widgets->transaction_state.actions, row.row.nevra);
+    if (action) {
+      pending_transaction_unmark_from_pending_view(widgets, row, action->type);
+    }
+    return;
+  }
+
   PendingTransactionSelectionActions actions =
       pending_transaction_actions_for_selection(row.row,
                                                 row.upgrade_target(),
@@ -81,6 +123,9 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   PackageTableRow selected;
   if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
+    return;
+  }
+  if (pending_transaction_unmark_from_pending_view(widgets, selected, PendingAction::INSTALL)) {
     return;
   }
   PackageRow pkg = selected.row;
@@ -147,6 +192,9 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
     return;
   }
+  if (pending_transaction_unmark_from_pending_view(widgets, selected, PendingAction::REMOVE)) {
+    return;
+  }
   PackageRow pkg = selected.row;
 
   PendingTransactionSelectionActions actions =
@@ -197,6 +245,9 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
     return;
   }
+  if (pending_transaction_unmark_from_pending_view(widgets, selected, PendingAction::REINSTALL)) {
+    return;
+  }
   PackageRow pkg = selected.row;
 
   PendingTransactionSelectionActions actions =
@@ -242,6 +293,9 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
 static bool
 pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
 {
+  if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    return false;
+  }
   if (pending_transaction_report_busy(widgets)) {
     return false;
   }

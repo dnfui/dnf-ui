@@ -78,24 +78,15 @@ struct PackageListTaskData {
   bool package_state_changed = false;
 };
 
-// Data passed to one exact selected-package reload task.
-// The selected NEVRA and generation are checked again before the table is updated.
-struct ExactPackageReloadTaskData {
-  std::string nevra;
+// Data passed to one pending-package list task.
+struct PendingListTaskData {
+  std::vector<std::string> nevras;
   uint64_t request_id;
   uint64_t generation;
   gint64 started_at_us;
   std::vector<PackageRow> packages;
+  bool metadata_missing = false;
 };
-
-// -----------------------------------------------------------------------------
-// Free data owned by one exact selected-package reload task.
-// -----------------------------------------------------------------------------
-static void
-exact_package_reload_task_data_free(gpointer p)
-{
-  delete static_cast<ExactPackageReloadTaskData *>(p);
-}
 
 // -----------------------------------------------------------------------------
 // Release a cancelled request's spinner and restore controls if the window still exists.
@@ -656,27 +647,19 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
-// Reload one exact selected package on a worker thread.
-// This path is used for one-package views from the pending-actions sidebar.
+// Load optional metadata for the exact pending package identities.
 // -----------------------------------------------------------------------------
 static void
-on_exact_package_reload_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
+on_list_pending_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
-
-  auto *td = static_cast<ExactPackageReloadTaskData *>(task_data);
+  auto *td = static_cast<PendingListTaskData *>(task_data);
 
   try {
-    dnf_backend_refresh_installed_snapshot();
-
+    td->packages = dnf_backend_get_package_rows_by_nevras_interruptible(td->nevras, cancellable, td->metadata_missing);
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
-      g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_CANCELLED, "Reload cancelled."));
+      g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Pending package listing cancelled."));
       return;
-    }
-
-    td->packages = dnf_backend_get_installed_package_rows_by_nevra(td->nevra);
-    if (td->packages.empty()) {
-      td->packages = dnf_backend_get_available_package_rows_by_nevra(td->nevra);
     }
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
@@ -685,59 +668,50 @@ on_exact_package_reload_task(GTask *task, gpointer, gpointer task_data, GCancell
 }
 
 // -----------------------------------------------------------------------------
-// Finish exact selected-package reload on the GTK thread.
+// Populate Pending only from the current, uncancelled request.
 // -----------------------------------------------------------------------------
 static void
-on_exact_package_reload_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
+on_list_pending_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
-  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-  auto *td = static_cast<ExactPackageReloadTaskData *>(g_task_get_task_data(task));
-  const std::string task_nevra = td ? td->nevra : "";
+  auto *widgets = static_cast<MainWindowUiState *>(user_data);
+  auto *td = static_cast<PendingListTaskData *>(g_task_get_task_data(task));
+  const auto kind = PackageListRequestKind::LIST_PENDING;
 
   if (widgets_task_should_skip_completion(task, widgets)) {
-    if (td) {
-      package_query_finish_cancelled_request(task, widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
-    }
+    package_query_finish_cancelled_request(task, widgets, td->request_id, kind);
     return;
   }
 
-  if (td && td->generation != BaseManager::instance().current_generation()) {
-    package_query_finish_generation_rejected_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
+  if (td->generation != BaseManager::instance().current_generation()) {
+    package_query_finish_generation_rejected_request(widgets, td->request_id, kind);
     return;
   }
 
-  if (widgets->results.selected_nevra != task_nevra || widgets->query_state.reload_selected_nevra != task_nevra) {
-    widgets_spinner_release(widgets->query);
-    if (td) {
-      package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
-    }
+  widgets_spinner_release(widgets->query);
+  if (!widgets->query_state.active_request.matches(td->request_id, kind)) {
     return;
   }
 
   GError *error = nullptr;
   const bool loaded = g_task_propagate_boolean(task, &error);
-
-  widgets_spinner_release(widgets->query);
-
-  if (td) {
-    package_query_end_package_list_request(widgets, td->request_id, PackageListRequestKind::EXACT_RELOAD);
+  package_query_end_package_list_request(widgets, td->request_id, kind);
+  if (!loaded) {
+    widgets->query_state.reload_selected_nevra.clear();
+    ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error listing packages."), "red");
+    g_clear_error(&error);
+    return;
   }
 
-  if (loaded && td) {
-    widgets->results.selected_nevra = td->packages.empty() ? "" : task_nevra;
-    const size_t count = td->packages.size();
-    package_table_fill_package_view(&widgets->table,
-                                    std::move(td->packages),
-                                    widgets->results.selected_nevra,
-                                    count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
-    package_query_show_duration_label(widgets, _("Refresh"), td->started_at_us);
-    package_query_finish_results_refresh(widgets);
+  package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_PENDING);
+  package_query_show_result_rows(widgets, std::move(td->packages));
+  package_query_finish_results_refresh(widgets);
+  package_query_show_duration_label(widgets, _("Pending"), td->started_at_us);
+  if (td->metadata_missing) {
+    ui_helpers_set_status(
+        widgets->query.status_label, _("Package metadata is unavailable for some pending changes."), "yellow");
   } else {
-    widgets->query_state.reload_selected_nevra.clear();
-    ui_helpers_set_status(widgets->query.status_label, error ? error->message : _("Error refreshing package."), "red");
-    package_query_show_duration_label(widgets, _("Refresh"), td ? td->started_at_us : 0);
-    g_clear_error(&error);
+    ui_helpers_set_status(widgets->query.status_label, _("Pending"), "gray");
   }
 }
 
@@ -834,28 +808,27 @@ package_query_start_search_task(MainWindowUiState *widgets,
 }
 
 // -----------------------------------------------------------------------------
-// Start one exact selected-package reload worker.
+// Snapshot pending identities before starting the metadata lookup.
 // -----------------------------------------------------------------------------
 void
-package_query_start_exact_package_reload_task(MainWindowUiState *widgets, const std::string &nevra)
+package_query_start_list_pending_task(MainWindowUiState *widgets)
 {
-  if (!widgets || nevra.empty()) {
-    return;
+  auto *td = new PendingListTaskData;
+  td->nevras.reserve(widgets->transaction_state.actions.size());
+  for (const auto &action : widgets->transaction_state.actions) {
+    td->nevras.push_back(action.nevra);
   }
-
-  widgets_spinner_acquire(widgets->query);
-
-  ExactPackageReloadTaskData *td = new ExactPackageReloadTaskData;
-  td->nevra = nevra;
   td->request_id = widgets->query_state.next_package_list_request_id++;
   td->generation = BaseManager::instance().current_generation();
   td->started_at_us = g_get_monotonic_time();
 
+  ui_helpers_set_status(widgets->query.status_label, _("Loading pending packages..."), "blue");
+  widgets_spinner_acquire(widgets->query);
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
-  package_query_begin_package_list_request(widgets, c, td->request_id, PackageListRequestKind::EXACT_RELOAD);
-  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_exact_package_reload_task_finished);
-  g_task_set_task_data(task, td, exact_package_reload_task_data_free);
-  g_task_run_in_thread(task, on_exact_package_reload_task);
+  package_query_begin_package_list_request(widgets, c, td->request_id, PackageListRequestKind::LIST_PENDING);
+  GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_list_pending_task_finished);
+  g_task_set_task_data(task, td, [](gpointer p) { delete static_cast<PendingListTaskData *>(p); });
+  g_task_run_in_thread(task, on_list_pending_task);
   g_object_unref(task);
   g_object_unref(c);
 }

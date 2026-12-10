@@ -736,6 +736,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   query.list_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_packages_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_upgradeable_button = GTK_BUTTON(add(gtk_button_new()));
+  query.list_pending_button = GTK_BUTTON(add(gtk_button_new()));
   query.refresh_button = GTK_BUTTON(add(gtk_button_new()));
   widgets.table.list_scroller = GTK_SCROLLED_WINDOW(add(gtk_scrolled_window_new()));
 
@@ -743,7 +744,6 @@ TEST_CASE("Window action availability combines operation and selection state", "
   buttons.install_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.remove_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.reinstall_button = GTK_BUTTON(add(gtk_button_new()));
-  buttons.pending_list = GTK_LIST_BOX(add(gtk_list_box_new()));
   buttons.upgrade_all_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.mark_listed_upgrades_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.apply_button = GTK_BUTTON(add(gtk_button_new()));
@@ -763,6 +763,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.entry));
   CHECK(sensitive(query.refresh_button));
   CHECK(sensitive(query.options_button));
+  CHECK(sensitive(query.list_pending_button));
   CHECK(sensitive(buttons.install_button));
   CHECK(sensitive(buttons.remove_button));
   CHECK_FALSE(sensitive(buttons.reinstall_button));
@@ -780,10 +781,14 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.list_button));
   CHECK_FALSE(sensitive(query.search_button));
 
-  request.kind = PackageListRequestKind::EXACT_RELOAD;
+  request.kind = PackageListRequestKind::LIST_PENDING;
   update();
-  CHECK(sensitive(query.search_button));
+  CHECK(sensitive(query.list_pending_button));
+  CHECK_FALSE(sensitive(query.search_button));
   CHECK_FALSE(sensitive(query.list_button));
+  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.apply_button));
+  CHECK_FALSE(sensitive(buttons.clear_pending_button));
 
   request.kind = PackageListRequestKind::LIST_UPGRADEABLE;
   update();
@@ -801,7 +806,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));
   CHECK_FALSE(sensitive(buttons.install_button));
-  CHECK_FALSE(sensitive(buttons.pending_list));
+  CHECK_FALSE(sensitive(query.list_pending_button));
   CHECK(sensitive(query.list_upgradeable_button));
   transaction.selection_can_remove = false;
   update();

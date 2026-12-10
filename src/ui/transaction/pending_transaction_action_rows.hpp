@@ -143,6 +143,11 @@ bool pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &
                                                     const PendingTransactionActionRows &rows,
                                                     bool projects_upgrade_actions);
 // -----------------------------------------------------------------------------
+// Find the marked action with this exact package identity.
+// -----------------------------------------------------------------------------
+const PendingAction *pending_transaction_find_action(const std::vector<PendingAction> &actions,
+                                                     const std::string &nevra);
+// -----------------------------------------------------------------------------
 // Remove a pending action if the package ID and action type match.
 // -----------------------------------------------------------------------------
 bool pending_transaction_unmark_action(std::vector<PendingAction> &actions,

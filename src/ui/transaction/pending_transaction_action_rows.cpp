@@ -420,6 +420,29 @@ pending_transaction_actions_for_resolved_selection(const PackageRow &selected,
 {
   PendingTransactionSelectionActions result;
 
+  // Pending is a review view. Removing a mark does not require the package to be available.
+  if (displayed.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    result.rows.state = installed_resolution.state;
+    const PendingAction *action = pending_transaction_find_action(actions, selected.nevra);
+    if (!action) {
+      return result;
+    }
+
+    result.rows.install_is_upgrade = action->type == PendingAction::UPGRADE;
+    result.rows.install_is_downgrade = action->type == PendingAction::DOWNGRADE;
+    result.install_is_pending = action->is_install_side();
+    result.remove_is_pending = action->type == PendingAction::REMOVE;
+    result.reinstall_is_pending = action->type == PendingAction::REINSTALL;
+    result.can_install = result.install_is_pending;
+    result.has_install_action = result.install_is_pending;
+    result.can_remove = result.remove_is_pending;
+    result.can_reinstall = result.reinstall_is_pending;
+    result.has_installed_action = action->is_installed_side();
+    result.install_action_nevra = result.has_install_action ? action->nevra : "";
+    result.installed_action_nevra = result.has_installed_action ? action->nevra : "";
+    return result;
+  }
+
   const bool exact_installonly_actions = displayed_package_query_uses_exact_installonly_actions(displayed);
   result.rows = pending_transaction_action_rows_for_resolved_selection_with_pending(
       selected, upgrade_target, upgrade_generation, installed_resolution, exact_installonly_actions, actions);
@@ -525,6 +548,20 @@ pending_transaction_selection_allows_installed_action(const PackageRow &selected
   }
 
   return compact_view && rows.install_is_upgrade;
+}
+
+// -----------------------------------------------------------------------------
+// Find the marked action with this exact package identity.
+// -----------------------------------------------------------------------------
+const PendingAction *
+pending_transaction_find_action(const std::vector<PendingAction> &actions, const std::string &nevra)
+{
+  for (const auto &action : actions) {
+    if (action.nevra == nevra) {
+      return &action;
+    }
+  }
+  return nullptr;
 }
 
 // -----------------------------------------------------------------------------

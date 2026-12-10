@@ -49,6 +49,8 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   g_object_unref(menu_model);
   main_window_build_layout(&ui, menu_bar, widgets);
 
+  REQUIRE(GTK_IS_BUTTON(widgets.query.list_pending_button));
+  CHECK(gtk_stack_get_child_by_name(widgets.results.details.details_stack, "pending") == nullptr);
   REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.install_button));
   REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.apply_button));
   REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.clear_pending_button));
@@ -172,7 +174,12 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   auto &buttons = widgets.transaction_widgets;
   auto label = [](GtkButton *button) {
     GtkWidget *box = gtk_button_get_child(button);
-    return std::string(gtk_label_get_text(GTK_LABEL(gtk_widget_get_last_child(box))));
+    GtkWidget *label_widget = gtk_widget_get_last_child(box);
+    if (GTK_IS_STACK(label_widget)) {
+      label_widget = gtk_stack_get_visible_child(GTK_STACK(label_widget));
+    }
+    REQUIRE(GTK_IS_LABEL(label_widget));
+    return std::string(gtk_label_get_text(GTK_LABEL(label_widget)));
   };
   auto icon = [](GtkButton *button) {
     GtkWidget *box = gtk_button_get_child(button);
@@ -188,12 +195,31 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   CHECK(label(buttons.clear_pending_button) == _("Clear"));
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
   CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(label(widgets.query.list_pending_button) == _("Pending"));
 
   widgets.transaction_state.actions.push_back({ PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" });
   pending_transaction_update_footer(&widgets);
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) ==
         dnfui_i18n_format_count(1, "%zu pending change", "%zu pending changes"));
   CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
+
+  widgets.transaction_state.actions.push_back({ PendingAction::REMOVE, "other-1-1.noarch", "other-1-1.noarch" });
+  pending_transaction_update_footer(&widgets);
+  CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(2, "Pending (%zu)", "Pending (%zu)"));
+  widgets.transaction_state.actions.pop_back();
+  pending_transaction_update_footer(&widgets);
+  CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
+
+  widgets.query_state.active_request.cancellable = g_cancellable_new();
+  widgets.query_state.active_request.kind = PackageListRequestKind::LIST_PENDING;
+  ui_helpers_set_icon_button(widgets.query.list_pending_button, "process-stop-symbolic", _("Stop"));
+  pending_transaction_update_footer(&widgets);
+  CHECK(label(widgets.query.list_pending_button) == _("Stop"));
+  g_object_unref(widgets.query_state.active_request.cancellable);
+  widgets.query_state.active_request = {};
+  pending_transaction_update_pending_indicator(&widgets);
+  CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
 
   widgets.transaction_state.preview_request_in_progress = true;
   pending_transaction_update_footer(&widgets);
@@ -201,6 +227,7 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
         dnfui_i18n_format_count(1, "%zu pending change", "%zu pending changes"));
   CHECK(label(buttons.apply_button) == _("Preparing Preview..."));
   CHECK(icon(buttons.apply_button) == "system-run-symbolic");
+  CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
 
   widgets.transaction_state.preview_request_in_progress = false;
   widgets.transaction_state.actions.clear();
@@ -208,4 +235,5 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
   CHECK(label(buttons.apply_button) == _("Apply"));
   CHECK(icon(buttons.apply_button) == "system-run-symbolic");
+  CHECK(label(widgets.query.list_pending_button) == _("Pending"));
 }

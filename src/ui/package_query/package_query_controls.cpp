@@ -8,6 +8,7 @@
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/pending_transaction_apply.hpp"
+#include "ui/transaction/pending_transaction_view.hpp"
 
 #include "i18n.hpp"
 #include "ui/details/package_details_state.hpp"
@@ -42,7 +43,14 @@ package_query_clear_results(MainWindowUiState *widgets)
 {
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
-  package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
+  const auto empty_state = widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING
+      ? PackageTableEmptyState::NO_PENDING
+      : PackageTableEmptyState::READY;
+  package_table_fill_package_view(
+      &widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra, empty_state);
+  if (empty_state == PackageTableEmptyState::NO_PENDING) {
+    package_details_cancel_active_load(widgets->details_requests);
+  }
   package_details_reset_details_view(widgets->details_requests, widgets->results.details);
 }
 
@@ -213,8 +221,8 @@ package_list_cancelled_status(PackageListRequestKind kind)
     return _("Listing packages cancelled.");
   case PackageListRequestKind::LIST_UPGRADEABLE:
     return _("Listing upgradable packages cancelled.");
-  case PackageListRequestKind::EXACT_RELOAD:
-    return _("Selected package refresh cancelled.");
+  case PackageListRequestKind::LIST_PENDING:
+    return _("Pending package listing cancelled.");
   case PackageListRequestKind::NONE:
   default:
     return _("Operation cancelled.");
@@ -239,8 +247,8 @@ package_list_stopping_status(PackageListRequestKind kind)
     return _("Stopping package listing...");
   case PackageListRequestKind::LIST_UPGRADEABLE:
     return _("Stopping upgradable package listing...");
-  case PackageListRequestKind::EXACT_RELOAD:
-    return _("Stopping selected package refresh...");
+  case PackageListRequestKind::LIST_PENDING:
+    return _("Stopping pending package listing...");
   case PackageListRequestKind::NONE:
   default:
     return _("Stopping operation...");
@@ -262,6 +270,7 @@ restore_package_list_button_labels(MainWindowUiState *widgets)
       widgets->query.list_button, "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
   ui_helpers_set_icon_button_with_fallback(
       widgets->query.list_packages_button, "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
+  pending_transaction_update_pending_indicator(widgets);
   package_query_refresh_upgrade_indicator(widgets);
 }
 

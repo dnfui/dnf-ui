@@ -24,8 +24,9 @@ window_package_list_stop_button(MainWindowUiState *widgets, PackageListRequestKi
     return widgets->query.list_packages_button;
   case PackageListRequestKind::LIST_UPGRADEABLE:
     return widgets->query.list_upgradeable_button;
+  case PackageListRequestKind::LIST_PENDING:
+    return widgets->query.list_pending_button;
   case PackageListRequestKind::SEARCH:
-  case PackageListRequestKind::EXACT_RELOAD:
     return widgets->query.search_button;
   case PackageListRequestKind::NONE:
   default:
@@ -53,7 +54,10 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
   const bool apply_busy = transaction.apply_in_progress || recovering;
   const bool backend_blocked = repository_busy || apply_busy;
   const bool query_idle = !query_busy && !backend_blocked;
-  const bool transaction_available = !backend_blocked && !transaction.preview_request_in_progress;
+  const bool pending_query_busy = query_busy && request.kind == PackageListRequestKind::LIST_PENDING;
+  const bool transaction_available =
+      !backend_blocked && !transaction.preview_request_in_progress && !pending_query_busy;
+  const bool showing_pending = widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING;
   const bool has_pending = !transaction.actions.empty();
 
   GtkButton *stop = query_busy && !backend_blocked ? window_package_list_stop_button(widgets, request.kind) : nullptr;
@@ -67,19 +71,21 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
   gtk_widget_set_sensitive(GTK_WIDGET(query.list_packages_button), query_idle || stop == query.list_packages_button);
   gtk_widget_set_sensitive(GTK_WIDGET(query.list_upgradeable_button),
                            query_idle || stop == query.list_upgradeable_button);
+  gtk_widget_set_sensitive(GTK_WIDGET(query.list_pending_button),
+                           (query_idle && transaction_available) || stop == query.list_pending_button);
   const bool refresh_available =
       repository_busy ? !repository_stopping && !apply_busy : query_idle && transaction_available;
   gtk_widget_set_sensitive(GTK_WIDGET(query.refresh_button), refresh_available);
-  gtk_widget_set_sensitive(GTK_WIDGET(widgets->table.list_scroller), !backend_blocked);
+  gtk_widget_set_sensitive(GTK_WIDGET(widgets->table.list_scroller), !backend_blocked && !pending_query_busy);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.install_button),
                            transaction_available && transaction.selection_can_install);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.remove_button),
                            transaction_available && transaction.selection_can_remove);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.reinstall_button),
                            transaction_available && transaction.selection_can_reinstall);
-  gtk_widget_set_sensitive(GTK_WIDGET(buttons.pending_list), transaction_available);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.upgrade_all_button), transaction_available);
-  gtk_widget_set_sensitive(GTK_WIDGET(buttons.mark_listed_upgrades_button), transaction_available && !query_busy);
+  gtk_widget_set_sensitive(GTK_WIDGET(buttons.mark_listed_upgrades_button),
+                           transaction_available && !query_busy && !showing_pending);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.apply_button), transaction_available && has_pending);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.clear_pending_button), transaction_available && has_pending);
 

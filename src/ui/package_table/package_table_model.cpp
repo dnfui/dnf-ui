@@ -90,6 +90,14 @@ package_table_fill_item_status(const PackageTableStatusContext &context,
   PackageInstallState install_state = item.upgrade_target() ? PackageInstallState::UPGRADEABLE : resolution.state;
   item.status_rank = dnf_backend_get_install_state_sort_rank(install_state);
 
+  // Pending shows the stored mark rather than resolving possible new actions.
+  if (context.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    const PendingAction *action = pending_transaction_find_action(context.pending_actions, item.row.nevra);
+    item.status_text =
+        action ? package_table_pending_view_status_text(*action) : package_table_status_text(install_state);
+    return;
+  }
+
   const bool exact_available_rows = package_table_uses_exact_available_rows(context);
   const bool has_pending_actions = !context.pending_actions.empty();
 

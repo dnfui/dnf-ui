@@ -166,7 +166,6 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
 static void
 finish_failed_apply_refresh(MainWindowUiState *widgets)
 {
-  widgets->transaction_state.failed_apply_exact_nevra.clear();
   widgets_spinner_release(widgets->query);
   window_update_action_availability(widgets);
 }
@@ -177,13 +176,7 @@ finish_failed_apply_refresh(MainWindowUiState *widgets)
 static void
 start_failed_apply_reload(MainWindowUiState *widgets)
 {
-  if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::NONE &&
-      !widgets->transaction_state.failed_apply_exact_nevra.empty()) {
-    const std::string nevra = widgets->transaction_state.failed_apply_exact_nevra;
-    package_query_show_exact_package(widgets, nevra, widgets->query_state.displayed_query.exact_installonly_action);
-  } else {
-    package_query_reload_current_view(widgets);
-  }
+  package_query_reload_current_view(widgets);
   FailedApplyRefreshAction action = failed_apply_refresh_after_reload_start(
       widgets->transaction_state.failed_apply_refresh_state, package_query_has_active_package_list_request(widgets));
   if (action == FailedApplyRefreshAction::FINISH) {
@@ -286,6 +279,12 @@ pending_transaction_report_busy(MainWindowUiState *widgets)
 
   if (repository_refresh_is_running()) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for repository refresh to finish."), "blue");
+    return true;
+  }
+
+  // Keep the pending identities unchanged while their metadata is loading.
+  if (widgets->query_state.active_request.kind == PackageListRequestKind::LIST_PENDING) {
+    ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
     return true;
   }
 
@@ -407,7 +406,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
         GError *error = nullptr;
         bool success = g_task_propagate_boolean(task, &error);
         widgets->transaction_state.apply_in_progress = false;
-        pending_transaction_refresh_pending_tab(widgets);
+        pending_transaction_refresh_pending_view(widgets);
         window_update_action_availability(widgets);
         widgets_spinner_release(widgets->query);
         if (success) {
@@ -546,7 +545,7 @@ clear_pending_actions_after_apply(MainWindowUiState *widgets)
 {
   pending_transaction_invalidate_service_preview(widgets);
   widgets->transaction_state.actions.clear();
-  pending_transaction_refresh_pending_tab(widgets);
+  pending_transaction_refresh_pending_view(widgets);
 
 #ifdef DNFUI_DEBUG_TRACE
   const gint64 started_at_us = g_get_monotonic_time();
@@ -610,7 +609,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       transaction_progress_finish(td->progress_window, false, details);
       // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
       pending_transaction_invalidate_service_preview(widgets);
-      pending_transaction_refresh_pending_tab(widgets);
+      pending_transaction_refresh_pending_view(widgets);
       window_update_action_availability(widgets);
       ui_helpers_set_status(
           widgets->query.status_label, _("Preparation failed. See the transaction window for details."), "red");
@@ -629,12 +628,11 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     widgets_spinner_acquire(widgets->query);
     package_query_cancel_active_package_list_request(widgets);
     widgets->transaction_state.actions.clear();
-    pending_transaction_refresh_pending_tab(widgets);
-    if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::NONE) {
-      widgets->transaction_state.failed_apply_exact_nevra = widgets->results.selected_nevra;
+    pending_transaction_refresh_pending_view(widgets);
+    if (widgets->query_state.displayed_query.kind != DisplayedPackageQueryKind::LIST_PENDING) {
+      package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
+      package_details_reset_details_view(widgets->details_requests, widgets->results.details);
     }
-    package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
-    package_details_reset_details_view(widgets->details_requests, widgets->results.details);
     window_update_action_availability(widgets);
     ui_helpers_set_status(
         widgets->query.status_label, _("Transaction failed. See the transaction window for details."), "red");

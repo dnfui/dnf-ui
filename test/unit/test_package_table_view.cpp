@@ -109,3 +109,72 @@ TEST_CASE("Package table reports row interactions through callbacks", "[gtk]")
 
   gtk_window_destroy(window);
 }
+
+// -----------------------------------------------------------------------------
+// Unmarking removes exact rows without replacing the table or losing its filter.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending table removes unmarked rows from the underlying model", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package table tests.");
+  }
+
+  TemporaryTestDirectory config_dir;
+  ScopedEnvVar isolated_config("DNFUI_TEST_CONFIG_DIR", config_dir.path.c_str());
+  reset_backend_globals();
+  PackageTableTestState state;
+  state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PENDING;
+  PackageTableView table(state.displayed_query, state.pending_actions);
+  GtkWindow *window = GTK_WINDOW(gtk_window_new());
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_window_set_child(window, box);
+  table.list_scroller = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new());
+  table.quick_filter_bar = GTK_SEARCH_BAR(gtk_search_bar_new());
+  table.quick_filter_entry = GTK_SEARCH_ENTRY(gtk_search_entry_new());
+  table.count_label = GTK_LABEL(gtk_label_new(nullptr));
+  gtk_search_bar_set_child(table.quick_filter_bar, GTK_WIDGET(table.quick_filter_entry));
+  gtk_box_append(GTK_BOX(box), GTK_WIDGET(table.quick_filter_bar));
+  gtk_box_append(GTK_BOX(box), GTK_WIDGET(table.list_scroller));
+  gtk_box_append(GTK_BOX(box), GTK_WIDGET(table.count_label));
+
+  PackageRow first;
+  first.name = "example-first";
+  first.nevra = "example-first-1-1.noarch";
+  first.version = "1";
+  first.release = "1";
+  first.arch = "noarch";
+  PackageRow second = first;
+  second.name = "example-second";
+  second.nevra = "example-second-1-1.noarch";
+  state.pending_actions = {
+    { PendingAction::INSTALL, first.nevra, first.nevra },
+    { PendingAction::REINSTALL, second.nevra, second.nevra },
+  };
+  package_table_fill_package_view(&table, std::vector<PackageRow> { first, second }, first.nevra);
+  GtkWidget *view = gtk_scrolled_window_get_child(table.list_scroller);
+  gtk_search_bar_set_search_mode(table.quick_filter_bar, TRUE);
+  gtk_editable_set_text(GTK_EDITABLE(table.quick_filter_entry), "example-first");
+  package_table_on_quick_filter_changed(GTK_EDITABLE(table.quick_filter_entry), &table);
+  while (package_table_quick_filter_is_pending(&table)) {
+    g_main_context_iteration(nullptr, TRUE);
+  }
+  REQUIRE(package_table_get_displayed_packages(&table).size() == 1);
+
+  // A filtered-out mark must also disappear from the underlying store.
+  state.pending_actions.pop_back();
+  package_table_remove_unmarked_rows(&table);
+  CHECK(gtk_scrolled_window_get_child(table.list_scroller) == view);
+  CHECK(std::string(gtk_editable_get_text(GTK_EDITABLE(table.quick_filter_entry))) == "example-first");
+  PackageTableRow selected;
+  REQUIRE(package_table_get_selected_package(&table, selected));
+  CHECK(selected.row.nevra == first.nevra);
+
+  gtk_editable_set_text(GTK_EDITABLE(table.quick_filter_entry), "");
+  package_table_on_quick_filter_changed(GTK_EDITABLE(table.quick_filter_entry), &table);
+  REQUIRE(package_table_get_displayed_packages(&table).size() == 1);
+  state.pending_actions.clear();
+  package_table_remove_unmarked_rows(&table);
+  CHECK(package_table_get_displayed_packages(&table).empty());
+  CHECK_FALSE(package_table_get_selected_package(&table, selected));
+  gtk_window_destroy(window);
+}

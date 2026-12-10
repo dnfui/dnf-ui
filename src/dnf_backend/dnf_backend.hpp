@@ -409,14 +409,6 @@ std::vector<PackageRow> dnf_backend_search_package_rows_interruptible(const std:
                                                                       BaseRepoState *repo_state_out = nullptr);
 
 // -----------------------------------------------------------------------------
-// Return installed package rows that exactly match one NEVRA.
-// -----------------------------------------------------------------------------
-std::vector<PackageRow> dnf_backend_get_installed_package_rows_by_nevra(const std::string &pkg_nevra);
-// -----------------------------------------------------------------------------
-// Return available package rows that exactly match one NEVRA.
-// -----------------------------------------------------------------------------
-std::vector<PackageRow> dnf_backend_get_available_package_rows_by_nevra(const std::string &pkg_nevra);
-// -----------------------------------------------------------------------------
 // Return formatted package details for one NEVRA.
 // -----------------------------------------------------------------------------
 struct PackageInfoPresentation {

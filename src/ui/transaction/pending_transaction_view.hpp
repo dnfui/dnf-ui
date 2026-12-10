@@ -2,7 +2,7 @@
 // pending_transaction_view.hpp
 // Pending transaction view helpers
 //
-// Owns the small UI helpers for the Pending Actions tab and transaction action labels.
+// Owns the small UI helpers for the Pending view and transaction action labels.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -14,11 +14,15 @@ struct MainWindowUiState;
 struct PendingTransactionSelectionActions;
 
 // -----------------------------------------------------------------------------
-// Rebuild the Pending Actions tab from the current pending actions.
+// Keep the Pending table and footer synchronized with the current pending actions.
 // -----------------------------------------------------------------------------
-void pending_transaction_refresh_pending_tab(MainWindowUiState *widgets);
+void pending_transaction_refresh_pending_view(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
-// Update the footer without rebuilding the pending list.
+// Update the Pending button without replacing an active Stop label.
+// -----------------------------------------------------------------------------
+void pending_transaction_update_pending_indicator(MainWindowUiState *widgets);
+// -----------------------------------------------------------------------------
+// Update the pending count and footer without changing the table.
 // -----------------------------------------------------------------------------
 void pending_transaction_update_footer(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------

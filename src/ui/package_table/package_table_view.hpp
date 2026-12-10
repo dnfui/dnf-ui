@@ -22,6 +22,7 @@
 enum class PackageTableEmptyState {
   READY,
   NO_RESULTS,
+  NO_PENDING,
 };
 
 // Only List Upgradable rows need daemon target data. Keep it behind a pointer so normal package rows stay small.
@@ -110,6 +111,10 @@ void package_table_on_quick_filter_mode_changed(GObject *bar, GParamSpec *, gpoi
 // Return true while quick filtering is still processing results.
 // -----------------------------------------------------------------------------
 bool package_table_quick_filter_is_pending(PackageTableView *table);
+// -----------------------------------------------------------------------------
+// Remove rows whose exact identities are no longer in the pending queue.
+// -----------------------------------------------------------------------------
+void package_table_remove_unmarked_rows(PackageTableView *table);
 // -----------------------------------------------------------------------------
 // Refresh status values for all package rows.
 // -----------------------------------------------------------------------------

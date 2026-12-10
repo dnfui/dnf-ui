@@ -106,9 +106,9 @@ void package_query_start_search_task(MainWindowUiState *widgets,
                                      uint64_t cache_epoch,
                                      const DnfBackendSearchOptions &search_options);
 // -----------------------------------------------------------------------------
-// Start one exact selected-package reload worker.
+// Start one pending-package list worker.
 // -----------------------------------------------------------------------------
-void package_query_start_exact_package_reload_task(MainWindowUiState *widgets, const std::string &nevra);
+void package_query_start_list_pending_task(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 // Release cached backend metadata without waiting on the GTK thread.
 // -----------------------------------------------------------------------------

@@ -426,14 +426,15 @@ TEST_CASE("Pending transaction pending installonly upgrade stays off exact insta
 }
 
 // -----------------------------------------------------------------------------
-// Verify that a pending exact package view preserves installonly install semantics.
+// Verify that an all-version package view preserves installonly install semantics.
 // -----------------------------------------------------------------------------
-TEST_CASE("Pending transaction exact installonly action context uses exact install")
+TEST_CASE("Pending transaction all-version installonly action context uses exact install")
 {
   reset_backend_globals();
 
   DisplayedPackageQueryState displayed;
-  displayed.exact_installonly_action = true;
+  displayed.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  displayed.latest_only = false;
   REQUIRE(displayed_package_query_uses_exact_installonly_actions(displayed));
 
   PackageRow installed =
@@ -1948,3 +1949,43 @@ TEST_CASE("Pending transaction action rows allow reinstall for older exact avail
 // -----------------------------------------------------------------------------
 // EOF
 // -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+// Pending is a review view even if the package can no longer be installed or removed.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending view only allows unmarking the exact existing action")
+{
+  reset_backend_globals();
+  DisplayedPackageQueryState displayed;
+  displayed.kind = DisplayedPackageQueryKind::LIST_PENDING;
+  PackageRow row = make_test_package_row("example-2-1.noarch", "example", "2", "1", "noarch");
+  InstalledPackageResolution resolution;
+  resolution.self_protected = true;
+
+  const PendingAction::Type types[] = { PendingAction::INSTALL,
+                                        PendingAction::UPGRADE,
+                                        PendingAction::DOWNGRADE,
+                                        PendingAction::REMOVE,
+                                        PendingAction::REINSTALL };
+  for (const auto type : types) {
+    std::vector<PendingAction> actions {
+      { PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch", row.name_arch_key(), true },
+      { type, row.nevra, "original-transaction-spec", row.name_arch_key() },
+    };
+    auto selection =
+        pending_transaction_actions_for_resolved_selection(row, nullptr, 0, resolution, displayed, actions);
+    CHECK(selection.can_install == actions.back().is_install_side());
+    CHECK(selection.can_remove == (type == PendingAction::REMOVE));
+    CHECK(selection.can_reinstall == (type == PendingAction::REINSTALL));
+    if (selection.can_install) {
+      CHECK(selection.rows.install_action_type() == type);
+    }
+    REQUIRE(pending_transaction_unmark_action(actions, row.nevra, type));
+    REQUIRE(actions.size() == 1);
+    CHECK(actions.front().nevra == "example-1-1.noarch");
+    selection = pending_transaction_actions_for_resolved_selection(row, nullptr, 0, resolution, displayed, actions);
+    CHECK_FALSE(selection.can_install);
+    CHECK_FALSE(selection.can_remove);
+    CHECK_FALSE(selection.can_reinstall);
+  }
+}

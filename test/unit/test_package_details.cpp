@@ -29,7 +29,8 @@ find_update_pair_from_installed_annotation(PackageRow &installed_out, PackageRow
       continue;
     }
 
-    auto candidates = dnf_backend_get_available_package_rows_by_nevra(installed_row.repo_candidate->nevra);
+    auto candidates = dnf_backend_get_available_package_metadata_by_nevras_interruptible(
+        { installed_row.repo_candidate->nevra }, nullptr);
     if (candidates.empty()) {
       continue;
     }

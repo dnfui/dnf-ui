@@ -58,10 +58,9 @@ void package_query_clear_results(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 void package_query_reload_current_view(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
-// Show one package row by exact package ID on a background task.
+// Show all marked packages in the main table.
 // -----------------------------------------------------------------------------
-void
-package_query_show_exact_package(MainWindowUiState *widgets, const std::string &nevra, bool exact_installonly_action);
+void package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data);
 
 // -----------------------------------------------------------------------------
 // EOF

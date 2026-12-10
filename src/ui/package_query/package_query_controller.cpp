@@ -286,8 +286,7 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
 
 // -----------------------------------------------------------------------------
 // Rebuild the currently displayed package table after a transaction or repo
-// refresh. Query-backed views are replayed through their normal async entry
-// points, exact one-package views are refreshed from the selected NEVRA.
+// refresh. Replay the displayed view through its normal entry point.
 // -----------------------------------------------------------------------------
 void
 package_query_reload_current_view(MainWindowUiState *widgets)
@@ -334,46 +333,45 @@ package_query_reload_current_view(MainWindowUiState *widgets)
   case DisplayedPackageQueryKind::LIST_UPGRADEABLE:
     package_query_on_list_upgradeable_button_clicked(nullptr, widgets);
     return;
+  case DisplayedPackageQueryKind::LIST_PENDING:
+    if (widgets->transaction_state.actions.empty()) {
+      package_query_clear_results(widgets);
+      package_query_clear_duration_label(widgets);
+      package_query_drop_cached_base_async();
+    } else {
+      package_query_start_list_pending_task(widgets);
+    }
+    return;
   case DisplayedPackageQueryKind::NONE:
   default:
-    break;
-  }
-
-  // Exact one-package views are not part of the main query state.
-  // When the user is reviewing one package from the pending-actions sidebar,
-  // refresh the selected NEVRA directly so removed rows disappear without extra global view state.
-  if (widgets->results.selected_nevra.empty()) {
     widgets->query_state.reload_selected_nevra.clear();
     package_query_drop_cached_base_async();
     return;
   }
-
-  package_query_start_exact_package_reload_task(widgets, widgets->results.selected_nevra);
 }
 
 // -----------------------------------------------------------------------------
-// Show one exact package from a pending action without doing backend work on the GTK thread.
+// Show the exact package identities in the current pending queue.
 // -----------------------------------------------------------------------------
 void
-package_query_show_exact_package(MainWindowUiState *widgets, const std::string &nevra, bool exact_installonly_action)
+package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data)
 {
-  if (!widgets || nevra.empty()) {
-    return;
-  }
-
+  MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
   if (package_query_has_active_package_list_request(widgets)) {
-    ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
+    package_query_cancel_if_stop_button(widgets, widgets->query.list_pending_button);
     return;
   }
 
-  widgets->query_state.displayed_query = DisplayedPackageQueryState();
-  widgets->query_state.displayed_query.exact_installonly_action = exact_installonly_action;
-  widgets->query_state.reload_selected_nevra = nevra;
-  widgets->results.selected_nevra = nevra;
+  widgets->query_state.reload_selected_nevra = widgets->results.selected_nevra;
+  if (widgets->transaction_state.actions.empty()) {
+    package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_PENDING);
+    package_query_clear_results(widgets);
+    package_query_clear_duration_label(widgets);
+    ui_helpers_set_status(widgets->query.status_label, _("No pending changes."), "gray");
+    return;
+  }
 
-  ui_helpers_set_status(widgets->query.status_label, _("Loading package..."), "blue");
-  package_query_clear_duration_label(widgets);
-  package_query_start_exact_package_reload_task(widgets, nevra);
+  package_query_start_list_pending_task(widgets);
 }
 
 // -----------------------------------------------------------------------------

@@ -7,7 +7,7 @@ See [External API assumptions](api-assumptions.md#gtk-and-gio-background-work) f
 ## Window construction
 
 [main_window_layout.cpp](../src/ui/window/main_window_layout.cpp) assembles the main window, including the panes, list
-and transaction buttons, package table container, and Pending Actions tab.
+and transaction buttons, package table container, and transaction footer.
 The search and details views build their own contents.
 [main_window.cpp](../src/ui/window/main_window.cpp) creates the shared state, wires signals and callbacks, registers
 keyboard shortcuts, and manages window size and pane positions.
@@ -76,7 +76,10 @@ Description and Exact match apply only to Packages.
 Clicking a file requirement in Dependencies opens Files search.
 Other requirements open Provides search.
 
-Latest only affects Search and List Packages, not the installed or daemon upgrade lists.
+Pending displays the exact marked package identities in the main table, even when package metadata is unavailable.
+The Pending button shows the number of marked actions when there are pending changes.
+Double-click a pending row or use its Unmark action to remove the mark and row without a backend query.
+Latest only affects Search and List Packages, not the installed, pending or daemon upgrade lists.
 All-version views show exact NEVRAs, separating installed rows from update targets.
 List Unneeded displays dependencies that libdnf5 considers unnecessary, without removing them.
 See [backend query flow](backend.md#query-flow) and [pending actions](#pending-transaction-controller) for the rules.
@@ -115,7 +118,7 @@ without locking other windows.
 Controllers update their operation state and ask the window to update availability.
 Finishing one operation cannot re-enable a control still blocked by another.
 Query and refresh controllers own their Stop labels.
-The transaction view owns the pending count, Apply label and pending list.
+The transaction view owns the pending count, Apply label and synchronization of the Pending table.
 The window remembers which actions the selection allows, even while an operation temporarily disables the controls.
 The transaction callbacks also reject repository refresh conflicts when invoked through the menu or shortcuts.
 
@@ -159,7 +162,6 @@ The controller shows the Description badge only when the table's Status column i
 resolved action rows as the buttons.
 
 The view can be tested without the details controller.
-The Pending Actions tab belongs to the window and transaction code, not to the details loader.
 
 ### Package table view
 
@@ -225,8 +227,8 @@ It cannot replay or undo transactions.
 
 [pending_transaction_controller.cpp](../src/ui/transaction/pending_transaction_controller.cpp) handles marking,
 unmarking, clearing, and bulk marking.
-Changes use one refresh sequence: invalidate the prepared preview, rebuild the Pending tab, refresh table statuses, and
-refresh selected package actions without reloading details.
+Changes invalidate the prepared preview, update the pending count and refresh selected package actions.
+In the Pending view, remove unmarked rows from the table; in other views, refresh status badges.
 
 [pending_transaction_action_rows.cpp](../src/ui/transaction/pending_transaction_action_rows.cpp) resolves action targets
 and availability and modifies the pending action list.
@@ -243,8 +245,8 @@ See [Request model](transactions.md#request-model) for the package identity and 
 validates the daemon request.
 See [Transaction flow](transactions.md) for the privilege boundary and request lifecycle.
 
-[pending_transaction_view.cpp](../src/ui/transaction/pending_transaction_view.cpp) renders the Pending tab, jump
-buttons, and Apply label and count.
+[pending_transaction_view.cpp](../src/ui/transaction/pending_transaction_view.cpp) synchronizes the Pending table
+and footer with the pending actions.
 [pending_transaction_buttons.cpp](../src/ui/transaction/pending_transaction_buttons.cpp) renders the selected package
 action labels and icons and supplies the install action label to the context menu.
 Control sensitivity belongs to action availability, not the view.

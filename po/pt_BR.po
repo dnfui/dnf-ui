@@ -1689,6 +1689,12 @@ msgstr "Histórico de alterações"
 msgid "Pending"
 msgstr "Pendentes"
 
+#, c-format
+msgid "Pending (%zu)"
+msgid_plural "Pending (%zu)"
+msgstr[0] "Pendentes (%zu)"
+msgstr[1] "Pendentes (%zu)"
+
 #. Passive startup note shown only while the backend is warming up.
 msgid "Loading package data..."
 msgstr "Carregando dados dos pacotes..."
@@ -1999,3 +2005,21 @@ msgid "%zu pending change"
 msgid_plural "%zu pending changes"
 msgstr[0] "%zu alteração pendente"
 msgstr[1] "%zu alterações pendentes"
+
+msgid "Loading pending packages..."
+msgstr "Carregando pacotes pendentes..."
+
+msgid "Pending package listing cancelled."
+msgstr "Listagem de pacotes pendentes cancelada."
+
+msgid "Stopping pending package listing..."
+msgstr "Interrompendo a listagem de pacotes pendentes..."
+
+msgid "Package metadata is unavailable for some pending changes."
+msgstr "Os metadados de pacotes estão indisponíveis para algumas alterações pendentes."
+
+msgid "Mark packages to review them here."
+msgstr "Marque pacotes para revisá-los aqui."
+
+msgid "Pending Upgrade (architecture chosen by DNF)"
+msgstr "Atualização pendente (arquitetura escolhida pelo DNF)"

@@ -196,6 +196,19 @@ package_table_pending_action_status_text(PendingAction::Type action_type, Packag
 }
 
 // -----------------------------------------------------------------------------
+// Preserve the distinction between an exact target and an upgrade with daemon-chosen architecture.
+// -----------------------------------------------------------------------------
+const char *
+package_table_pending_view_status_text(const PendingAction &action)
+{
+  if (action.type == PendingAction::UPGRADE && !action.upgrade_name.empty()) {
+    return _("Pending Upgrade (architecture chosen by DNF)");
+  }
+
+  return package_table_pending_action_status_text(action.type, PackageInstallState::AVAILABLE);
+}
+
+// -----------------------------------------------------------------------------
 // Return the CSS class for one pending action.
 // -----------------------------------------------------------------------------
 const char *
@@ -347,27 +360,6 @@ package_table_clear_pending_action_css(GtkWidget *cell)
   gtk_widget_remove_css_class(cell, "package-status-pending-install");
   gtk_widget_remove_css_class(cell, "package-status-pending-reinstall");
   gtk_widget_remove_css_class(cell, "package-status-pending-remove");
-}
-
-// -----------------------------------------------------------------------------
-// Apply text and CSS for one Status cell.
-// -----------------------------------------------------------------------------
-void
-package_table_update_resolved_status_label(GtkWidget *cell,
-                                           const PackageTableStatusContext &context,
-                                           const PackageTableRow &row,
-                                           const PendingTransactionActionRows &action_rows)
-{
-  const bool exact_available_rows = displayed_view_uses_exact_available_rows(context);
-  const char *text = package_table_status_text_for_resolved_row(row, action_rows, exact_available_rows);
-  std::optional<PendingAction::Type> pending_action;
-  PendingAction::Type action_type;
-  if (package_table_pending_action_for_resolved_row(context, row, action_rows, action_type)) {
-    pending_action = action_type;
-    text = package_table_pending_action_status_text(action_type, action_rows.state);
-  }
-
-  package_table_apply_resolved_status_label(cell, context, row, action_rows, text, pending_action);
 }
 
 // -----------------------------------------------------------------------------

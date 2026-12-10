@@ -28,7 +28,6 @@ struct PendingTransactionState {
   bool preview_upgrade_all = false;
   bool preview_requires_offline = false;
   FailedApplyRefreshState failed_apply_refresh_state = FailedApplyRefreshState::IDLE;
-  std::string failed_apply_exact_nevra;
   std::vector<PendingAction> actions;
   std::string preview_transaction_path;
 };
@@ -44,7 +43,6 @@ struct PendingTransactionWidgets {
   GtkButton *mark_listed_upgrades_button = nullptr;
   GtkButton *apply_button = nullptr;
   GtkButton *clear_pending_button = nullptr;
-  GtkListBox *pending_list = nullptr;
   GtkLabel *pending_count_label = nullptr;
 };
 

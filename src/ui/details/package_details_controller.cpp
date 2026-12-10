@@ -208,6 +208,17 @@ selected_package_status_text(MainWindowUiState *widgets,
                              const PendingTransactionActionRows &action_rows,
                              std::optional<PendingAction::Type> &pending_action)
 {
+  if (widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    const PendingAction *action =
+        pending_transaction_find_action(widgets->transaction_state.actions, selected.row.nevra);
+    if (action) {
+      pending_action = action->type;
+      return package_table_pending_view_status_text(*action);
+    }
+
+    return package_table_status_text(action_rows.state);
+  }
+
   PendingAction::Type action_type;
   if (package_table_pending_action_for_resolved_row(widgets->table.status, selected, action_rows, action_type)) {
     pending_action = action_type;

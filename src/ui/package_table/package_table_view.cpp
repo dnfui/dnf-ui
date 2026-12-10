@@ -17,10 +17,7 @@
 #include <utility>
 #include <vector>
 
-static void update_pending_action_css_for_cell(GtkWidget *cell,
-                                               PackageTableView *table,
-                                               const PackageTableRow &row,
-                                               const PendingTransactionActionRows &action_rows);
+static void update_package_cell_status(GtkWidget *cell, PackageTableView *table, const PackageTableRow &row);
 
 // -----------------------------------------------------------------------------
 // Report the selected row or the loss of selection to the window.
@@ -232,18 +229,7 @@ refresh_visible_status_labels(GtkWidget *widget, PackageTableView *table)
 
   PackageTableRow *row = static_cast<PackageTableRow *>(g_object_get_data(G_OBJECT(widget), "package-context-row"));
   if (row) {
-    const bool exact_installonly_actions =
-        displayed_package_query_uses_exact_installonly_actions(table->status.displayed_query);
-    PendingTransactionActionRows action_rows =
-        pending_transaction_action_rows_for_selection_with_pending(row->row,
-                                                                   row->upgrade_target(),
-                                                                   row->upgrade_generation(),
-                                                                   exact_installonly_actions,
-                                                                   table->status.pending_actions);
-    update_pending_action_css_for_cell(widget, table, *row, action_rows);
-    if (g_object_get_data(G_OBJECT(widget), "package-status-cell")) {
-      package_table_update_resolved_status_label(widget, table->status, *row, action_rows);
-    }
+    update_package_cell_status(widget, table, *row);
   }
 
   for (GtkWidget *child = gtk_widget_get_first_child(widget); child; child = gtk_widget_get_next_sibling(child)) {
@@ -305,6 +291,9 @@ create_empty_package_view(PackageTableEmptyState state)
   if (state == PackageTableEmptyState::NO_RESULTS) {
     title_text = _("No packages found");
     message_text = _("Try a different search or refresh repositories.");
+  } else if (state == PackageTableEmptyState::NO_PENDING) {
+    title_text = _("No pending changes.");
+    message_text = _("Mark packages to review them here.");
   }
 
   GtkWidget *title = gtk_label_new(nullptr);
@@ -442,15 +431,8 @@ clear_pending_row_css_for_cell(GtkWidget *cell)
 // Return the pending row CSS class for one package row.
 // -----------------------------------------------------------------------------
 static const char *
-pending_row_css_class(PackageTableView *table,
-                      const PackageTableRow &row,
-                      const PendingTransactionActionRows &action_rows)
+pending_row_css_class(PendingAction::Type action_type)
 {
-  PendingAction::Type action_type;
-  if (!package_table_pending_action_for_resolved_row(table->status, row, action_rows, action_type)) {
-    return nullptr;
-  }
-
   const char *status_class = package_table_pending_action_css_class_for_type(action_type);
   if (!status_class) {
     return nullptr;
@@ -469,22 +451,61 @@ pending_row_css_class(PackageTableView *table,
 }
 
 // -----------------------------------------------------------------------------
-// Apply pending action color to one table cell.
+// Update the row color and Status badge from the same pending action.
 // -----------------------------------------------------------------------------
 static void
-update_pending_action_css_for_cell(GtkWidget *cell,
-                                   PackageTableView *table,
-                                   const PackageTableRow &row,
-                                   const PendingTransactionActionRows &action_rows)
+update_package_cell_status(GtkWidget *cell, PackageTableView *table, const PackageTableRow &row)
 {
-  const char *pending_class = pending_row_css_class(table, row, action_rows);
-  GtkWidget *target = table_cell_color_target(cell);
+  const auto &context = table->status;
+  const bool status_cell = g_object_get_data(G_OBJECT(cell), "package-status-cell") != nullptr;
+  PendingTransactionActionRows action_rows;
+  std::optional<PendingAction::Type> pending_action;
+  const char *text = nullptr;
 
+  if (context.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING) {
+    const PendingAction *action = pending_transaction_find_action(context.pending_actions, row.row.nevra);
+    if (action) {
+      pending_action = action->type;
+      if (status_cell) {
+        text = package_table_pending_view_status_text(*action);
+      }
+    } else if (status_cell) {
+      // A cell may be rebound while its unmarked row is being removed.
+      action_rows.state = dnf_backend_resolve_installed_package(row.row).state;
+    }
+  } else {
+    const bool exact_installonly_actions =
+        displayed_package_query_uses_exact_installonly_actions(context.displayed_query);
+    action_rows = pending_transaction_action_rows_for_selection_with_pending(
+        row.row, row.upgrade_target(), row.upgrade_generation(), exact_installonly_actions, context.pending_actions);
+
+    PendingAction::Type action_type;
+    if (package_table_pending_action_for_resolved_row(context, row, action_rows, action_type)) {
+      pending_action = action_type;
+      if (status_cell) {
+        text = package_table_pending_action_status_text(action_type, action_rows.state);
+      }
+    }
+  }
+
+  GtkWidget *target = table_cell_color_target(cell);
   clear_pending_row_css(cell);
   clear_pending_row_css(target);
-  if (pending_class) {
-    gtk_widget_add_css_class(target, pending_class);
+  if (pending_action) {
+    if (const char *pending_class = pending_row_css_class(*pending_action)) {
+      gtk_widget_add_css_class(target, pending_class);
+    }
   }
+
+  if (!status_cell) {
+    return;
+  }
+
+  if (!text) {
+    const bool exact_available_rows = displayed_package_query_uses_exact_available_rows(context.displayed_query);
+    text = package_table_status_text_for_resolved_row(row, action_rows, exact_available_rows);
+  }
+  package_table_apply_resolved_status_label(cell, context, row, action_rows, text, pending_action);
 }
 
 // -----------------------------------------------------------------------------
@@ -790,18 +811,8 @@ create_text_column(PackageTableView *table, const PackageTableColumnDefinition &
                            delete static_cast<PackageTableRow *>(p);
                          });
 
-                     const bool exact_installonly_actions =
-                         displayed_package_query_uses_exact_installonly_actions(table->status.displayed_query);
-                     PendingTransactionActionRows action_rows =
-                         pending_transaction_action_rows_for_selection_with_pending(table_row.row,
-                                                                                    table_row.upgrade_target(),
-                                                                                    table_row.upgrade_generation(),
-                                                                                    exact_installonly_actions,
-                                                                                    table->status.pending_actions);
-                     update_pending_action_css_for_cell(frame, table, table_row, action_rows);
-                     if (kind == PackageColumnKind::STATUS) {
-                       package_table_update_resolved_status_label(cell, table->status, table_row, action_rows);
-                     } else {
+                     update_package_cell_status(frame, table, table_row);
+                     if (kind != PackageColumnKind::STATUS) {
                        std::string text = package_table_column_text(*package_item, kind);
                        gtk_label_set_text(GTK_LABEL(label), text.c_str());
                      }
@@ -956,6 +967,43 @@ package_table_get_displayed_packages(PackageTableView *table)
   }
 
   return rows;
+}
+
+// -----------------------------------------------------------------------------
+// Remove unmarked rows from the underlying store, including rows hidden by the filter.
+// -----------------------------------------------------------------------------
+void
+package_table_remove_unmarked_rows(PackageTableView *table)
+{
+  GtkColumnView *view = package_table_get_column_view(table);
+  GtkFilterListModel *filtered = package_table_get_filter_model(view);
+  if (!filtered) {
+    return;
+  }
+
+  std::set<std::string> marked_nevras;
+  for (const auto &action : table->status.pending_actions) {
+    marked_nevras.insert(action.nevra);
+  }
+
+  GtkSingleSelection *selection = package_table_get_selection(view);
+  PackageTableRow selected;
+  if (package_table_get_selected_package(table, selected) && !marked_nevras.count(selected.row.nevra)) {
+    gtk_single_selection_set_selected(selection, GTK_INVALID_LIST_POSITION);
+  }
+
+  GListModel *model = gtk_filter_list_model_get_model(filtered);
+  for (guint index = g_list_model_get_n_items(model); index > 0; --index) {
+    GObject *obj = G_OBJECT(g_list_model_get_item(model, index - 1));
+    const PackageItem *item = package_item_from_object(obj);
+    const bool keep = item && marked_nevras.count(item->row.nevra) > 0;
+    g_object_unref(obj);
+    if (!keep) {
+      g_list_store_remove(G_LIST_STORE(model), index - 1);
+    }
+  }
+
+  update_quick_filter_count(table);
 }
 
 // -----------------------------------------------------------------------------

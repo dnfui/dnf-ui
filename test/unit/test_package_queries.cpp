@@ -238,8 +238,13 @@ TEST_CASE("Installed-only package rows keep repository relation unknown")
     REQUIRE(row.repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
   }
 
-  auto exact = dnf_backend_get_installed_package_rows_by_nevra(installed.front().nevra);
-  REQUIRE_FALSE(exact.empty());
+  bool metadata_missing = false;
+  auto exact =
+      dnf_backend_get_package_rows_by_nevras_interruptible({ installed.front().nevra }, nullptr, metadata_missing);
+  REQUIRE_FALSE(metadata_missing);
+  REQUIRE(exact.size() == 1);
+  CHECK(exact.front().nevra == installed.front().nevra);
+  CHECK(exact.front().repo == installed.front().repo);
   for (const auto &row : exact) {
     REQUIRE(row.repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
   }
@@ -360,7 +365,11 @@ TEST_CASE("Backend marks real available installonly packages")
   REQUIRE(all_row != nullptr);
   REQUIRE(all_row->installonly);
 
-  auto exact_rows = dnf_backend_get_available_package_rows_by_nevra(compact_row->nevra);
+  bool metadata_missing = false;
+  auto exact_rows =
+      dnf_backend_get_package_rows_by_nevras_interruptible({ compact_row->nevra }, nullptr, metadata_missing);
+  REQUIRE_FALSE(metadata_missing);
+  REQUIRE(exact_rows.size() == 1);
   const PackageRow *exact_row = find_backend_test_row_by_nevra(exact_rows, compact_row->nevra);
   REQUIRE(exact_row != nullptr);
   REQUIRE(exact_row->installonly);
@@ -389,7 +398,11 @@ TEST_CASE("Backend marks real installed installonly packages")
   REQUIRE(installed_row != nullptr);
   REQUIRE(installed_row->installonly);
 
-  auto exact_rows = dnf_backend_get_installed_package_rows_by_nevra(installed_row->nevra);
+  bool metadata_missing = false;
+  auto exact_rows =
+      dnf_backend_get_package_rows_by_nevras_interruptible({ installed_row->nevra }, nullptr, metadata_missing);
+  REQUIRE_FALSE(metadata_missing);
+  REQUIRE(exact_rows.size() == 1);
   const PackageRow *exact_row = find_backend_test_row_by_nevra(exact_rows, installed_row->nevra);
   REQUIRE(exact_row != nullptr);
   REQUIRE(exact_row->installonly);

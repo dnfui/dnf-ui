@@ -1745,6 +1745,12 @@ msgstr "Ändringslogg"
 msgid "Pending"
 msgstr "Väntande"
 
+#, c-format
+msgid "Pending (%zu)"
+msgid_plural "Pending (%zu)"
+msgstr[0] "Väntande (%zu)"
+msgstr[1] "Väntande (%zu)"
+
 #. Passive startup note shown only while the backend is warming up.
 msgid "Loading package data..."
 msgstr "Läser in paketdata..."
@@ -2056,3 +2062,21 @@ msgid "%zu pending change"
 msgid_plural "%zu pending changes"
 msgstr[0] "%zu väntande ändring"
 msgstr[1] "%zu väntande ändringar"
+
+msgid "Loading pending packages..."
+msgstr "Läser in väntande paket..."
+
+msgid "Pending package listing cancelled."
+msgstr "Listning av väntande paket avbruten."
+
+msgid "Stopping pending package listing..."
+msgstr "Stoppar listning av väntande paket..."
+
+msgid "Package metadata is unavailable for some pending changes."
+msgstr "Paketmetadata saknas för vissa väntande ändringar."
+
+msgid "Mark packages to review them here."
+msgstr "Markera paket för att granska dem här."
+
+msgid "Pending Upgrade (architecture chosen by DNF)"
+msgstr "Väntande uppgradering (arkitektur väljs av DNF)"

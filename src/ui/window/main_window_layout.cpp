@@ -209,6 +209,11 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_upgradeable_button);
   query.list_upgradeable_button = GTK_BUTTON(list_upgradeable_button);
 
+  GtkWidget *list_pending_button = ui_helpers_create_icon_button("view-list-symbolic", _("Pending"), _("Stop"));
+  gtk_widget_add_css_class(list_pending_button, "flat");
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_pending_button);
+  query.list_pending_button = GTK_BUTTON(list_pending_button);
+
   // Keep package actions together without a separate toolbar row.
   GtkWidget *transaction_menu = gtk_menu_button_new();
   gtk_menu_button_set_label(GTK_MENU_BUTTON(transaction_menu), _("Package Actions"));
@@ -385,19 +390,6 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   GtkWidget *details_panel = package_details_view_create(details);
   gtk_paned_set_end_child(GTK_PANED(inner_paned), details_panel);
   ui->details_panel = details_panel;
-
-  // Pending actions tab.
-  GtkWidget *pending_scrolled = gtk_scrolled_window_new();
-  gtk_widget_set_hexpand(pending_scrolled, TRUE);
-  gtk_widget_set_vexpand(pending_scrolled, TRUE);
-
-  GtkWidget *pending_list = gtk_list_box_new();
-  // Pending rows act as direct action buttons and should not keep listbox selection state.
-  gtk_list_box_set_selection_mode(GTK_LIST_BOX(pending_list), GTK_SELECTION_NONE);
-  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(pending_scrolled), pending_list);
-  widgets.transaction_widgets.pending_list = GTK_LIST_BOX(pending_list);
-
-  gtk_stack_add_titled(details.details_stack, pending_scrolled, "pending", _("Pending"));
 
   // Item count and transaction controls.
   GtkWidget *bottom_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);

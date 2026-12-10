@@ -1689,6 +1689,12 @@ msgstr "Änderungsprotokoll"
 msgid "Pending"
 msgstr "Ausstehend"
 
+#, c-format
+msgid "Pending (%zu)"
+msgid_plural "Pending (%zu)"
+msgstr[0] "Ausstehend (%zu)"
+msgstr[1] "Ausstehend (%zu)"
+
 #. Passive startup note shown only while the backend is warming up.
 msgid "Loading package data..."
 msgstr "Paketdaten werden geladen..."
@@ -1999,3 +2005,21 @@ msgid "%zu pending change"
 msgid_plural "%zu pending changes"
 msgstr[0] "%zu ausstehende Änderung"
 msgstr[1] "%zu ausstehende Änderungen"
+
+msgid "Loading pending packages..."
+msgstr "Ausstehende Pakete werden geladen..."
+
+msgid "Pending package listing cancelled."
+msgstr "Auflistung ausstehender Pakete abgebrochen."
+
+msgid "Stopping pending package listing..."
+msgstr "Auflistung ausstehender Pakete wird gestoppt..."
+
+msgid "Package metadata is unavailable for some pending changes."
+msgstr "Paketmetadaten sind für einige ausstehende Änderungen nicht verfügbar."
+
+msgid "Mark packages to review them here."
+msgstr "Markieren Sie Pakete, um sie hier zu überprüfen."
+
+msgid "Pending Upgrade (architecture chosen by DNF)"
+msgstr "Ausstehende Aktualisierung (Architektur durch DNF gewählt)"

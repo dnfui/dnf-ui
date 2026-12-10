@@ -634,3 +634,48 @@ TEST_CASE("Package table daemon upgrade pending status is shared")
 // -----------------------------------------------------------------------------
 // EOF
 // -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+// Pending status is the stored action even if repository or installed metadata is missing.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending table status follows exact marks independently of package state")
+{
+  reset_backend_globals();
+  PackageTableTestState state;
+  state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PENDING;
+  PackageRow row = make_status_test_row("example-2-1.noarch", "example", "2", "1", "noarch");
+  row.repo.clear();
+  PackageItem item;
+  item.row = row;
+  for (const auto &entry : std::vector<std::pair<PendingAction::Type, const char *>> {
+           { PendingAction::INSTALL, "Pending Install" },
+           { PendingAction::UPGRADE, "Pending Upgrade" },
+           { PendingAction::DOWNGRADE, "Pending Downgrade" },
+           { PendingAction::REMOVE, "Pending Removal" },
+           { PendingAction::REINSTALL, "Pending Reinstall" } }) {
+    state.pending_actions = {
+      { PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" },
+      { entry.first, row.nevra, "original-spec" },
+    };
+    const PendingAction *action = pending_transaction_find_action(state.pending_actions, row.nevra);
+    REQUIRE(action != nullptr);
+    CHECK(action->type == entry.first);
+    CHECK(std::string(package_table_pending_view_status_text(*action)) == entry.second);
+    package_table_fill_item_status(state.context, item, {});
+    CHECK(std::string(item.status_text) == entry.second);
+    CHECK(package_table_column_text(item, PackageColumnKind::STATUS) == entry.second);
+
+    // Another version of the same package cannot supply this row's pending status.
+    state.pending_actions.pop_back();
+    CHECK(pending_transaction_find_action(state.pending_actions, row.nevra) == nullptr);
+    package_table_fill_item_status(state.context, item, {});
+    CHECK(std::string(item.status_text) == "Available");
+  }
+  state.pending_actions = {
+    { PendingAction::UPGRADE, row.nevra, "example", row.name_arch_key(), false, "example" },
+  };
+  CHECK(std::string(package_table_pending_view_status_text(state.pending_actions.front())) ==
+        "Pending Upgrade (architecture chosen by DNF)");
+  package_table_fill_item_status(state.context, item, {});
+  CHECK(std::string(item.status_text) == "Pending Upgrade (architecture chosen by DNF)");
+}

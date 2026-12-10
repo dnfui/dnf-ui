@@ -37,6 +37,10 @@ bool package_table_pending_action_for_resolved_row(const PackageTableStatusConte
 const char *package_table_pending_action_status_text(PendingAction::Type action_type,
                                                      PackageInstallState install_state);
 // -----------------------------------------------------------------------------
+// Return the status text for an exact marked action in Pending.
+// -----------------------------------------------------------------------------
+const char *package_table_pending_view_status_text(const PendingAction &action);
+// -----------------------------------------------------------------------------
 // Return the Status-cell CSS class for one pending action type.
 // -----------------------------------------------------------------------------
 const char *package_table_pending_action_css_class_for_type(PendingAction::Type action_type);
@@ -62,10 +66,6 @@ void package_table_apply_resolved_status_label(GtkWidget *cell,
                                                const PendingTransactionActionRows &action_rows,
                                                const char *text,
                                                std::optional<PendingAction::Type> pending_action);
-void package_table_update_resolved_status_label(GtkWidget *cell,
-                                                const PackageTableStatusContext &context,
-                                                const PackageTableRow &row,
-                                                const PendingTransactionActionRows &action_rows);
 
 // -----------------------------------------------------------------------------
 // EOF
