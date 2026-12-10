@@ -6,6 +6,7 @@
 
 #include <map>
 #include <memory>
+#include <utility>
 
 // -----------------------------------------------------------------------------
 // Build a basic package row from one daemon upgrade target.
@@ -35,22 +36,21 @@ std::vector<PackageTableRow>
 package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
                                        const std::vector<PackageRow> &metadata_rows)
 {
-  std::map<std::string, PackageRow> metadata_by_nevra;
+  std::map<std::string, const PackageRow *> metadata_by_nevra;
   for (const auto &row : metadata_rows) {
-    metadata_by_nevra.emplace(row.nevra, row);
+    metadata_by_nevra.emplace(row.nevra, &row);
   }
 
   std::vector<PackageTableRow> rows;
   rows.reserve(snapshot.targets_by_name_arch.size());
   for (const auto &[key, target] : snapshot.targets_by_name_arch) {
-    PackageRow row = package_row_from_daemon_upgrade_target(target);
-    auto metadata = metadata_by_nevra.find(row.nevra);
-    if (metadata != metadata_by_nevra.end()) {
-      row = metadata->second;
-    }
+    const std::string &nevra = target.nevra.empty() ? target.full_nevra : target.nevra;
+    auto metadata = metadata_by_nevra.find(nevra);
+    PackageRow row =
+        metadata != metadata_by_nevra.end() ? *metadata->second : package_row_from_daemon_upgrade_target(target);
 
     rows.push_back({
-        .row = row,
+        .row = std::move(row),
         .daemon_upgrade = std::make_shared<DaemonUpgradeRowContext>(DaemonUpgradeRowContext {
             .target = target,
             .upgrade_generation = snapshot.generation,

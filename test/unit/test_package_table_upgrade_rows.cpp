@@ -221,3 +221,22 @@ TEST_CASE("Upgrade rows use full NEVRA when the normal NEVRA is missing", "[upgr
     REQUIRE(rows.front().row.summary == metadata_rows.front().summary);
   }
 }
+
+// -----------------------------------------------------------------------------
+// Keep the first matching metadata row and own the result after the input is gone.
+// -----------------------------------------------------------------------------
+TEST_CASE("Upgrade rows keep the first matching metadata row", "[upgrade-rows]")
+{
+  DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
+  std::vector<PackageRow> metadata_rows { upgrade_metadata(), upgrade_metadata() };
+  metadata_rows[1].repo = "another-repo";
+  metadata_rows[1].summary = "Another summary";
+
+  auto rows = package_table_rows_from_daemon_targets(snapshot, metadata_rows);
+  metadata_rows.clear();
+
+  REQUIRE(rows.size() == 1);
+  REQUIRE(rows.front().row.repo == "metadata-repo");
+  REQUIRE(rows.front().row.summary == "Package summary from libdnf5");
+  REQUIRE(rows.front().row.install_size == 4096);
+}
