@@ -28,6 +28,7 @@
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/conf/const.hpp>
 #include <libdnf5/repo/repo_query.hpp>
+#include <libdnf5/rpm/nevra.hpp>
 #include <libdnf5/rpm/package_query.hpp>
 #include <libdnf5/utils/patterns.hpp>
 
@@ -984,6 +985,87 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
   }
 
   publish_installed_snapshot(std::move(installed), std::move(protected_names));
+  return rows;
+}
+
+// -----------------------------------------------------------------------------
+// Preserve requested identities even when the repository metadata has disappeared.
+// -----------------------------------------------------------------------------
+std::vector<PackageRow>
+dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::string> &nevras,
+                                                     GCancellable *cancellable,
+                                                     bool &metadata_missing)
+{
+  metadata_missing = false;
+  std::map<std::string, PackageRow> rows_by_nevra;
+  if (nevras.empty() || package_query_cancelled(cancellable)) {
+    return {};
+  }
+
+  for (const auto &nevra : nevras) {
+    if (package_query_cancelled(cancellable)) {
+      return {};
+    }
+    PackageRow row;
+    row.nevra = nevra;
+    row.name = nevra;
+    try {
+      auto parsed = libdnf5::rpm::Nevra::parse(nevra, { libdnf5::rpm::Nevra::Form::NEVRA });
+      if (!parsed.empty()) {
+        const auto &identity = parsed.front();
+        row.name = identity.get_name();
+        row.epoch = identity.get_epoch();
+        row.version = identity.get_version();
+        row.release = identity.get_release();
+        row.arch = identity.get_arch();
+      }
+    } catch (const std::exception &) {
+      // Keep the original identity visible if parsing fails.
+    }
+    rows_by_nevra.emplace(nevra, std::move(row));
+  }
+
+  std::set<std::string> loaded_nevras;
+  try {
+    auto read = BaseManager::instance().acquire_read(cancellable);
+    const auto installonly_nevras = collect_installonly_nevras(read.base, cancellable);
+    if (package_query_cancelled(cancellable)) {
+      return {};
+    }
+    libdnf5::rpm::PackageQuery query(read.base);
+    query.filter_nevra(nevras);
+    for (auto pkg : query) {
+      if (package_query_cancelled(cancellable)) {
+        return {};
+      }
+      const std::string nevra = pkg.get_nevra();
+      auto row = rows_by_nevra.find(nevra);
+      if (row == rows_by_nevra.end()) {
+        continue;
+      }
+
+      // Prefer an installed copy when the exact package also exists in a repository.
+      if (loaded_nevras.count(nevra) == 0 || (pkg.is_installed() && row->second.repo != "@System")) {
+        row->second = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
+        loaded_nevras.insert(nevra);
+      }
+    }
+  } catch (const BaseOperationCancelled &) {
+    return {};
+  } catch (const std::exception &) {
+    // Metadata is optional when displaying existing package identities.
+  }
+
+  if (package_query_cancelled(cancellable)) {
+    return {};
+  }
+
+  metadata_missing = loaded_nevras.size() != rows_by_nevra.size();
+  std::vector<PackageRow> rows;
+  rows.reserve(rows_by_nevra.size());
+  for (auto &[nevra, row] : rows_by_nevra) {
+    rows.push_back(std::move(row));
+  }
   return rows;
 }
 

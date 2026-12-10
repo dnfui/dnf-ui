@@ -381,6 +381,12 @@ std::vector<PackageRow> dnf_backend_get_browse_package_rows_interruptible(const 
                                                                           GCancellable *cancellable);
 
 // -----------------------------------------------------------------------------
+// Load metadata for exact package identities, keeping identities without metadata visible.
+// -----------------------------------------------------------------------------
+std::vector<PackageRow> dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::string> &nevras,
+                                                                             GCancellable *cancellable,
+                                                                             bool &metadata_missing);
+// -----------------------------------------------------------------------------
 // Return available package metadata for exact daemon-selected NEVRAs.
 // This does not decide which packages are upgrades.
 // -----------------------------------------------------------------------------

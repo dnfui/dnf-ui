@@ -715,3 +715,50 @@ TEST_CASE("Cancelled all-version browse returns no results")
 // -----------------------------------------------------------------------------
 // EOF
 // -----------------------------------------------------------------------------
+
+// -----------------------------------------------------------------------------
+// Exact identity lookup keeps all requested versions even without repository metadata.
+// -----------------------------------------------------------------------------
+TEST_CASE("Exact package metadata lookup retains missing package identities")
+{
+  reset_backend_globals();
+  const std::string first = "dnfui-missing-package-2:1.0-3.noarch";
+  const std::string second = "dnfui-missing-package-2.0-4.noarch";
+  bool metadata_missing = false;
+  auto rows = dnf_backend_get_package_rows_by_nevras_interruptible({ first, second, first }, nullptr, metadata_missing);
+  REQUIRE(rows.size() == 2);
+  CHECK(metadata_missing);
+  const PackageRow *row = find_backend_test_row_by_nevra(rows, first);
+  REQUIRE(row != nullptr);
+  CHECK(row->name == "dnfui-missing-package");
+  CHECK(row->epoch == "2");
+  CHECK(row->version == "1.0");
+  CHECK(row->release == "3");
+  CHECK(row->arch == "noarch");
+  CHECK(row->repo.empty());
+  CHECK_FALSE(row->install_size.has_value());
+  CHECK(find_backend_test_row_by_nevra(rows, second) != nullptr);
+
+  GCancellable *cancellable = g_cancellable_new();
+  g_cancellable_cancel(cancellable);
+  CHECK(dnf_backend_get_package_rows_by_nevras_interruptible({ first }, cancellable, metadata_missing).empty());
+  g_object_unref(cancellable);
+}
+
+// -----------------------------------------------------------------------------
+// Prefer the installed copy when a requested package also exists in a repository.
+// -----------------------------------------------------------------------------
+TEST_CASE("Exact package metadata lookup prefers installed package rows")
+{
+  reset_backend_globals();
+  auto installed = dnf_backend_get_installed_package_rows_interruptible(nullptr);
+  REQUIRE_FALSE(installed.empty());
+  const auto &expected = installed.front();
+  bool metadata_missing = true;
+  auto rows = dnf_backend_get_package_rows_by_nevras_interruptible({ expected.nevra }, nullptr, metadata_missing);
+  REQUIRE(rows.size() == 1);
+  CHECK_FALSE(metadata_missing);
+  CHECK(rows.front().nevra == expected.nevra);
+  CHECK(rows.front().repo == expected.repo);
+  CHECK(rows.front().installonly == expected.installonly);
+}
