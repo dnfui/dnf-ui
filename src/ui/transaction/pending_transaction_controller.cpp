@@ -115,7 +115,7 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
     if (!marked) {
       package_query_clear_displayed_upgradeable_table(widgets);
       ui_helpers_set_status(
-          widgets->query.status_label, _("Upgrade information changed. Press List Upgradable to reload."), "blue");
+          widgets->query.status_label, _("Upgrade information changed. Press List Upgradable to reload."), "yellow");
       return;
     }
     const char *message = _("Marked for install: ");

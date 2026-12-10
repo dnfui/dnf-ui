@@ -937,3 +937,53 @@ TEST_CASE("Window action availability combines operation and selection state", "
 
   gtk_window_destroy(window);
 }
+
+// -----------------------------------------------------------------------------
+// Status changes update both the background class and the trailing icon.
+// -----------------------------------------------------------------------------
+TEST_CASE("Status bar displays the current message severity", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for status bar tests.");
+  }
+
+  GtkLabel *label = nullptr;
+  GtkWidget *bar = ui_helpers_create_status_bar(&label);
+  g_object_ref_sink(bar);
+
+  REQUIRE(GTK_IS_LABEL(label));
+  CHECK(gtk_widget_get_parent(GTK_WIDGET(label)) == bar);
+  GtkWidget *icon = gtk_widget_get_last_child(bar);
+  REQUIRE(GTK_IS_IMAGE(icon));
+  CHECK(gtk_widget_get_next_sibling(GTK_WIDGET(label)) == icon);
+  CHECK(gtk_widget_has_css_class(bar, "status-bar"));
+
+  const char *classes[] = { "status-working", "status-warning", "status-error", "status-success", "status-neutral" };
+  struct StatusCase {
+    const char *color;
+    const char *css_class;
+    const char *icon_name;
+  };
+  const StatusCase cases[] = {
+    { "blue", "status-working", "dialog-information-symbolic" },
+    { "yellow", "status-warning", "dialog-warning-symbolic" },
+    { "red", "status-error", "dialog-error-symbolic" },
+    { "green", "status-success", "object-select-symbolic" },
+    { "gray", "status-neutral", nullptr },
+  };
+
+  for (const auto &status : cases) {
+    ui_helpers_set_status(label, "Example status", status.color);
+    CHECK(std::string(gtk_label_get_text(label)) == "Example status");
+    for (const char *css_class : classes) {
+      CHECK(gtk_widget_has_css_class(bar, css_class) == (std::string(css_class) == status.css_class));
+    }
+    CHECK(gtk_widget_get_visible(icon) == (status.icon_name != nullptr));
+    if (status.icon_name) {
+      REQUIRE(gtk_image_get_icon_name(GTK_IMAGE(icon)) != nullptr);
+      CHECK(std::string(gtk_image_get_icon_name(GTK_IMAGE(icon))) == status.icon_name);
+    }
+  }
+
+  g_object_unref(bar);
+}

@@ -52,7 +52,11 @@ void ui_helpers_set_icon_button_with_fallback(GtkButton *button,
 // -----------------------------------------------------------------------------
 const char *ui_helpers_icon_name_with_fallback(const char *icon_name, const char *fallback_icon_name);
 // -----------------------------------------------------------------------------
-// Set the status label text and background color.
+// Create a status bar and return its label for status updates.
+// -----------------------------------------------------------------------------
+GtkWidget *ui_helpers_create_status_bar(GtkLabel **status_label);
+// -----------------------------------------------------------------------------
+// Set the status text, background color and icon.
 // -----------------------------------------------------------------------------
 void ui_helpers_set_status(GtkLabel *label, const std::string &text, const std::string &color);
 // -----------------------------------------------------------------------------

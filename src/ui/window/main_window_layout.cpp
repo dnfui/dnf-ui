@@ -319,12 +319,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_actionable_set_action_name(GTK_ACTIONABLE(discard_prepared_button), "win.discard-prepared-updates");
   gtk_box_append(GTK_BOX(prepared_updates_banner), discard_prepared_button);
 
-  GtkWidget *status_label = gtk_label_new(_("Ready."));
-  gtk_label_set_xalign(GTK_LABEL(status_label), 0.0);
-  gtk_label_set_selectable(GTK_LABEL(status_label), TRUE);
-  gtk_label_set_wrap(GTK_LABEL(status_label), TRUE);
-  gtk_box_append(GTK_BOX(controls_box), status_label);
-  query.status_label = GTK_LABEL(status_label);
+  gtk_box_append(GTK_BOX(controls_box), ui_helpers_create_status_bar(&query.status_label));
 
   // History panel and package list fill the remaining space below the toolbar
   gtk_widget_set_vexpand(outer_paned, TRUE);

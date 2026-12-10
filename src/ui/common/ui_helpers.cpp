@@ -13,6 +13,7 @@ namespace {
 
 constexpr const char *ICON_BUTTON_IMAGE_KEY = "dnfui-icon-button-image";
 constexpr const char *ICON_BUTTON_LABEL_KEY = "dnfui-icon-button-label";
+constexpr const char *STATUS_ICON_KEY = "dnfui-status-icon";
 
 static bool
 icon_theme_has_icon(const char *icon_name)
@@ -373,31 +374,66 @@ ui_helpers_set_icon_button_with_fallback(GtkButton *button,
 }
 
 // -----------------------------------------------------------------------------
-// Update the status label with a background color.
+// Create a status bar with selectable text and a trailing status icon.
+// -----------------------------------------------------------------------------
+GtkWidget *
+ui_helpers_create_status_bar(GtkLabel **status_label)
+{
+  GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_widget_add_css_class(bar, "status-bar");
+
+  GtkWidget *label = gtk_label_new(_("Ready."));
+  gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+  gtk_label_set_selectable(GTK_LABEL(label), TRUE);
+  gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+  gtk_widget_set_hexpand(label, TRUE);
+  gtk_box_append(GTK_BOX(bar), label);
+
+  GtkWidget *icon = gtk_image_new();
+  gtk_image_set_pixel_size(GTK_IMAGE(icon), 16);
+  gtk_widget_set_valign(icon, GTK_ALIGN_CENTER);
+  gtk_widget_set_visible(icon, FALSE);
+  gtk_box_append(GTK_BOX(bar), icon);
+  g_object_set_data(G_OBJECT(label), STATUS_ICON_KEY, icon);
+
+  *status_label = GTK_LABEL(label);
+  return bar;
+}
+
+// -----------------------------------------------------------------------------
+// Update the status text, background and icon together.
 // -----------------------------------------------------------------------------
 void
 ui_helpers_set_status(GtkLabel *label, const std::string &text, const std::string &color)
 {
-  GtkWidget *widget = GTK_WIDGET(label);
+  GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(label));
+  GtkImage *icon = GTK_IMAGE(g_object_get_data(G_OBJECT(label), STATUS_ICON_KEY));
   gtk_widget_remove_css_class(widget, "status-success");
   gtk_widget_remove_css_class(widget, "status-warning");
   gtk_widget_remove_css_class(widget, "status-error");
   gtk_widget_remove_css_class(widget, "status-working");
   gtk_widget_remove_css_class(widget, "status-neutral");
 
+  const char *icon_name = nullptr;
   if (color == "green") {
     gtk_widget_add_css_class(widget, "status-success");
+    icon_name = "object-select-symbolic";
   } else if (color == "yellow") {
     gtk_widget_add_css_class(widget, "status-warning");
+    icon_name = "dialog-warning-symbolic";
   } else if (color == "red") {
     gtk_widget_add_css_class(widget, "status-error");
+    icon_name = "dialog-error-symbolic";
   } else if (color == "blue") {
     gtk_widget_add_css_class(widget, "status-working");
+    icon_name = "dialog-information-symbolic";
   } else if (color == "gray") {
     gtk_widget_add_css_class(widget, "status-neutral");
   }
 
   gtk_label_set_text(label, text.c_str());
+  gtk_image_set_from_icon_name(icon, icon_name);
+  gtk_widget_set_visible(GTK_WIDGET(icon), icon_name != nullptr);
 }
 
 // -----------------------------------------------------------------------------

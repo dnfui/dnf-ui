@@ -916,7 +916,7 @@ pending_transaction_on_upgrade_all_button_clicked(GtkButton *, gpointer user_dat
 
   if (!widgets->transaction_state.actions.empty()) {
     ui_helpers_set_status(
-        widgets->query.status_label, _("Clear pending package actions before upgrading all packages."), "blue");
+        widgets->query.status_label, _("Clear pending package actions before upgrading all packages."), "yellow");
     return;
   }
 

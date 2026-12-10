@@ -135,7 +135,7 @@ package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
 
   widgets->query_state.reload_selected_nevra.clear();
   ui_helpers_set_status(
-      widgets->query.status_label, _("Package state changed while loading. Run the operation again."), "blue");
+      widgets->query.status_label, _("Package state changed while loading. Run the operation again."), "yellow");
 }
 
 // -----------------------------------------------------------------------------
@@ -455,7 +455,7 @@ package_query_show_upgrade_retry_status(MainWindowUiState *widgets)
   package_query_refresh_upgrade_indicator(widgets);
   ui_helpers_set_status(widgets->query.status_label,
                         _("Package state changed while loading upgrades. Press List Upgradable to try again."),
-                        "blue");
+                        "yellow");
 }
 
 // -----------------------------------------------------------------------------

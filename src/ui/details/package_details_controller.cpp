@@ -584,7 +584,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   package_details_view_show_dependencies(widgets->results.details,
                                          _("Open the Dependencies tab to load dependencies."));
   set_details_text(widgets->results.details.changelog_buffer, _("Open the Changelog tab to load the changelog."));
-  ui_helpers_set_status(widgets->query.status_label, _("Fetching package info..."), "blue");
+  ui_helpers_set_status(widgets->query.status_label, _("Fetching package info..."), "gray");
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task = widgets_task_new_for_main_window_ui_state(widgets, c, on_package_details_task_finished);
