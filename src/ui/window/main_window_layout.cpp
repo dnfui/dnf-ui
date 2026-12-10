@@ -184,19 +184,19 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   GtkWidget *query_buttons = ui_helpers_create_button_flow();
   gtk_box_append(GTK_BOX(controls_box), query_buttons);
 
-  GtkWidget *list_button = ui_helpers_create_icon_button_with_fallback(
-      "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
-  gtk_widget_add_css_class(list_button, "flat");
-  gtk_widget_set_tooltip_text(list_button, _("Show installed packages."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_button);
-  query.list_button = GTK_BUTTON(list_button);
-
   GtkWidget *list_packages_button = ui_helpers_create_icon_button_with_fallback(
       "package-x-generic-symbolic", "view-list-symbolic", _("List Packages"));
   gtk_widget_add_css_class(list_packages_button, "flat");
   gtk_widget_set_tooltip_text(list_packages_button, _("Browse packages in enabled repositories."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_packages_button);
   query.list_packages_button = GTK_BUTTON(list_packages_button);
+
+  GtkWidget *list_button = ui_helpers_create_icon_button_with_fallback(
+      "drive-harddisk-system-symbolic", "view-list-symbolic", _("List Installed"));
+  gtk_widget_add_css_class(list_button, "flat");
+  gtk_widget_set_tooltip_text(list_button, _("Show installed packages."));
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_button);
+  query.list_button = GTK_BUTTON(list_button);
 
   GtkWidget *list_upgradeable_button = ui_helpers_create_icon_button_with_fallback(
       "software-update-available-symbolic", "view-list-symbolic", _("List Upgradable"));
@@ -205,40 +205,36 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_upgradeable_button);
   query.list_upgradeable_button = GTK_BUTTON(list_upgradeable_button);
 
-  GtkWidget *upgrade_all_button = ui_helpers_create_icon_button_with_fallback(
-      "software-update-available-symbolic", "view-refresh-symbolic", _("Upgrade All"));
-  gtk_widget_set_tooltip_text(upgrade_all_button, _("Preview all available package upgrades."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), upgrade_all_button);
-  widgets.transaction_widgets.upgrade_all_button = GTK_BUTTON(upgrade_all_button);
-
-  // Starts repository refresh on a background task.
-  GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh Repositories"));
-  gtk_widget_add_css_class(refresh_button, "flat");
-  gtk_widget_set_tooltip_text(refresh_button, _("Refresh package data from enabled repositories."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), refresh_button);
-  query.refresh_button = GTK_BUTTON(refresh_button);
-
-  // Transaction buttons for marking and applying package actions.
-  GtkWidget *transaction_buttons = ui_helpers_create_button_flow();
-  gtk_box_append(GTK_BOX(controls_box), transaction_buttons);
+  // Keep package actions together without a separate toolbar row.
+  GtkWidget *transaction_menu = gtk_menu_button_new();
+  gtk_menu_button_set_label(GTK_MENU_BUTTON(transaction_menu), _("Package Actions"));
+  GtkWidget *transaction_popover = gtk_popover_new();
+  GtkWidget *transaction_buttons = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+  gtk_widget_set_margin_start(transaction_buttons, 6);
+  gtk_widget_set_margin_end(transaction_buttons, 6);
+  gtk_widget_set_margin_top(transaction_buttons, 6);
+  gtk_widget_set_margin_bottom(transaction_buttons, 6);
+  gtk_popover_set_child(GTK_POPOVER(transaction_popover), transaction_buttons);
+  gtk_menu_button_set_popover(GTK_MENU_BUTTON(transaction_menu), transaction_popover);
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), transaction_menu);
 
   GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
   gtk_widget_add_css_class(install_button, "flat");
   gtk_widget_set_tooltip_text(install_button, _("Add the selected package to pending changes."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), install_button);
+  gtk_box_append(GTK_BOX(transaction_buttons), install_button);
   widgets.transaction_widgets.install_button = GTK_BUTTON(install_button);
 
   GtkWidget *reinstall_button = ui_helpers_create_icon_button_with_fallback(
       "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
   gtk_widget_add_css_class(reinstall_button, "flat");
   gtk_widget_set_tooltip_text(reinstall_button, _("Reinstall the selected installed package."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), reinstall_button);
+  gtk_box_append(GTK_BOX(transaction_buttons), reinstall_button);
   widgets.transaction_widgets.reinstall_button = GTK_BUTTON(reinstall_button);
 
   GtkWidget *remove_button = ui_helpers_create_icon_button("user-trash-symbolic", _("Mark for Removal"));
   gtk_widget_add_css_class(remove_button, "flat");
   gtk_widget_set_tooltip_text(remove_button, _("Mark the selected installed package for removal."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), remove_button);
+  gtk_box_append(GTK_BOX(transaction_buttons), remove_button);
   widgets.transaction_widgets.remove_button = GTK_BUTTON(remove_button);
 
   GtkWidget *mark_listed_upgrades_button = ui_helpers_create_icon_button_with_fallback(
@@ -246,20 +242,34 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_add_css_class(mark_listed_upgrades_button, "flat");
   gtk_widget_set_tooltip_text(mark_listed_upgrades_button,
                               _("Add valid upgrade candidates from the current list to pending changes."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), mark_listed_upgrades_button);
+  gtk_box_append(GTK_BOX(transaction_buttons), mark_listed_upgrades_button);
   widgets.transaction_widgets.mark_listed_upgrades_button = GTK_BUTTON(mark_listed_upgrades_button);
 
-  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply Transactions"));
-  gtk_widget_add_css_class(apply_button, "suggested-action");
-  gtk_widget_set_tooltip_text(apply_button, _("Review and apply pending package changes."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), apply_button);
-  widgets.transaction_widgets.apply_button = GTK_BUTTON(apply_button);
+  GtkWidget *upgrade_all_button = ui_helpers_create_icon_button_with_fallback(
+      "software-update-available-symbolic", "view-refresh-symbolic", _("Upgrade All"));
+  gtk_widget_set_tooltip_text(upgrade_all_button, _("Preview all available package upgrades."));
+  gtk_widget_add_css_class(upgrade_all_button, "flat");
+  gtk_box_append(GTK_BOX(transaction_buttons), upgrade_all_button);
+  widgets.transaction_widgets.upgrade_all_button = GTK_BUTTON(upgrade_all_button);
 
-  GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear Transactions"));
-  gtk_widget_add_css_class(clear_pending_button, "flat");
-  gtk_widget_set_tooltip_text(clear_pending_button, _("Clear all pending package changes."));
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(transaction_buttons), clear_pending_button);
-  widgets.transaction_widgets.clear_pending_button = GTK_BUTTON(clear_pending_button);
+  GtkWidget *action_buttons[] = {
+    install_button, reinstall_button, remove_button, mark_listed_upgrades_button, upgrade_all_button
+  };
+  for (GtkWidget *button : action_buttons) {
+    gtk_widget_set_halign(gtk_button_get_child(GTK_BUTTON(button)), GTK_ALIGN_START);
+    g_signal_connect_object(button,
+                            "clicked",
+                            G_CALLBACK(+[](GtkButton *, GtkPopover *popover) { gtk_popover_popdown(popover); }),
+                            transaction_popover,
+                            G_CONNECT_DEFAULT);
+  }
+
+  // Starts repository refresh on a background task.
+  GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh Repositories"));
+  gtk_widget_add_css_class(refresh_button, "flat");
+  gtk_widget_set_tooltip_text(refresh_button, _("Refresh package data from enabled repositories."));
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), refresh_button);
+  query.refresh_button = GTK_BUTTON(refresh_button);
 
   // Persistent cue for a ready offline transaction. The ordinary status label
   // below is transient and may be replaced by search or package-detail messages.
@@ -379,7 +389,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
 
   gtk_stack_add_titled(details.details_stack, pending_scrolled, "pending", _("Pending"));
 
-  // Item count bar.
+  // Item count and transaction controls.
   GtkWidget *bottom_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
   gtk_widget_set_hexpand(bottom_bar, TRUE);
   gtk_widget_add_css_class(bottom_bar, "bottom-bar");
@@ -387,6 +397,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
 
   GtkWidget *count_label = gtk_label_new(_("Items: 0"));
   gtk_label_set_xalign(GTK_LABEL(count_label), 0.0);
+  gtk_label_set_ellipsize(GTK_LABEL(count_label), PANGO_ELLIPSIZE_END);
   gtk_widget_set_hexpand(count_label, TRUE);
   gtk_box_append(GTK_BOX(bottom_bar), count_label);
   widgets.table.count_label = GTK_LABEL(count_label);
@@ -394,6 +405,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   // Passive startup note shown only while the backend is warming up.
   GtkWidget *warmup_label = gtk_label_new(_("Loading package data..."));
   gtk_label_set_xalign(GTK_LABEL(warmup_label), 1.0);
+  gtk_label_set_ellipsize(GTK_LABEL(warmup_label), PANGO_ELLIPSIZE_END);
   gtk_widget_set_visible(warmup_label, FALSE);
   gtk_box_append(GTK_BOX(bottom_bar), warmup_label);
   widgets.window_state.backend_warmup_label = GTK_LABEL(warmup_label);
@@ -405,6 +417,24 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_visible(query_duration_label, FALSE);
   gtk_box_append(GTK_BOX(bottom_bar), query_duration_label);
   widgets.window_state.query_duration_label = GTK_LABEL(query_duration_label);
+
+  GtkWidget *footer_actions = ui_helpers_create_button_flow();
+  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(footer_actions), 2);
+  gtk_widget_set_halign(footer_actions, GTK_ALIGN_END);
+  gtk_box_append(GTK_BOX(bottom_bar), footer_actions);
+
+  GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear Transactions"));
+  gtk_widget_add_css_class(clear_pending_button, "flat");
+  gtk_widget_set_tooltip_text(clear_pending_button, _("Clear all pending package changes."));
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), clear_pending_button);
+  widgets.transaction_widgets.clear_pending_button = GTK_BUTTON(clear_pending_button);
+
+  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply Transactions"));
+  gtk_widget_add_css_class(apply_button, "suggested-action");
+  gtk_widget_set_tooltip_text(apply_button, _("Review and apply pending package changes."));
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), apply_button);
+  gtk_widget_set_halign(apply_button, GTK_ALIGN_END);
+  widgets.transaction_widgets.apply_button = GTK_BUTTON(apply_button);
 }
 
 // -----------------------------------------------------------------------------

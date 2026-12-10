@@ -171,7 +171,7 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
         } else {
           GtkButton *button = widgets->transaction_widgets.mark_listed_upgrades_button;
           if (gtk_widget_is_sensitive(GTK_WIDGET(button))) {
-            gtk_widget_activate(GTK_WIDGET(button));
+            pending_transaction_on_mark_listed_upgrades_button_clicked(button, widgets);
           }
         }
         return TRUE;

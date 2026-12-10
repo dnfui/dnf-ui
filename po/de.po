@@ -1987,3 +1987,6 @@ msgstr "Ein installiertes Paket als Abhängigkeit markieren. Es kann dadurch fü
 
 msgid "Remove cached DNF data. Future operations may need to download it again."
 msgstr "Zwischengespeicherte DNF-Daten entfernen. Spätere Vorgänge müssen diese möglicherweise erneut herunterladen."
+
+msgid "Package Actions"
+msgstr "Paketaktionen"

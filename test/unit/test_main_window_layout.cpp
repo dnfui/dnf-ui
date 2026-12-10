@@ -53,8 +53,12 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   REQUIRE(GTK_IS_SCROLLED_WINDOW(widgets.table.list_scroller));
   REQUIRE(GTK_IS_LABEL(widgets.table.count_label));
 
+  // Exercise overflow even when the ordinary toolbar fits on a small display.
   gtk_label_set_text(GTK_LABEL(gtk_check_button_get_child(widgets.query.latest_checkbox)),
                      "Version la plus récente uniquement");
+  ui_helpers_set_icon_button(widgets.query.search_button,
+                             "edit-find-symbolic",
+                             "Rechercher les packages correspondant aux critères sélectionnés");
   ui_helpers_set_icon_button(
       widgets.transaction_widgets.install_button, "list-add-symbolic", "Marquer pour installation");
   ui_helpers_set_icon_button(
@@ -80,7 +84,15 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK(gtk_viewport_get_scroll_to_focus(GTK_VIEWPORT(viewport)));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.list_scroller), scroller));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.count_label), scroller));
+  CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.apply_button), scroller));
+  CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.clear_pending_button), scroller));
+  GtkWidget *action_popover =
+      gtk_widget_get_ancestor(GTK_WIDGET(widgets.transaction_widgets.install_button), GTK_TYPE_POPOVER);
+  REQUIRE(action_popover != nullptr);
+  CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.mark_listed_upgrades_button), action_popover));
+  CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.upgrade_all_button), action_popover));
 
+  gtk_widget_set_visible(widgets.window_state.prepared_updates_banner, TRUE);
   GtkAdjustment *horizontal = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scroller));
   GtkAdjustment *vertical = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroller));
   gtk_widget_allocate(root, compact_width, compact_height, -1, nullptr);
@@ -110,4 +122,27 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   gtk_widget_allocate(root, compact_width, compact_height, -1, nullptr);
   CHECK(gtk_adjustment_get_upper(horizontal) > gtk_adjustment_get_page_size(horizontal));
   CHECK(gtk_adjustment_get_upper(vertical) > gtk_adjustment_get_page_size(vertical));
+
+  // A two-button group must not reserve space for empty columns.
+  auto check_group_width = [](GtkWidget *button) {
+    GtkWidget *group = gtk_widget_get_ancestor(button, GTK_TYPE_FLOW_BOX);
+    REQUIRE(group != nullptr);
+
+    GtkWidget *first = gtk_widget_get_first_child(group);
+    GtkWidget *last = gtk_widget_get_last_child(group);
+    REQUIRE(first != nullptr);
+    REQUIRE(last != first);
+    REQUIRE(gtk_widget_get_next_sibling(first) == last);
+
+    int first_width = 0;
+    int last_width = 0;
+    int group_width = 0;
+    gtk_widget_measure(first, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &first_width, nullptr, nullptr);
+    gtk_widget_measure(last, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &last_width, nullptr, nullptr);
+    gtk_widget_measure(group, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &group_width, nullptr, nullptr);
+    CHECK(group_width ==
+          first_width + last_width + static_cast<int>(gtk_flow_box_get_column_spacing(GTK_FLOW_BOX(group))));
+  };
+
+  check_group_width(GTK_WIDGET(widgets.transaction_widgets.apply_button));
 }

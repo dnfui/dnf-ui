@@ -2044,3 +2044,6 @@ msgstr "Markera ett installerat paket som ett beroende. Det kan då bli möjligt
 
 msgid "Remove cached DNF data. Future operations may need to download it again."
 msgstr "Rensa DNF:s cachade data. De kan behöva hämtas igen vid senare åtgärder."
+
+msgid "Package Actions"
+msgstr "Paketåtgärder"

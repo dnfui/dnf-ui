@@ -1987,3 +1987,6 @@ msgstr "Marcar un paquete instalado como dependencia. Podría pasar a ser apto p
 
 msgid "Remove cached DNF data. Future operations may need to download it again."
 msgstr "Eliminar los datos almacenados en la caché de DNF. Es posible que deban descargarse de nuevo más adelante."
+
+msgid "Package Actions"
+msgstr "Acciones de paquetes"
