@@ -1,5 +1,5 @@
 Name:           dnf-ui
-Version:        0.10.0
+Version:        0.11.0
 Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
@@ -56,6 +56,19 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Thu Dec 10 2026 ErikMN <dnfui@proton.me> - 0.11.0-1
+- Refresh the main window with a cleaner and less cluttered layout
+- Group package actions and search options into dedicated menus
+- Display pending packages directly in the main package list
+- Show the number of pending changes on the Pending button
+- Remove packages from the Pending view immediately when unmarked
+- Move Clear and Apply to a dedicated transaction footer
+- Improve status messages with color-coded backgrounds and icons
+- Add convenient access to package table column settings
+- Hide the search history panel by default to provide more space
+- Simplify internal code and remove redundant implementation logic
+- Improve maintainability, reliability and automated test coverage
+
 * Sun Dec 06 2026 ErikMN <dnfui@proton.me> - 0.10.0-1
 - Add convenient buttons to open and close the search history and package info panels
 - Show project websites, licenses, installation dates and source RPMs in package details
