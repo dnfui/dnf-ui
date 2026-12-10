@@ -10,6 +10,8 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
 #include "ui/window/main_window_layout.hpp"
+#include "ui/transaction/pending_transaction_view.hpp"
+#include "i18n.hpp"
 
 #include <memory>
 
@@ -145,4 +147,64 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   };
 
   check_group_width(GTK_WIDGET(widgets.transaction_widgets.apply_button));
+}
+
+// -----------------------------------------------------------------------------
+// Show the pending count independently from preview progress.
+// -----------------------------------------------------------------------------
+TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for pending footer tests.");
+  }
+
+  MainWindowUiState widgets;
+  AppWidgets ui;
+  std::unique_ptr<GtkWindow, decltype(&gtk_window_destroy)> window(GTK_WINDOW(gtk_window_new()), gtk_window_destroy);
+  ui.window = GTK_WIDGET(window.get());
+
+  GMenu *menu_model = g_menu_new();
+  GtkWidget *menu_bar = gtk_popover_menu_bar_new_from_model(G_MENU_MODEL(menu_model));
+  g_object_unref(menu_model);
+  main_window_build_layout(&ui, menu_bar, widgets);
+
+  auto &buttons = widgets.transaction_widgets;
+  auto label = [](GtkButton *button) {
+    GtkWidget *box = gtk_button_get_child(button);
+    return std::string(gtk_label_get_text(GTK_LABEL(gtk_widget_get_last_child(box))));
+  };
+  auto icon = [](GtkButton *button) {
+    GtkWidget *box = gtk_button_get_child(button);
+    GtkWidget *image = gtk_widget_get_first_child(box);
+    REQUIRE(GTK_IS_IMAGE(image));
+    REQUIRE(gtk_widget_get_visible(image));
+    return std::string(gtk_image_get_icon_name(GTK_IMAGE(image)));
+  };
+
+  REQUIRE(GTK_IS_LABEL(buttons.pending_count_label));
+  CHECK(icon(buttons.apply_button) == "system-run-symbolic");
+  CHECK(icon(buttons.clear_pending_button) == "edit-clear-symbolic");
+  CHECK(label(buttons.clear_pending_button) == _("Clear"));
+  CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
+  CHECK(label(buttons.apply_button) == _("Apply"));
+
+  widgets.transaction_state.actions.push_back({ PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" });
+  pending_transaction_update_footer(&widgets);
+  CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) ==
+        dnfui_i18n_format_count(1, "%zu pending change", "%zu pending changes"));
+  CHECK(label(buttons.apply_button) == _("Apply"));
+
+  widgets.transaction_state.preview_request_in_progress = true;
+  pending_transaction_update_footer(&widgets);
+  CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) ==
+        dnfui_i18n_format_count(1, "%zu pending change", "%zu pending changes"));
+  CHECK(label(buttons.apply_button) == _("Preparing Preview..."));
+  CHECK(icon(buttons.apply_button) == "system-run-symbolic");
+
+  widgets.transaction_state.preview_request_in_progress = false;
+  widgets.transaction_state.actions.clear();
+  pending_transaction_update_footer(&widgets);
+  CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
+  CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(icon(buttons.apply_button) == "system-run-symbolic");
 }

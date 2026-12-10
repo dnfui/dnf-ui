@@ -45,6 +45,7 @@ struct PendingTransactionWidgets {
   GtkButton *apply_button = nullptr;
   GtkButton *clear_pending_button = nullptr;
   GtkListBox *pending_list = nullptr;
+  GtkLabel *pending_count_label = nullptr;
 };
 
 // -----------------------------------------------------------------------------

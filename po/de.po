@@ -1990,3 +1990,12 @@ msgstr "Zwischengespeicherte DNF-Daten entfernen. Spätere Vorgänge müssen die
 
 msgid "Package Actions"
 msgstr "Paketaktionen"
+
+msgid "Clear"
+msgstr "Leeren"
+
+#, c-format
+msgid "%zu pending change"
+msgid_plural "%zu pending changes"
+msgstr[0] "%zu ausstehende Änderung"
+msgstr[1] "%zu ausstehende Änderungen"

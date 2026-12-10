@@ -115,7 +115,7 @@ without locking other windows.
 Controllers update their operation state and ask the window to update availability.
 Finishing one operation cannot re-enable a control still blocked by another.
 Query and refresh controllers own their Stop labels.
-The transaction view owns the Apply label and pending list.
+The transaction view owns the pending count, Apply label and pending list.
 The window remembers which actions the selection allows, even while an operation temporarily disables the controls.
 The transaction callbacks also reject repository refresh conflicts when invoked through the menu or shortcuts.
 

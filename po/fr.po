@@ -1990,3 +1990,12 @@ msgstr "Supprimer les données DNF en cache. Des opérations ultérieures pourro
 
 msgid "Package Actions"
 msgstr "Actions sur les paquets"
+
+msgid "Clear"
+msgstr "Effacer"
+
+#, c-format
+msgid "%zu pending change"
+msgid_plural "%zu pending changes"
+msgstr[0] "%zu modification en attente"
+msgstr[1] "%zu modifications en attente"

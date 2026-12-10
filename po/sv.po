@@ -2047,3 +2047,12 @@ msgstr "Rensa DNF:s cachade data. De kan behöva hämtas igen vid senare åtgär
 
 msgid "Package Actions"
 msgstr "Paketåtgärder"
+
+msgid "Clear"
+msgstr "Rensa"
+
+#, c-format
+msgid "%zu pending change"
+msgid_plural "%zu pending changes"
+msgstr[0] "%zu väntande ändring"
+msgstr[1] "%zu väntande ändringar"

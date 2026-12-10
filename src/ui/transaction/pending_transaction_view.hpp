@@ -18,9 +18,9 @@ struct PendingTransactionSelectionActions;
 // -----------------------------------------------------------------------------
 void pending_transaction_refresh_pending_tab(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
-// Update the Apply label without rebuilding the pending list.
+// Update the footer without rebuilding the pending list.
 // -----------------------------------------------------------------------------
-void pending_transaction_update_apply_label(MainWindowUiState *widgets);
+void pending_transaction_update_footer(MainWindowUiState *widgets);
 // -----------------------------------------------------------------------------
 // Return the label for marking or unmarking an install-side action.
 // -----------------------------------------------------------------------------

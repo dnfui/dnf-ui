@@ -303,7 +303,7 @@ set_preview_request_busy_state(MainWindowUiState *widgets, bool busy)
   }
 
   widgets->transaction_state.preview_request_in_progress = busy;
-  pending_transaction_update_apply_label(widgets);
+  pending_transaction_update_footer(widgets);
   window_update_action_availability(widgets);
 }
 

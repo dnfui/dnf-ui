@@ -418,18 +418,23 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_box_append(GTK_BOX(bottom_bar), query_duration_label);
   widgets.window_state.query_duration_label = GTK_LABEL(query_duration_label);
 
+  GtkWidget *pending_count_label = gtk_label_new(_("No pending changes."));
+  gtk_label_set_ellipsize(GTK_LABEL(pending_count_label), PANGO_ELLIPSIZE_END);
+  gtk_box_append(GTK_BOX(bottom_bar), pending_count_label);
+  widgets.transaction_widgets.pending_count_label = GTK_LABEL(pending_count_label);
+
   GtkWidget *footer_actions = ui_helpers_create_button_flow();
   gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(footer_actions), 2);
   gtk_widget_set_halign(footer_actions, GTK_ALIGN_END);
   gtk_box_append(GTK_BOX(bottom_bar), footer_actions);
 
-  GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear Transactions"));
+  GtkWidget *clear_pending_button = ui_helpers_create_icon_button("edit-clear-symbolic", _("Clear"));
   gtk_widget_add_css_class(clear_pending_button, "flat");
   gtk_widget_set_tooltip_text(clear_pending_button, _("Clear all pending package changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), clear_pending_button);
   widgets.transaction_widgets.clear_pending_button = GTK_BUTTON(clear_pending_button);
 
-  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply Transactions"));
+  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply"));
   gtk_widget_add_css_class(apply_button, "suggested-action");
   gtk_widget_set_tooltip_text(apply_button, _("Review and apply pending package changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), apply_button);

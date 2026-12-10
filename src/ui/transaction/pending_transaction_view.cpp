@@ -31,32 +31,6 @@ pending_jump_button_data_free(gpointer p)
 }
 
 // -----------------------------------------------------------------------------
-// Show the current pending count or preview progress in the Apply button.
-// -----------------------------------------------------------------------------
-void
-pending_transaction_update_apply_label(MainWindowUiState *widgets)
-{
-  if (!widgets || !widgets->transaction_widgets.apply_button) {
-    return;
-  }
-
-  if (widgets->transaction_state.preview_request_in_progress) {
-    ui_helpers_set_icon_button(
-        widgets->transaction_widgets.apply_button, "system-run-symbolic", _("Preparing Preview..."));
-    return;
-  }
-
-  size_t pending_count = widgets->transaction_state.actions.size();
-  bool has_pending = pending_count > 0;
-  std::string apply_label = _("Apply Transactions");
-  if (has_pending) {
-    apply_label += " (" + std::to_string(pending_count) + ")";
-  }
-
-  ui_helpers_set_icon_button(widgets->transaction_widgets.apply_button, "system-run-symbolic", apply_label.c_str());
-}
-
-// -----------------------------------------------------------------------------
 // Rebuild the Pending Actions tab from the current pending actions.
 // -----------------------------------------------------------------------------
 void
@@ -130,7 +104,7 @@ pending_transaction_refresh_pending_tab(MainWindowUiState *widgets)
 
     gtk_list_box_append(widgets->transaction_widgets.pending_list, button);
   }
-  pending_transaction_update_apply_label(widgets);
+  pending_transaction_update_footer(widgets);
 }
 
 // -----------------------------------------------------------------------------

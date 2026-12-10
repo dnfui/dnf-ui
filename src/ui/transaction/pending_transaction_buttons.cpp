@@ -6,6 +6,7 @@
 
 #include "i18n.hpp"
 #include "ui/common/ui_helpers.hpp"
+#include "ui/common/widgets.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 
 // -----------------------------------------------------------------------------
@@ -47,6 +48,29 @@ pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
   } else {
     ui_helpers_set_icon_button_with_fallback(
         widgets.reinstall_button, "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Show the current pending count and preview progress in the footer.
+// -----------------------------------------------------------------------------
+void
+pending_transaction_update_footer(MainWindowUiState *widgets)
+{
+  if (!widgets) {
+    return;
+  }
+
+  const size_t count = widgets->transaction_state.actions.size();
+  if (widgets->transaction_widgets.pending_count_label) {
+    const std::string label = count == 0 ? _("No pending changes.")
+                                         : dnfui_i18n_format_count(count, "%zu pending change", "%zu pending changes");
+    gtk_label_set_text(widgets->transaction_widgets.pending_count_label, label.c_str());
+  }
+
+  if (widgets->transaction_widgets.apply_button) {
+    const char *label = widgets->transaction_state.preview_request_in_progress ? _("Preparing Preview...") : _("Apply");
+    ui_helpers_set_icon_button(widgets->transaction_widgets.apply_button, "system-run-symbolic", label);
   }
 }
 
