@@ -17,6 +17,12 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   GtkWidget *row = package_query_view_create_search_row(view);
   g_object_ref_sink(row);
 
+  GtkWidget *popover = GTK_WIDGET(gtk_menu_button_get_popover(view.options_button));
+  REQUIRE(gtk_widget_is_ancestor(GTK_WIDGET(view.mode_dropdown), popover));
+  CHECK(std::string(gtk_menu_button_get_label(view.options_button)) == _("Options"));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(view.desc_checkbox)));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(view.exact_checkbox)));
+
   auto options = package_query_view_search_options(view);
   CHECK(options.mode == DnfBackendSearchMode::PACKAGES);
   CHECK(options.latest_only);
@@ -32,7 +38,12 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   CHECK(options.exact_match);
   CHECK_FALSE(options.latest_only);
 
+  gtk_editable_set_text(GTK_EDITABLE(view.entry), "example");
   gtk_drop_down_set_selected(view.mode_dropdown, 1);
+  CHECK(std::string(gtk_menu_button_get_label(view.options_button)) == _("Provides"));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(view.desc_checkbox)));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(view.exact_checkbox)));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(view.mode_dropdown)));
   options = package_query_view_search_options(view);
   CHECK(options.mode == DnfBackendSearchMode::PROVIDES);
   CHECK_FALSE(options.search_in_description);
@@ -41,6 +52,7 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   CHECK(std::string(gtk_entry_get_placeholder_text(view.entry)) == _("Capability..."));
 
   gtk_drop_down_set_selected(view.mode_dropdown, 2);
+  CHECK(std::string(gtk_menu_button_get_label(view.options_button)) == _("Files"));
   options = package_query_view_search_options(view);
   CHECK(options.mode == DnfBackendSearchMode::FILES);
   CHECK_FALSE(options.search_in_description);
@@ -48,6 +60,10 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   CHECK(std::string(gtk_entry_get_placeholder_text(view.entry)) == _("File path or filename..."));
 
   gtk_drop_down_set_selected(view.mode_dropdown, 0);
+  CHECK(std::string(gtk_menu_button_get_label(view.options_button)) == _("Options"));
+  gtk_editable_set_text(GTK_EDITABLE(view.entry), "");
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(view.desc_checkbox)));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(view.exact_checkbox)));
   options = package_query_view_search_options(view);
   CHECK(options.search_in_description);
   CHECK(options.exact_match);

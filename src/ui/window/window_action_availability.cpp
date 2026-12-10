@@ -59,8 +59,7 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
   GtkButton *stop = query_busy && !backend_blocked ? window_package_list_stop_button(widgets, request.kind) : nullptr;
   gtk_widget_set_sensitive(GTK_WIDGET(query.entry), query_idle);
   gtk_widget_set_sensitive(GTK_WIDGET(query.mode_dropdown), query_idle);
-  gtk_widget_set_sensitive(GTK_WIDGET(query.options_button),
-                           query_idle && gtk_drop_down_get_selected(query.mode_dropdown) == 0);
+  gtk_widget_set_sensitive(GTK_WIDGET(query.options_button), query_idle);
   gtk_widget_set_sensitive(GTK_WIDGET(query.latest_checkbox), query_idle);
   gtk_widget_set_sensitive(GTK_WIDGET(query.history_list), query_idle);
   gtk_widget_set_sensitive(GTK_WIDGET(query.search_button), query_idle || stop == query.search_button);

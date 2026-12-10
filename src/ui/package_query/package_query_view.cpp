@@ -8,18 +8,6 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets_internal.hpp"
 
-static void
-append_button_group_separator(GtkWidget *box)
-{
-  GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
-  gtk_widget_add_css_class(separator, "button-group-separator");
-  gtk_widget_set_valign(separator, GTK_ALIGN_CENTER);
-  gtk_widget_set_size_request(separator, 1, 24);
-  gtk_widget_set_margin_start(separator, 6);
-  gtk_widget_set_margin_end(separator, 6);
-  gtk_box_append(GTK_BOX(box), separator);
-}
-
 // -----------------------------------------------------------------------------
 // Create the search history heading for an empty list or its first row.
 // -----------------------------------------------------------------------------
@@ -69,6 +57,22 @@ on_search_mode_changed(GtkDropDown *dropdown, GParamSpec *, GtkEntry *entry)
     placeholder = _("File path or filename...");
   }
   gtk_entry_set_placeholder_text(entry, placeholder);
+}
+
+// -----------------------------------------------------------------------------
+// Keep non-default search modes visible even when the entry contains text.
+// -----------------------------------------------------------------------------
+static void
+on_search_mode_label_changed(GtkDropDown *dropdown, GParamSpec *, GtkMenuButton *button)
+{
+  const char *label = _("Options");
+  const guint selected = gtk_drop_down_get_selected(dropdown);
+  if (selected == 1) {
+    label = _("Provides");
+  } else if (selected == 2) {
+    label = _("Files");
+  }
+  gtk_menu_button_set_label(button, label);
 }
 
 // -----------------------------------------------------------------------------
@@ -132,24 +136,9 @@ package_query_view_create_search_row(PackageQueryView &view)
   gtk_box_append(GTK_BOX(hbox_search), search_button);
   view.search_button = GTK_BUTTON(search_button);
 
-  append_button_group_separator(hbox_search);
-
-  const char *search_modes[] = { _("Packages"), _("Provides"), _("Files"), nullptr };
-  GtkWidget *mode_dropdown = gtk_drop_down_new_from_strings(search_modes);
-  gtk_widget_set_tooltip_text(mode_dropdown, _("Search package names, RPM capabilities, or files owned by packages."));
-  gtk_box_append(GTK_BOX(hbox_search), mode_dropdown);
-  view.mode_dropdown = GTK_DROP_DOWN(mode_dropdown);
-
-  // Keep package-only search options accessible without crowding the search row.
+  // Keep the search mode and additional options together in the popover.
   GtkWidget *options_button = gtk_menu_button_new();
-  GtkWidget *options_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_widget_set_halign(options_button_box, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign(options_button_box, GTK_ALIGN_CENTER);
-  GtkWidget *options_icon = gtk_image_new_from_icon_name("system-search-symbolic");
-  gtk_box_append(GTK_BOX(options_button_box), options_icon);
-  GtkWidget *options_label = gtk_label_new(_("Options"));
-  gtk_box_append(GTK_BOX(options_button_box), options_label);
-  gtk_menu_button_set_child(GTK_MENU_BUTTON(options_button), options_button_box);
+  gtk_menu_button_set_label(GTK_MENU_BUTTON(options_button), _("Options"));
   gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(options_button), TRUE);
 
   GtkWidget *options_popover = gtk_popover_new();
@@ -159,12 +148,21 @@ package_query_view_create_search_row(PackageQueryView &view)
   gtk_widget_set_margin_top(options_box, 12);
   gtk_widget_set_margin_bottom(options_box, 12);
 
+  const char *search_modes[] = { _("Packages"), _("Provides"), _("Files"), nullptr };
+  GtkWidget *mode_dropdown = gtk_drop_down_new_from_strings(search_modes);
+  gtk_widget_set_tooltip_text(mode_dropdown, _("Search package names, RPM capabilities, or files owned by packages."));
+  gtk_box_append(GTK_BOX(options_box), mode_dropdown);
+  view.mode_dropdown = GTK_DROP_DOWN(mode_dropdown);
+
+  GtkWidget *package_options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+  gtk_box_append(GTK_BOX(options_box), package_options);
+
   GtkWidget *desc_checkbox = gtk_check_button_new_with_label(_("Search in description"));
-  gtk_box_append(GTK_BOX(options_box), desc_checkbox);
+  gtk_box_append(GTK_BOX(package_options), desc_checkbox);
   view.desc_checkbox = GTK_CHECK_BUTTON(desc_checkbox);
 
   GtkWidget *exact_checkbox = gtk_check_button_new_with_label(_("Exact match"));
-  gtk_box_append(GTK_BOX(options_box), exact_checkbox);
+  gtk_box_append(GTK_BOX(package_options), exact_checkbox);
   view.exact_checkbox = GTK_CHECK_BUTTON(exact_checkbox);
 
   gtk_popover_set_child(GTK_POPOVER(options_popover), options_box);
@@ -192,6 +190,15 @@ package_query_view_create_search_row(PackageQueryView &view)
   g_signal_connect(entry, "icon-press", G_CALLBACK(on_search_entry_icon_pressed), nullptr);
   g_signal_connect_object(
       mode_dropdown, "notify::selected", G_CALLBACK(on_search_mode_changed), entry, G_CONNECT_DEFAULT);
+  g_signal_connect_object(
+      mode_dropdown, "notify::selected", G_CALLBACK(on_search_mode_label_changed), options_button, G_CONNECT_DEFAULT);
+  g_signal_connect_object(mode_dropdown,
+                          "notify::selected",
+                          G_CALLBACK(+[](GtkDropDown *dropdown, GParamSpec *, GtkWidget *options) {
+                            gtk_widget_set_sensitive(options, gtk_drop_down_get_selected(dropdown) == 0);
+                          }),
+                          package_options,
+                          G_CONNECT_DEFAULT);
 
   return ui_helpers_create_search_row(entry, hbox_search);
 }

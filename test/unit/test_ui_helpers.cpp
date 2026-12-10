@@ -770,7 +770,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(buttons.clear_pending_button));
   gtk_drop_down_set_selected(query.mode_dropdown, 1);
   update();
-  CHECK_FALSE(sensitive(query.options_button));
+  CHECK(sensitive(query.options_button));
 
   auto &request = widgets.query_state.active_request;
   CHECK(window_package_list_stop_button(&widgets, PackageListRequestKind::NONE) == nullptr);
@@ -788,6 +788,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   request.kind = PackageListRequestKind::LIST_UPGRADEABLE;
   update();
   CHECK_FALSE(sensitive(query.entry));
+  CHECK_FALSE(sensitive(query.options_button));
   CHECK_FALSE(sensitive(query.search_button));
   CHECK_FALSE(sensitive(query.list_button));
   CHECK_FALSE(sensitive(query.list_packages_button));
