@@ -630,8 +630,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     widgets->transaction_state.actions.clear();
     pending_transaction_refresh_pending_view(widgets);
     if (widgets->query_state.displayed_query.kind != DisplayedPackageQueryKind::LIST_PENDING) {
-      package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, {});
-      package_details_reset_details_view(widgets->details_requests, widgets->results.details);
+      package_query_clear_results(widgets);
     }
     window_update_action_availability(widgets);
     ui_helpers_set_status(
