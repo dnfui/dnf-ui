@@ -300,6 +300,46 @@ TEST_CASE("Package table Update column is empty for normal rows")
       make_table_test_item(make_table_test_row("demo-1.2.3-4.fc44.x86_64", "demo", "1.2.3", "4.fc44", "x86_64"));
 
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION).empty());
+  REQUIRE_FALSE(item.display_values);
+}
+
+// -----------------------------------------------------------------------------
+// Reusing a row without an update must discard its previous display values.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package table clears display values when an update is no longer shown")
+{
+  reset_backend_globals();
+
+  PackageRow installed = make_table_test_row("demo-1-1.x86_64", "demo", "1", "1", "x86_64");
+  installed.repo = "@System";
+  installed.install_size = 4096;
+  PackageRow update = make_table_test_row("demo-2-1.x86_64", "demo", "2", "1", "x86_64");
+  update.repo = "updates";
+  update.install_size = 8192;
+  update.is_newest_available = true;
+  dnf_backend_testonly_replace_installed_snapshot_rows({ installed });
+
+  PackageItem item = make_table_test_item(update);
+  REQUIRE(item.display_values);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::VERSION) == installed.version);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION) == update.version);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == update.repo);
+
+  InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(item.row);
+  package_table_fill_item_display_values(item, resolution, false);
+  REQUIRE_FALSE(item.display_values);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::VERSION) == update.version);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION).empty());
+  REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == update.repo);
+
+  package_table_fill_item_display_values(item, resolution, true);
+  REQUIRE(item.display_values);
+  dnf_backend_testonly_replace_installed_snapshot_rows({});
+  resolution = dnf_backend_resolve_installed_package(item.row);
+  package_table_fill_item_display_values(item, resolution, true);
+  REQUIRE_FALSE(item.display_values);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::VERSION) == update.version);
+  REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION).empty());
 }
 
 // -----------------------------------------------------------------------------

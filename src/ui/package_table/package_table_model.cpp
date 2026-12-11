@@ -133,6 +133,17 @@ package_table_fill_item_display_values(PackageItem &item,
                                        const InstalledPackageResolution &resolution,
                                        bool compact_view)
 {
+  const DaemonUpgradeTarget *upgrade_target = item.upgrade_target();
+  const bool upgradeable = resolution.state == PackageInstallState::UPGRADEABLE;
+  const bool project_available_upgrade = compact_view && !resolution.exact_installed && resolution.has_installed_row &&
+      upgradeable && item.row.is_newest_available;
+  const bool show_update = upgradeable && (resolution.exact_installed || project_available_upgrade);
+
+  if (!upgrade_target && !show_update) {
+    item.display_values.reset();
+    return;
+  }
+
   PackageTableDisplayValues values {
     .epoch = item.row.epoch,
     .version = item.row.version,
@@ -144,7 +155,7 @@ package_table_fill_item_display_values(PackageItem &item,
     .update_evr = {},
   };
 
-  if (const DaemonUpgradeTarget *upgrade_target = item.upgrade_target()) {
+  if (upgrade_target) {
     if (resolution.has_installed_row) {
       values.version = resolution.installed_row.version;
       values.release = resolution.installed_row.release;
@@ -165,36 +176,26 @@ package_table_fill_item_display_values(PackageItem &item,
     return;
   }
 
-  const bool newest_actionable_upgrade =
-      resolution.state == PackageInstallState::UPGRADEABLE && item.row.is_newest_available;
-
-  const bool project_available_upgrade =
-      compact_view && !resolution.exact_installed && resolution.has_installed_row && newest_actionable_upgrade;
-
   if (project_available_upgrade) {
     // The table column is named Version, so keep it aligned with the Details tab Version field.
     values.version = resolution.installed_row.version;
     values.release = resolution.installed_row.release;
     values.install_size = resolution.installed_row.install_size;
-    values.repo = resolution.installed_row.repo;
     values.epoch = resolution.installed_row.epoch;
   }
 
-  if (resolution.state == PackageInstallState::UPGRADEABLE &&
-      (resolution.exact_installed || project_available_upgrade)) {
-    const auto *candidate = item.row.repo_candidate.get();
-    const bool has_candidate_version = candidate && !candidate->version.empty();
-    const bool has_candidate_release = candidate && !candidate->release.empty();
-    values.update_version = has_candidate_version ? candidate->version : item.row.version;
-    values.update_release = has_candidate_release ? candidate->release : item.row.release;
+  const auto *candidate = item.row.repo_candidate.get();
+  const bool has_candidate_version = candidate && !candidate->version.empty();
+  const bool has_candidate_release = candidate && !candidate->release.empty();
+  values.update_version = has_candidate_version ? candidate->version : item.row.version;
+  values.update_release = has_candidate_release ? candidate->release : item.row.release;
 
-    values.repo = candidate && !candidate->repo.empty() ? candidate->repo : item.row.repo;
+  values.repo = candidate && !candidate->repo.empty() ? candidate->repo : item.row.repo;
 
-    if (has_candidate_version || has_candidate_release) {
-      values.update_evr = sort_evr_from_values(candidate->epoch, candidate->version, candidate->release);
-    } else {
-      values.update_evr = sort_evr_from_row(item.row);
-    }
+  if (has_candidate_version || has_candidate_release) {
+    values.update_evr = sort_evr_from_values(candidate->epoch, candidate->version, candidate->release);
+  } else {
+    values.update_evr = sort_evr_from_row(item.row);
   }
 
   const bool display_values_differ = values.epoch != item.row.epoch || values.version != item.row.version ||
