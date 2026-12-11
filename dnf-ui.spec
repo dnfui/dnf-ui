@@ -1,5 +1,5 @@
 Name:           dnf-ui
-Version:        0.11.0
+Version:        0.11.1
 Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
@@ -56,6 +56,19 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Fri Dec 11 2026 ErikMN <dnfui@proton.me> - 0.11.1-1
+- Improve package details with aligned field names and values
+- Improve readability of dependency information with formatted section headings
+- Simplify search mode selection and fix the search options menu getting stuck
+- Display the search term alongside the package result count
+- Add Filter Results to the View menu with the Ctrl+Shift+F shortcut
+- Clarify the transaction review button and empty upgrade list messages
+- Improve search result handling after failed transactions
+- Refresh the application icon
+- Reduce unnecessary metadata copying when loading and sorting package lists
+- Simplify internal code and improve maintainability
+- Extend automated test coverage
+
 * Thu Dec 10 2026 ErikMN <dnfui@proton.me> - 0.11.0-1
 - Refresh the main window with a cleaner and less cluttered layout
 - Group package actions and search options into dedicated menus
