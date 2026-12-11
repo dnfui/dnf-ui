@@ -405,10 +405,14 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
 std::string
 dnf_backend_get_package_deps(const std::string &pkg_nevra,
                              PackageDetailsContext context,
-                             std::vector<PackageRequirementLink> *requirement_links)
+                             std::vector<PackageRequirementLink> *requirement_links,
+                             std::vector<int> *heading_offsets)
 {
   if (requirement_links) {
     requirement_links->clear();
+  }
+  if (heading_offsets) {
+    heading_offsets->clear();
   }
 
   auto read = BaseManager::instance().acquire_read();
@@ -481,8 +485,16 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
   std::ostringstream out;
 
-  auto list_field = [&](const char *title, const auto &items, std::vector<PackageRequirementLink> *links = nullptr) {
+  auto write_heading = [&](const char *title) {
+    if (heading_offsets) {
+      auto text = out.view();
+      heading_offsets->push_back(text.empty() ? 0 : static_cast<int>(g_utf8_strlen(text.data(), text.size())));
+    }
     out << title << ":\n";
+  };
+
+  auto list_field = [&](const char *title, const auto &items, std::vector<PackageRequirementLink> *links = nullptr) {
+    write_heading(title);
     if (items.empty()) {
       out << "  " << _("(none)") << "\n\n";
       return;
@@ -506,7 +518,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
   };
 
   list_field(_("Requires"), pkg.get_requires(), requirement_links);
-  out << _("Required By") << ":\n";
+  write_heading(_("Required By"));
   if (!pkg.is_installed()) {
     out << "  " << _("(installed packages only)") << "\n\n";
   } else if (required_by_nevras.empty()) {

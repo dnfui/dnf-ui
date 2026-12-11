@@ -423,6 +423,21 @@ apply_requirement_link_tags(GtkTextBuffer *buffer, const std::vector<PackageRequ
 }
 
 // -----------------------------------------------------------------------------
+// Emphasize the section headings without changing the displayed text.
+// -----------------------------------------------------------------------------
+static void
+apply_dependency_heading_tags(GtkTextBuffer *buffer, const std::vector<int> &heading_offsets)
+{
+  for (int offset : heading_offsets) {
+    GtkTextIter start;
+    gtk_text_buffer_get_iter_at_offset(buffer, &start, offset);
+    GtkTextIter end = start;
+    gtk_text_iter_forward_to_line_end(&end);
+    gtk_text_buffer_apply_tag_by_name(buffer, "dependency-heading", &start, &end);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Find the linked requirement under a position in the Dependencies tab.
 // -----------------------------------------------------------------------------
 static const PackageRequirementLink *
@@ -583,12 +598,14 @@ package_details_view_clear_requirement_links(PackageDetailsView &view)
 void
 package_details_view_show_dependencies(PackageDetailsView &view,
                                        const char *text,
-                                       const std::vector<PackageRequirementLink> &links)
+                                       const std::vector<PackageRequirementLink> &links,
+                                       const std::vector<int> &heading_offsets)
 {
   package_details_view_clear_requirement_links(view);
   gtk_text_buffer_set_text(view.deps_buffer, text ? text : "", -1);
   view.requirement_links = links;
   apply_requirement_link_tags(view.deps_buffer, view.requirement_links);
+  apply_dependency_heading_tags(view.deps_buffer, heading_offsets);
 }
 
 // -----------------------------------------------------------------------------
@@ -797,6 +814,8 @@ package_details_view_create(PackageDetailsView &view)
       create_scrolled_text_view(_("Select a package to view dependencies."), GTK_WRAP_WORD, &deps_buffer);
   view.deps_buffer = deps_buffer;
   view.deps_view = GTK_TEXT_VIEW(gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scrolled_deps)));
+  gtk_text_buffer_create_tag(
+      deps_buffer, "dependency-heading", "weight", PANGO_WEIGHT_BOLD, "pixels-below-lines", 3, nullptr);
   gtk_text_buffer_create_tag(deps_buffer, "requirement-link", "underline", PANGO_UNDERLINE_SINGLE, nullptr);
   connect_requirement_links(view);
 

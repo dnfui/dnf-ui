@@ -450,7 +450,8 @@ struct PackageRequirementLink {
 
 std::string dnf_backend_get_package_deps(const std::string &pkg_nevra,
                                          PackageDetailsContext context,
-                                         std::vector<PackageRequirementLink> *requirement_links = nullptr);
+                                         std::vector<PackageRequirementLink> *requirement_links = nullptr,
+                                         std::vector<int> *heading_offsets = nullptr);
 // -----------------------------------------------------------------------------
 // Return formatted changelog entries for one NEVRA.
 // -----------------------------------------------------------------------------

@@ -573,6 +573,62 @@ TEST_CASE("Package details view clears dependency links with their text", "[gtk]
 }
 
 // -----------------------------------------------------------------------------
+// Section headings remain formatted when requirement links are cleared.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package dependency headings preserve selectable text and links", "[gtk]")
+{
+  if (!test_gtk_display_available()) {
+    SKIP("A GTK display is required for package details view tests.");
+  }
+
+  PackageDetailsView view;
+  GtkWidget *panel = package_details_view_create(view);
+  g_object_ref_sink(panel);
+
+  GtkTextTagTable *tags = gtk_text_buffer_get_tag_table(view.deps_buffer);
+  GtkTextTag *heading_tag = gtk_text_tag_table_lookup(tags, "dependency-heading");
+  GtkTextTag *link_tag = gtk_text_tag_table_lookup(tags, "requirement-link");
+  REQUIRE(heading_tag != nullptr);
+  REQUIRE(link_tag != nullptr);
+
+  auto has_tag_at = [&](GtkTextTag *tag, int offset) {
+    GtkTextIter iter;
+    gtk_text_buffer_get_iter_at_offset(view.deps_buffer, &iter, offset);
+    return gtk_text_iter_has_tag(&iter, tag);
+  };
+
+  const char *text = "Requires:\n  example\n  caf\u00e9\n\nProvides:\n  other\n\n";
+  package_details_view_show_dependencies(view, text, { { 12, 19, "example" } }, { 0, 28 });
+  CHECK(has_tag_at(heading_tag, 0));
+  CHECK(has_tag_at(heading_tag, 8));
+  CHECK_FALSE(has_tag_at(heading_tag, 12));
+  CHECK(has_tag_at(link_tag, 12));
+  CHECK(has_tag_at(link_tag, 18));
+  CHECK_FALSE(has_tag_at(link_tag, 19));
+  CHECK(has_tag_at(heading_tag, 28));
+  CHECK(has_tag_at(heading_tag, 36));
+  CHECK_FALSE(has_tag_at(heading_tag, 40));
+
+  GtkTextIter start;
+  GtkTextIter end;
+  gtk_text_buffer_get_bounds(view.deps_buffer, &start, &end);
+  char *displayed_text = gtk_text_buffer_get_text(view.deps_buffer, &start, &end, FALSE);
+  CHECK(std::string(displayed_text) == text);
+  g_free(displayed_text);
+
+  package_details_view_clear_requirement_links(view);
+  CHECK_FALSE(has_tag_at(link_tag, 12));
+  CHECK(has_tag_at(heading_tag, 0));
+  CHECK(has_tag_at(heading_tag, 28));
+
+  package_details_view_show_dependencies(view, "Fetching dependencies...");
+  CHECK_FALSE(has_tag_at(heading_tag, 0));
+  CHECK_FALSE(has_tag_at(link_tag, 12));
+
+  g_object_unref(panel);
+}
+
+// -----------------------------------------------------------------------------
 // Selection clearing and panel reset have deliberately different presentation effects.
 // -----------------------------------------------------------------------------
 TEST_CASE("Details request reset preserves or replaces content as requested", "[gtk]")

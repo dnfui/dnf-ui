@@ -52,6 +52,7 @@ struct DeferredDetailsTaskData {
   std::string text;
   std::optional<std::vector<std::string>> file_paths;
   std::vector<PackageRequirementLink> requirement_links;
+  std::vector<int> heading_offsets;
 };
 
 // Request state used by one deferred details tab.
@@ -421,7 +422,8 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
       break;
     case DeferredDetailsPage::DEPENDENCIES:
       DNFUI_TRACE("Package dependencies load start nevra=%s", td->details_query_nevra.c_str());
-      td->text = dnf_backend_get_package_deps(td->details_query_nevra, td->details_context, &td->requirement_links);
+      td->text = dnf_backend_get_package_deps(
+          td->details_query_nevra, td->details_context, &td->requirement_links, &td->heading_offsets);
       DNFUI_TRACE("Package dependencies loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     case DeferredDetailsPage::CHANGELOG:
@@ -491,7 +493,7 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   if (td->page == DeferredDetailsPage::FILES && td->file_paths) {
     package_details_view_show_files(widgets->results.details, *td->file_paths, text);
   } else if (td->page == DeferredDetailsPage::DEPENDENCIES) {
-    package_details_view_show_dependencies(widgets->results.details, text, td->requirement_links);
+    package_details_view_show_dependencies(widgets->results.details, text, td->requirement_links, td->heading_offsets);
   } else {
     set_deferred_details_text(widgets->results.details, td->page, text);
   }

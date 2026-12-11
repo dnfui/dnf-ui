@@ -82,7 +82,8 @@ void package_details_view_show_files(PackageDetailsView &view,
 // -----------------------------------------------------------------------------
 void package_details_view_show_dependencies(PackageDetailsView &view,
                                             const char *text,
-                                            const std::vector<PackageRequirementLink> &links = {});
+                                            const std::vector<PackageRequirementLink> &links = {},
+                                            const std::vector<int> &heading_offsets = {});
 
 // -----------------------------------------------------------------------------
 // Disable links when the selected package is cleared without replacing the text.

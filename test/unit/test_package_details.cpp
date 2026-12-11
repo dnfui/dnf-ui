@@ -321,8 +321,17 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   REQUIRE(!results.empty());
 
   std::vector<PackageRequirementLink> links;
-  std::string details =
-      dnf_backend_get_package_deps(results.front().nevra, PackageDetailsContext::SELECTED_VERSION, &links);
+  std::vector<int> heading_offsets;
+  std::string details = dnf_backend_get_package_deps(
+      results.front().nevra, PackageDetailsContext::SELECTED_VERSION, &links, &heading_offsets);
+  const std::vector<std::string> headings = { "Requires:", "Required By:", "Provides:", "Conflicts:", "Obsoletes:" };
+  REQUIRE(heading_offsets.size() == headings.size());
+  for (size_t i = 0; i < headings.size(); ++i) {
+    const char *heading = g_utf8_offset_to_pointer(details.c_str(), heading_offsets[i]);
+    REQUIRE(std::string(heading, headings[i].size()) == headings[i]);
+    REQUIRE(heading[headings[i].size()] == '\n');
+  }
+  REQUIRE(details == dnf_backend_get_package_deps(results.front().nevra, PackageDetailsContext::SELECTED_VERSION));
   REQUIRE(details.find("  dnfui-link-capability\n") != std::string::npos);
   REQUIRE(details.find("  rpmlib(CompressedFileNames) <= 3.0.4-1\n") != std::string::npos);
   REQUIRE(links.size() == 1);
@@ -338,6 +347,10 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   const char *start = g_utf8_offset_to_pointer(details.c_str(), link.start);
   const char *end = g_utf8_offset_to_pointer(details.c_str(), link.end);
   REQUIRE(std::string(start, end) == link.requirement);
+
+  dnf_backend_get_package_deps("invalid-0-0.x86_64", PackageDetailsContext::SELECTED_VERSION, &links, &heading_offsets);
+  REQUIRE(links.empty());
+  REQUIRE(heading_offsets.empty());
 }
 
 // -----------------------------------------------------------------------------
