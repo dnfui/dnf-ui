@@ -280,7 +280,8 @@ create_empty_package_view(PackageTableEmptyState state)
   GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_set_halign(header, GTK_ALIGN_START);
 
-  GtkWidget *icon = gtk_image_new_from_icon_name("system-search-symbolic");
+  GtkWidget *icon = gtk_image_new_from_icon_name(
+      state == PackageTableEmptyState::NO_UPDATES ? "object-select-symbolic" : "system-search-symbolic");
   gtk_image_set_pixel_size(GTK_IMAGE(icon), 20);
   gtk_widget_set_valign(icon, GTK_ALIGN_CENTER);
   gtk_widget_add_css_class(icon, "package-empty-icon");
@@ -294,6 +295,9 @@ create_empty_package_view(PackageTableEmptyState state)
   } else if (state == PackageTableEmptyState::NO_PENDING) {
     title_text = _("No pending changes.");
     message_text = _("Mark packages to review them here.");
+  } else if (state == PackageTableEmptyState::NO_UPDATES) {
+    title_text = _("No updates available");
+    message_text = nullptr;
   }
 
   GtkWidget *title = gtk_label_new(nullptr);
@@ -305,11 +309,13 @@ create_empty_package_view(PackageTableEmptyState state)
   gtk_box_append(GTK_BOX(header), title);
   gtk_box_append(GTK_BOX(outer), header);
 
-  GtkWidget *message = gtk_label_new(message_text);
-  gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
-  gtk_label_set_wrap(GTK_LABEL(message), TRUE);
-  gtk_widget_add_css_class(message, "package-empty-message");
-  gtk_box_append(GTK_BOX(outer), message);
+  if (message_text) {
+    GtkWidget *message = gtk_label_new(message_text);
+    gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(message), TRUE);
+    gtk_widget_add_css_class(message, "package-empty-message");
+    gtk_box_append(GTK_BOX(outer), message);
+  }
 
   GtkWidget *shortcuts = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
   gtk_widget_set_halign(shortcuts, GTK_ALIGN_START);
@@ -330,7 +336,7 @@ create_empty_package_view(PackageTableEmptyState state)
   append_shortcut_row(
       GTK_GRID(shortcut_grid), 2, create_shortcut_chip("Ctrl+A"), _("Mark all (Upgradable or Unneeded list)"));
   append_shortcut_row(GTK_GRID(shortcut_grid), 3, create_shortcut_chip("Ctrl+E"), _("Export package list"));
-  append_shortcut_row(GTK_GRID(shortcut_grid), 4, create_shortcut_chip("Ctrl+Enter"), _("Apply pending changes"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 4, create_shortcut_chip("Ctrl+Enter"), _("Review Changes..."));
   append_shortcut_row(GTK_GRID(shortcut_grid), 5, create_shortcut_chip("F5"), _("Refresh repositories"));
   append_shortcut_row(GTK_GRID(shortcut_grid), 6, create_shortcut_chip("Ctrl+H"), _("Toggle history panel"));
   append_shortcut_row(GTK_GRID(shortcut_grid), 7, create_shortcut_chip("Ctrl+I"), _("Toggle package info panel"));

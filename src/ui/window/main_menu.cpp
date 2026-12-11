@@ -109,6 +109,28 @@ on_menu_clear_list(GSimpleAction *, GVariant *, gpointer user_data)
 }
 
 // -----------------------------------------------------------------------------
+// Enable the filter command when the table can accept input.
+// -----------------------------------------------------------------------------
+static void
+update_filter_action(GtkScrolledWindow *scroller, GParamSpec *, GSimpleAction *action)
+{
+  GtkWidget *view = gtk_scrolled_window_get_child(scroller);
+  g_simple_action_set_enabled(action, GTK_IS_COLUMN_VIEW(view) && gtk_widget_get_sensitive(GTK_WIDGET(scroller)));
+}
+
+// -----------------------------------------------------------------------------
+// Open the package table filter and focus its entry.
+// -----------------------------------------------------------------------------
+static void
+on_menu_filter_results(GSimpleAction *, GVariant *, gpointer user_data)
+{
+  auto *data = static_cast<MainMenuActionData *>(user_data);
+  const auto &table = data->widgets->table;
+  gtk_search_bar_set_search_mode(table.quick_filter_bar, TRUE);
+  gtk_widget_grab_focus(GTK_WIDGET(table.quick_filter_entry));
+}
+
+// -----------------------------------------------------------------------------
 // Export the currently visible package table rows.
 // -----------------------------------------------------------------------------
 static void
@@ -484,6 +506,7 @@ main_menu_create()
   g_object_unref(file_menu);
 
   GMenu *view_menu = g_menu_new();
+  g_menu_append(view_menu, _("Filter Results"), "win.filter-results");
   g_menu_append(view_menu, _("History Panel"), "win.show-history");
   g_menu_append(view_menu, _("Package Info Panel"), "win.show-info");
   g_menu_append(view_menu, _("Repositories..."), "win.repositories");
@@ -536,6 +559,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
     { "quit", on_menu_quit, nullptr, nullptr, nullptr, {} },
     { "clear-list", on_menu_clear_list, nullptr, nullptr, nullptr, {} },
     { "clear-cache", on_menu_clear_cache, nullptr, nullptr, nullptr, {} },
+    { "filter-results", on_menu_filter_results, nullptr, nullptr, nullptr, {} },
     { "show-history", nullptr, nullptr, "false", on_menu_show_history_changed, {} },
     { "show-info", nullptr, nullptr, "true", on_menu_show_info_changed, {} },
     { "about", on_menu_about, nullptr, nullptr, nullptr, {} },
@@ -553,6 +577,14 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
 
   GSimpleActionGroup *actions = g_simple_action_group_new();
   g_action_map_add_action_entries(G_ACTION_MAP(actions), entries, G_N_ELEMENTS(entries), data);
+  auto *filter_action = G_SIMPLE_ACTION(g_action_map_lookup_action(G_ACTION_MAP(actions), "filter-results"));
+  GtkScrolledWindow *scroller = widgets->table.list_scroller;
+  g_signal_connect_object(
+      scroller, "notify::child", G_CALLBACK(update_filter_action), filter_action, G_CONNECT_DEFAULT);
+  g_signal_connect_object(
+      scroller, "notify::sensitive", G_CALLBACK(update_filter_action), filter_action, G_CONNECT_DEFAULT);
+  update_filter_action(scroller, nullptr, filter_action);
+
   const std::set<std::string> visible_columns = package_table_load_visible_column_ids();
   for (const auto &column : package_table_column_definitions()) {
     std::string action_name = column_action_name_for_id(column.id);

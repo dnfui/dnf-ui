@@ -2023,3 +2023,16 @@ msgstr "Marque paquetes para revisarlos aquí."
 
 msgid "Pending Upgrade (architecture chosen by DNF)"
 msgstr "Actualización pendiente (arquitectura elegida por DNF)"
+
+#, c-format
+msgid "Search results for '%s'"
+msgstr "Resultados de búsqueda para '%s'"
+
+msgid "Filter Results"
+msgstr "Filtrar resultados"
+
+msgid "Review Changes..."
+msgstr "Revisar cambios..."
+
+msgid "No updates available"
+msgstr "No hay actualizaciones disponibles"

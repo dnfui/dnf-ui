@@ -21,6 +21,26 @@
 #include <vector>
 
 // -----------------------------------------------------------------------------
+// Name the results on screen independently from the current status message.
+// -----------------------------------------------------------------------------
+static void
+set_search_results_label(GtkLabel *label, const std::string &term)
+{
+  if (!label) {
+    return;
+  }
+
+  std::string text;
+  if (!term.empty()) {
+    text = dnfui_i18n_format(_("Search results for '%s'"), term.c_str());
+  }
+
+  gtk_label_set_text(label, text.c_str());
+  gtk_widget_set_tooltip_text(GTK_WIDGET(label), term.empty() ? nullptr : term.c_str());
+  gtk_widget_set_visible(GTK_WIDGET(label), !text.empty());
+}
+
+// -----------------------------------------------------------------------------
 // Remember which main query flow produced the currently displayed table.
 // Transaction and repository rebuilds use this to rerun the same query with fresh backend data.
 // -----------------------------------------------------------------------------
@@ -33,6 +53,7 @@ package_query_set_displayed_query_kind(MainWindowUiState *widgets, DisplayedPack
 
   widgets->query_state.displayed_query = DisplayedPackageQueryState();
   widgets->query_state.displayed_query.kind = kind;
+  set_search_results_label(widgets->query.search_results_label, {});
 }
 
 // -----------------------------------------------------------------------------
@@ -43,6 +64,7 @@ package_query_clear_results(MainWindowUiState *widgets)
 {
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
+  set_search_results_label(widgets->query.search_results_label, {});
   const auto empty_state = widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_PENDING
       ? PackageTableEmptyState::NO_PENDING
       : PackageTableEmptyState::READY;
@@ -102,6 +124,7 @@ package_query_set_displayed_search_query(MainWindowUiState *widgets,
   widgets->query_state.displayed_query.exact_match = exact_match;
   widgets->query_state.displayed_query.latest_only = latest_only;
   widgets->query_state.displayed_query.mode = mode;
+  set_search_results_label(widgets->query.search_results_label, term);
 }
 
 // -----------------------------------------------------------------------------
@@ -114,8 +137,7 @@ package_query_set_displayed_list_packages_query(MainWindowUiState *widgets, bool
     return;
   }
 
-  widgets->query_state.displayed_query = DisplayedPackageQueryState();
-  widgets->query_state.displayed_query.kind = DisplayedPackageQueryKind::LIST_PACKAGES;
+  package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_PACKAGES);
   widgets->query_state.displayed_query.latest_only = latest_only;
 }
 

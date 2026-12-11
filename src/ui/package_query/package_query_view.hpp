@@ -26,6 +26,7 @@ struct PackageQueryView {
   GtkButton *list_pending_button = nullptr;
   GtkButton *refresh_button = nullptr;
   GtkLabel *status_label = nullptr;
+  GtkLabel *search_results_label = nullptr;
   GtkCheckButton *desc_checkbox = nullptr;
   GtkCheckButton *exact_checkbox = nullptr;
   GtkCheckButton *latest_checkbox = nullptr;

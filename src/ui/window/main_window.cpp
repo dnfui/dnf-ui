@@ -121,24 +121,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), focus_search);
 
-  // Open the local package filter with Ctrl+Shift+F.
-  GtkShortcut *quick_filter = gtk_shortcut_new(
-      gtk_keyval_trigger_new(GDK_KEY_F, static_cast<GdkModifierType>(GDK_CONTROL_MASK | GDK_SHIFT_MASK)),
-      gtk_callback_action_new(
-          +[](GtkWidget *, GVariant *, gpointer user_data) -> gboolean {
-            MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
-            GtkWidget *view = gtk_scrolled_window_get_child(widgets->table.list_scroller);
-            if (!GTK_IS_COLUMN_VIEW(view)) {
-              return FALSE;
-            }
-            gtk_search_bar_set_search_mode(widgets->table.quick_filter_bar, TRUE);
-            gtk_widget_grab_focus(GTK_WIDGET(widgets->table.quick_filter_entry));
-            return TRUE;
-          },
-          widgets,
-          NULL));
-  gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), quick_filter);
-
   // Mark listed upgrades or unneeded packages with Ctrl+A while the table has focus.
   GtkEventController *mark_listed_packages = GTK_EVENT_CONTROLLER(gtk_event_controller_key_new());
   gtk_event_controller_set_propagation_phase(mark_listed_packages, GTK_PHASE_CAPTURE);
@@ -988,6 +970,9 @@ main_window_create(GtkApplication *app)
   main_window_build_layout(&ui, main_menu_create(), *widgets);
   connect_package_table_callbacks(widgets.get());
 
+  // Open the local package filter with Ctrl+Shift+F.
+  const char *filter_accels[] = { "<Control><Shift>f", nullptr };
+  gtk_application_set_accels_for_action(app, "win.filter-results", filter_accels);
   setup_shortcuts(ui.window, GTK_WIDGET(widgets->query.entry), widgets.get());
   setup_css();
   initialize_ui_state(widgets.get());

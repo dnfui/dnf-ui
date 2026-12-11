@@ -397,12 +397,22 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_add_css_class(bottom_bar, "bottom-bar");
   gtk_box_append(GTK_BOX(vbox_root), bottom_bar);
 
+  GtkWidget *results_summary = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_widget_set_hexpand(results_summary, TRUE);
+  gtk_box_append(GTK_BOX(bottom_bar), results_summary);
+
   GtkWidget *count_label = gtk_label_new(_("Items: 0"));
   gtk_label_set_xalign(GTK_LABEL(count_label), 0.0);
   gtk_label_set_ellipsize(GTK_LABEL(count_label), PANGO_ELLIPSIZE_END);
-  gtk_widget_set_hexpand(count_label, TRUE);
-  gtk_box_append(GTK_BOX(bottom_bar), count_label);
+  gtk_box_append(GTK_BOX(results_summary), count_label);
   widgets.table.count_label = GTK_LABEL(count_label);
+
+  GtkWidget *search_results_label = gtk_label_new(nullptr);
+  gtk_label_set_xalign(GTK_LABEL(search_results_label), 0.0f);
+  gtk_label_set_ellipsize(GTK_LABEL(search_results_label), PANGO_ELLIPSIZE_END);
+  gtk_widget_set_visible(search_results_label, FALSE);
+  gtk_box_append(GTK_BOX(results_summary), search_results_label);
+  query.search_results_label = GTK_LABEL(search_results_label);
 
   // Passive startup note shown only while the backend is warming up.
   GtkWidget *warmup_label = gtk_label_new(_("Loading package data..."));
@@ -436,7 +446,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), clear_pending_button);
   widgets.transaction_widgets.clear_pending_button = GTK_BUTTON(clear_pending_button);
 
-  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply"));
+  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Review Changes..."));
   gtk_widget_add_css_class(apply_button, "suggested-action");
   gtk_widget_set_tooltip_text(apply_button, _("Review and apply pending package changes."));
   ui_helpers_append_flow_button(GTK_FLOW_BOX(footer_actions), apply_button);

@@ -269,7 +269,7 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
 
   package_query_cancel_active_package_list_request(widgets);
 
-  widgets->query_state.displayed_query = DisplayedPackageQueryState();
+  package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::NONE);
   widgets->query_state.reload_selected_nevra.clear();
   widgets->results.selected_nevra.clear();
   package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);

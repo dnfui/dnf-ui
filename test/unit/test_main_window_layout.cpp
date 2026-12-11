@@ -110,6 +110,22 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK(gtk_adjustment_get_upper(horizontal) > gtk_adjustment_get_page_size(horizontal));
   CHECK(gtk_adjustment_get_upper(vertical) == Catch::Approx(gtk_adjustment_get_page_size(vertical)));
 
+  REQUIRE(GTK_IS_LABEL(widgets.query.search_results_label));
+  GtkWidget *search_results_label = GTK_WIDGET(widgets.query.search_results_label);
+  GtkWidget *package_table = GTK_WIDGET(widgets.table.list_scroller);
+  GtkWidget *results_pane = GTK_WIDGET(widgets.results.inner_paned);
+  const int table_height = gtk_widget_get_height(package_table);
+  const int pane_height = gtk_widget_get_height(results_pane);
+  REQUIRE(table_height > 0);
+
+  gtk_label_set_text(widgets.query.search_results_label, "Search results for 'example-package-with-a-long-name'");
+  gtk_widget_set_visible(search_results_label, TRUE);
+  gtk_widget_allocate(root, compact_width, 820, -1, nullptr);
+  CHECK(gtk_widget_get_height(search_results_label) > 0);
+  CHECK(gtk_widget_get_height(package_table) == table_height);
+  CHECK(gtk_widget_get_height(results_pane) == pane_height);
+  gtk_widget_set_visible(search_results_label, FALSE);
+
   int wide_width = 0;
   gtk_widget_measure(controls, GTK_ORIENTATION_HORIZONTAL, -1, nullptr, &wide_width, nullptr, nullptr);
   gtk_widget_allocate(root, wide_width, 820, -1, nullptr);
@@ -194,14 +210,14 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   CHECK(icon(buttons.clear_pending_button) == "edit-clear-symbolic");
   CHECK(label(buttons.clear_pending_button) == _("Clear"));
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
-  CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(label(buttons.apply_button) == _("Review Changes..."));
   CHECK(label(widgets.query.list_pending_button) == _("Pending"));
 
   widgets.transaction_state.actions.push_back({ PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" });
   pending_transaction_update_footer(&widgets);
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) ==
         dnfui_i18n_format_count(1, "%zu pending change", "%zu pending changes"));
-  CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(label(buttons.apply_button) == _("Review Changes..."));
   CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
 
   widgets.transaction_state.actions.push_back({ PendingAction::REMOVE, "other-1-1.noarch", "other-1-1.noarch" });
@@ -233,7 +249,7 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   widgets.transaction_state.actions.clear();
   pending_transaction_update_footer(&widgets);
   CHECK(std::string(gtk_label_get_text(buttons.pending_count_label)) == _("No pending changes."));
-  CHECK(label(buttons.apply_button) == _("Apply"));
+  CHECK(label(buttons.apply_button) == _("Review Changes..."));
   CHECK(icon(buttons.apply_button) == "system-run-symbolic");
   CHECK(label(widgets.query.list_pending_button) == _("Pending"));
 }

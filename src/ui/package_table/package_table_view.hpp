@@ -23,6 +23,7 @@ enum class PackageTableEmptyState {
   READY,
   NO_RESULTS,
   NO_PENDING,
+  NO_UPDATES,
 };
 
 // Only List Upgradable rows need daemon target data. Keep it behind a pointer so normal package rows stay small.

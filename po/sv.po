@@ -2080,3 +2080,16 @@ msgstr "Markera paket för att granska dem här."
 
 msgid "Pending Upgrade (architecture chosen by DNF)"
 msgstr "Väntande uppgradering (arkitektur väljs av DNF)"
+
+#, c-format
+msgid "Search results for '%s'"
+msgstr "Sökresultat för '%s'"
+
+msgid "Filter Results"
+msgstr "Filtrera resultat"
+
+msgid "Review Changes..."
+msgstr "Granska ändringar..."
+
+msgid "No updates available"
+msgstr "Inga uppdateringar tillgängliga"

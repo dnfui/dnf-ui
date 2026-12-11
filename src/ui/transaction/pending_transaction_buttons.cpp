@@ -94,7 +94,8 @@ pending_transaction_update_footer(MainWindowUiState *widgets)
   }
 
   if (widgets->transaction_widgets.apply_button) {
-    const char *label = widgets->transaction_state.preview_request_in_progress ? _("Preparing Preview...") : _("Apply");
+    const char *label =
+        widgets->transaction_state.preview_request_in_progress ? _("Preparing Preview...") : _("Review Changes...");
     ui_helpers_set_icon_button(widgets->transaction_widgets.apply_button, "system-run-symbolic", label);
   }
 }

@@ -135,14 +135,16 @@ package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
 // -----------------------------------------------------------------------------
 template <typename Row>
 static size_t
-package_query_show_result_rows(MainWindowUiState *widgets, std::vector<Row> rows)
+package_query_show_result_rows(MainWindowUiState *widgets,
+                               std::vector<Row> rows,
+                               PackageTableEmptyState empty_state = PackageTableEmptyState::NO_RESULTS)
 {
   widgets->results.selected_nevra = widgets->query_state.reload_selected_nevra;
   const size_t count = rows.size();
   package_table_fill_package_view(&widgets->table,
                                   std::move(rows),
                                   widgets->results.selected_nevra,
-                                  count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
+                                  count == 0 ? empty_state : PackageTableEmptyState::READY);
   return count;
 }
 
@@ -526,7 +528,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
     package_query_set_displayed_query_kind(widgets, DisplayedPackageQueryKind::LIST_UPGRADEABLE);
 
-    const size_t count = package_query_show_result_rows(widgets, std::move(rows));
+    const size_t count = package_query_show_result_rows(widgets, std::move(rows), PackageTableEmptyState::NO_UPDATES);
     std::string msg = dnfui_i18n_format_count(count, "Found %zu upgradable package.", "Found %zu upgradable packages.");
     ui_helpers_set_status(widgets->query.status_label, msg, count == 0 ? "gray" : "green");
     package_query_show_duration_label(widgets, _("List Upgradable"), td->started_at_us);
