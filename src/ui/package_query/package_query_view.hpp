@@ -13,7 +13,9 @@
 
 struct PackageQueryView {
   GtkEntry *entry = nullptr;
-  GtkDropDown *mode_dropdown = nullptr;
+  GtkCheckButton *packages_mode = nullptr;
+  GtkCheckButton *provides_mode = nullptr;
+  GtkCheckButton *files_mode = nullptr;
   GtkMenuButton *options_button = nullptr;
   GtkListBox *history_list = nullptr;
   GtkSpinner *spinner = nullptr;

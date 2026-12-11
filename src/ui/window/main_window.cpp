@@ -720,12 +720,6 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    G_CALLBACK(pending_transaction_on_mark_listed_upgrades_button_clicked),
                    widgets);
 
-  g_signal_connect(widgets->query.mode_dropdown,
-                   "notify::selected",
-                   G_CALLBACK(+[](GObject *, GParamSpec *, gpointer user_data) {
-                     window_update_action_availability(static_cast<MainWindowUiState *>(user_data));
-                   }),
-                   widgets);
   g_signal_connect(
       widgets->query.search_button, "clicked", G_CALLBACK(package_query_on_search_button_clicked), widgets);
 
@@ -756,11 +750,13 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    widgets);
 
   widgets->results.details.requirement_search_available = [widgets]() {
-    return gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.mode_dropdown));
+    return gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.options_button));
   };
   widgets->results.details.requirement_activated = [widgets](const std::string &requirement) {
     const DnfBackendSearchMode mode = package_query_mode_for_requirement(requirement);
-    gtk_drop_down_set_selected(widgets->query.mode_dropdown, mode == DnfBackendSearchMode::FILES ? 2 : 1);
+    GtkCheckButton *button =
+        mode == DnfBackendSearchMode::FILES ? widgets->query.files_mode : widgets->query.provides_mode;
+    gtk_check_button_set_active(button, TRUE);
     gtk_editable_set_text(GTK_EDITABLE(widgets->query.entry), requirement.c_str());
     package_query_on_search_button_clicked(nullptr, widgets);
   };

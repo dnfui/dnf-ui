@@ -44,35 +44,31 @@ on_search_entry_icon_pressed(GtkEntry *entry, GtkEntryIconPosition position, gpo
 }
 
 // -----------------------------------------------------------------------------
-// Update the search hint when switching modes.
+// Update the search hint, mode label and package options when switching modes.
 // -----------------------------------------------------------------------------
 static void
-on_search_mode_changed(GtkDropDown *dropdown, GParamSpec *, GtkEntry *entry)
+on_search_mode_changed(GtkCheckButton *button, gpointer user_data)
 {
-  const guint selected = gtk_drop_down_get_selected(dropdown);
-  const char *placeholder = _("Search packages...");
-  if (selected == 1) {
-    placeholder = _("Capability...");
-  } else if (selected == 2) {
-    placeholder = _("File path or filename...");
+  if (!gtk_check_button_get_active(button)) {
+    return;
   }
-  gtk_entry_set_placeholder_text(entry, placeholder);
-}
 
-// -----------------------------------------------------------------------------
-// Keep non-default search modes visible even when the entry contains text.
-// -----------------------------------------------------------------------------
-static void
-on_search_mode_label_changed(GtkDropDown *dropdown, GParamSpec *, GtkMenuButton *button)
-{
+  auto *view = static_cast<PackageQueryView *>(user_data);
+  const char *placeholder = _("Search packages...");
   const char *label = _("Options");
-  const guint selected = gtk_drop_down_get_selected(dropdown);
-  if (selected == 1) {
+  if (button == view->provides_mode) {
+    placeholder = _("Capability...");
     label = _("Provides");
-  } else if (selected == 2) {
+  } else if (button == view->files_mode) {
+    placeholder = _("File path or filename...");
     label = _("Files");
   }
-  gtk_menu_button_set_label(button, label);
+
+  gtk_entry_set_placeholder_text(view->entry, placeholder);
+  gtk_menu_button_set_label(view->options_button, label);
+  const bool package_search = button == view->packages_mode;
+  gtk_widget_set_sensitive(GTK_WIDGET(view->desc_checkbox), package_search);
+  gtk_widget_set_sensitive(GTK_WIDGET(view->exact_checkbox), package_search);
 }
 
 // -----------------------------------------------------------------------------
@@ -148,11 +144,20 @@ package_query_view_create_search_row(PackageQueryView &view)
   gtk_widget_set_margin_top(options_box, 12);
   gtk_widget_set_margin_bottom(options_box, 12);
 
-  const char *search_modes[] = { _("Packages"), _("Provides"), _("Files"), nullptr };
-  GtkWidget *mode_dropdown = gtk_drop_down_new_from_strings(search_modes);
-  gtk_widget_set_tooltip_text(mode_dropdown, _("Search package names, RPM capabilities, or files owned by packages."));
-  gtk_box_append(GTK_BOX(options_box), mode_dropdown);
-  view.mode_dropdown = GTK_DROP_DOWN(mode_dropdown);
+  GtkWidget *packages_mode = gtk_check_button_new_with_label(_("Packages"));
+  GtkWidget *provides_mode = gtk_check_button_new_with_label(_("Provides"));
+  GtkWidget *files_mode = gtk_check_button_new_with_label(_("Files"));
+  view.packages_mode = GTK_CHECK_BUTTON(packages_mode);
+  view.provides_mode = GTK_CHECK_BUTTON(provides_mode);
+  view.files_mode = GTK_CHECK_BUTTON(files_mode);
+  gtk_check_button_set_group(view.provides_mode, view.packages_mode);
+  gtk_check_button_set_group(view.files_mode, view.packages_mode);
+  gtk_check_button_set_active(view.packages_mode, TRUE);
+  gtk_box_append(GTK_BOX(options_box), packages_mode);
+  gtk_box_append(GTK_BOX(options_box), provides_mode);
+  gtk_box_append(GTK_BOX(options_box), files_mode);
+  gtk_widget_set_tooltip_text(options_box, _("Search package names, RPM capabilities, or files owned by packages."));
+  gtk_box_append(GTK_BOX(options_box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 
   GtkWidget *package_options = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
   gtk_box_append(GTK_BOX(options_box), package_options);
@@ -188,17 +193,9 @@ package_query_view_create_search_row(PackageQueryView &view)
 
   g_signal_connect(entry, "changed", G_CALLBACK(on_search_entry_changed), nullptr);
   g_signal_connect(entry, "icon-press", G_CALLBACK(on_search_entry_icon_pressed), nullptr);
-  g_signal_connect_object(
-      mode_dropdown, "notify::selected", G_CALLBACK(on_search_mode_changed), entry, G_CONNECT_DEFAULT);
-  g_signal_connect_object(
-      mode_dropdown, "notify::selected", G_CALLBACK(on_search_mode_label_changed), options_button, G_CONNECT_DEFAULT);
-  g_signal_connect_object(mode_dropdown,
-                          "notify::selected",
-                          G_CALLBACK(+[](GtkDropDown *dropdown, GParamSpec *, GtkWidget *options) {
-                            gtk_widget_set_sensitive(options, gtk_drop_down_get_selected(dropdown) == 0);
-                          }),
-                          package_options,
-                          G_CONNECT_DEFAULT);
+  g_signal_connect(packages_mode, "toggled", G_CALLBACK(on_search_mode_changed), &view);
+  g_signal_connect(provides_mode, "toggled", G_CALLBACK(on_search_mode_changed), &view);
+  g_signal_connect(files_mode, "toggled", G_CALLBACK(on_search_mode_changed), &view);
 
   return ui_helpers_create_search_row(entry, hbox_search);
 }
@@ -209,11 +206,10 @@ package_query_view_create_search_row(PackageQueryView &view)
 DnfBackendSearchOptions
 package_query_view_search_options(const PackageQueryView &view)
 {
-  const guint selected = gtk_drop_down_get_selected(view.mode_dropdown);
   DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
-  if (selected == 1) {
+  if (gtk_check_button_get_active(view.provides_mode)) {
     mode = DnfBackendSearchMode::PROVIDES;
-  } else if (selected == 2) {
+  } else if (gtk_check_button_get_active(view.files_mode)) {
     mode = DnfBackendSearchMode::FILES;
   }
   const bool package_search = mode == DnfBackendSearchMode::PACKAGES;

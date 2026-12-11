@@ -753,13 +753,8 @@ TEST_CASE("Window action availability combines operation and selection state", "
   };
 
   auto &query = widgets.query;
-  query.entry = GTK_ENTRY(add(gtk_entry_new()));
-  const char *modes[] = { "Packages", "Provides", nullptr };
-  query.mode_dropdown = GTK_DROP_DOWN(add(gtk_drop_down_new_from_strings(modes)));
-  query.options_button = GTK_MENU_BUTTON(add(gtk_menu_button_new()));
-  query.latest_checkbox = GTK_CHECK_BUTTON(add(gtk_check_button_new()));
+  add(package_query_view_create_search_row(query));
   query.history_list = GTK_LIST_BOX(add(gtk_list_box_new()));
-  query.search_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_packages_button = GTK_BUTTON(add(gtk_button_new()));
   query.list_upgradeable_button = GTK_BUTTON(add(gtk_button_new()));
@@ -796,9 +791,14 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(buttons.reinstall_button));
   CHECK(sensitive(buttons.apply_button));
   CHECK(sensitive(buttons.clear_pending_button));
-  gtk_drop_down_set_selected(query.mode_dropdown, 1);
+  gtk_check_button_set_active(query.provides_mode, TRUE);
   update();
   CHECK(sensitive(query.options_button));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(query.packages_mode)));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(query.provides_mode)));
+  CHECK(gtk_widget_is_sensitive(GTK_WIDGET(query.files_mode)));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.desc_checkbox)));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.exact_checkbox)));
 
   auto &request = widgets.query_state.active_request;
   CHECK(window_package_list_stop_button(&widgets, PackageListRequestKind::NONE) == nullptr);
@@ -821,6 +821,9 @@ TEST_CASE("Window action availability combines operation and selection state", "
   update();
   CHECK_FALSE(sensitive(query.entry));
   CHECK_FALSE(sensitive(query.options_button));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.packages_mode)));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.provides_mode)));
+  CHECK_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(query.files_mode)));
   CHECK_FALSE(sensitive(query.search_button));
   CHECK_FALSE(sensitive(query.list_button));
   CHECK_FALSE(sensitive(query.list_packages_button));
