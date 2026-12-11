@@ -320,6 +320,54 @@ TEST_CASE("Transaction summary identifies additional removals", "[gtk]")
 }
 
 // -----------------------------------------------------------------------------
+// The progress heading describes the transaction being applied or prepared.
+// -----------------------------------------------------------------------------
+TEST_CASE("Transaction progress shows the appropriate heading", "[gtk]")
+{
+  if (!transaction_dialog_display_available()) {
+    SKIP("A GTK display is required for transaction dialog tests.");
+  }
+
+  auto widgets = std::make_shared<MainWindowUiState>();
+  GtkWindow *parent = GTK_WINDOW(gtk_window_new());
+  widgets->query.entry = GTK_ENTRY(gtk_entry_new());
+  gtk_window_set_child(parent, GTK_WIDGET(widgets->query.entry));
+
+  size_t pending_count = 0;
+  bool offline = false;
+  const char *expected = "Applying package transaction";
+
+  SECTION("no explicit marks")
+  {
+  }
+  SECTION("one pending change")
+  {
+    pending_count = 1;
+    expected = "Applying 1 pending package change";
+  }
+  SECTION("multiple pending changes")
+  {
+    pending_count = 2;
+    expected = "Applying 2 pending package changes";
+  }
+  SECTION("offline changes")
+  {
+    pending_count = 2;
+    offline = true;
+    expected = "Preparing changes for reboot";
+  }
+
+  transaction_progress_create_window(widgets.get(), pending_count, offline);
+  GtkWindow *dialog = find_summary_dialog(parent);
+  REQUIRE(dialog != nullptr);
+  REQUIRE(find_label_with_text(GTK_WIDGET(dialog), expected) != nullptr);
+  gtk_window_destroy(dialog);
+  g_object_run_dispose(G_OBJECT(dialog));
+  g_object_unref(dialog);
+  gtk_window_destroy(parent);
+}
+
+// -----------------------------------------------------------------------------
 // A successful preparation must not be presented as a completed installation.
 // -----------------------------------------------------------------------------
 TEST_CASE("Offline progress completion reports readiness for reboot", "[gtk]")

@@ -32,7 +32,6 @@
 struct TransactionProgressWindow {
   std::atomic<unsigned> ref_count { 1 };
   GtkWindow *window = nullptr;
-  GtkLabel *title_label = nullptr;
   GtkLabel *stage_label = nullptr;
   GtkTextBuffer *buffer = nullptr;
   GtkTextView *view = nullptr;
@@ -169,26 +168,21 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
   gtk_widget_set_margin_bottom(outer, 12);
   gtk_window_set_child(progress->window, outer);
 
-  progress->title_label = GTK_LABEL(gtk_label_new(nullptr));
+  GtkLabel *title_label = GTK_LABEL(gtk_label_new(nullptr));
   std::string title_text;
   if (offline) {
-    char *markup = g_markup_printf_escaped("<b>%s</b>", _("Preparing changes for reboot"));
-    title_text = markup ? markup : "";
-    g_free(markup);
+    title_text = _("Preparing changes for reboot");
   } else if (pending_count == 0) {
-    char *markup = g_markup_printf_escaped("<b>%s</b>", _("Applying package transaction"));
-    title_text = markup ? markup : "";
-    g_free(markup);
+    title_text = _("Applying package transaction");
   } else {
-    std::string count_text = dnfui_i18n_format_count(
+    title_text = dnfui_i18n_format_count(
         pending_count, "Applying %zu pending package change", "Applying %zu pending package changes");
-    char *markup = g_markup_printf_escaped("<b>%s</b>", count_text.c_str());
-    title_text = markup ? markup : "";
-    g_free(markup);
   }
-  gtk_label_set_markup(progress->title_label, title_text.c_str());
-  gtk_label_set_xalign(progress->title_label, 0.0f);
-  gtk_box_append(GTK_BOX(outer), GTK_WIDGET(progress->title_label));
+  char *markup = g_markup_printf_escaped("<b>%s</b>", title_text.c_str());
+  gtk_label_set_markup(title_label, markup ? markup : "");
+  g_free(markup);
+  gtk_label_set_xalign(title_label, 0.0f);
+  gtk_box_append(GTK_BOX(outer), GTK_WIDGET(title_label));
 
   GtkWidget *stage_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_box_append(GTK_BOX(outer), stage_box);
@@ -258,7 +252,6 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
                      }
 
                      progress->window = nullptr;
-                     progress->title_label = nullptr;
                      progress->stage_label = nullptr;
                      progress->buffer = nullptr;
                      progress->view = nullptr;
