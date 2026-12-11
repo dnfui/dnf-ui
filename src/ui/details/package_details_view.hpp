@@ -24,7 +24,8 @@ struct PackageDetailsView {
   GtkButton *copy_description_button = nullptr;
   // Text buffers owned by the details panel text views.
   GtkTextBuffer *description_buffer = nullptr;
-  GtkLabel *details_label = nullptr;
+  GtkGrid *details_grid = nullptr;
+  GtkLabel *details_message_label = nullptr;
   GtkStringList *files_model = nullptr;
   GtkFilterListModel *filtered_files_model = nullptr;
   GtkSearchEntry *files_search_entry = nullptr;

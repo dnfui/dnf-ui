@@ -411,14 +411,18 @@ std::vector<PackageRow> dnf_backend_search_package_rows_interruptible(const std:
 // -----------------------------------------------------------------------------
 // Return formatted package details for one NEVRA.
 // -----------------------------------------------------------------------------
+struct PackageInfoField {
+  std::string label;
+  std::string value;
+  bool is_website = false;
+};
+
 struct PackageInfoPresentation {
   std::string name;
   std::string summary;
-  std::string common;
+  std::vector<PackageInfoField> fields;
   std::string description;
   std::string full_text;
-  size_t project_website_offset = 0;
-  size_t project_website_length = 0;
 };
 
 PackageInfoPresentation

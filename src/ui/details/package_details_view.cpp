@@ -233,14 +233,8 @@ package_details_view_show_files(PackageDetailsView &view, const std::vector<std:
 // Make the project website a link when the package supplies a web address.
 // -----------------------------------------------------------------------------
 static void
-set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
+set_website_label(GtkLabel *label, const std::string &website)
 {
-  if (info.project_website_length == 0) {
-    gtk_label_set_text(label, info.name.empty() ? info.full_text.c_str() : info.common.c_str());
-    return;
-  }
-
-  const std::string website = info.common.substr(info.project_website_offset, info.project_website_length);
   GUri *uri = g_uri_parse(website.c_str(), G_URI_FLAGS_ENCODED, nullptr);
   bool is_web_address = false;
   if (uri) {
@@ -250,16 +244,61 @@ set_package_details_label(GtkLabel *label, const PackageInfoPresentation &info)
     g_uri_unref(uri);
   }
   if (!is_web_address) {
-    gtk_label_set_text(label, info.common.c_str());
+    gtk_label_set_text(label, website.c_str());
     return;
   }
 
-  const std::string before = info.common.substr(0, info.project_website_offset);
-  const std::string after = info.common.substr(info.project_website_offset + info.project_website_length);
-  char *markup = g_markup_printf_escaped(
-      "%s<a href=\"%s\">%s</a>%s", before.c_str(), website.c_str(), website.c_str(), after.c_str());
+  char *markup = g_markup_printf_escaped("<a href=\"%s\">%s</a>", website.c_str(), website.c_str());
   gtk_label_set_markup(label, markup);
   g_free(markup);
+}
+
+// -----------------------------------------------------------------------------
+// Remove the previous package's metadata rows.
+// -----------------------------------------------------------------------------
+static void
+clear_details_grid(GtkGrid *grid)
+{
+  while (GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(grid))) {
+    gtk_grid_remove(grid, child);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Show metadata as aligned field names and selectable values.
+// -----------------------------------------------------------------------------
+static void
+show_details_fields(PackageDetailsView &view, const PackageInfoPresentation &info)
+{
+  clear_details_grid(view.details_grid);
+  gtk_widget_set_visible(GTK_WIDGET(view.details_message_label), FALSE);
+  int row = 0;
+  for (const auto &field : info.fields) {
+    GtkWidget *name = gtk_label_new(nullptr);
+    char *markup = g_markup_printf_escaped("<b>%s</b>", field.label.c_str());
+    gtk_label_set_markup(GTK_LABEL(name), markup);
+    g_free(markup);
+    gtk_label_set_xalign(GTK_LABEL(name), 0.0f);
+    gtk_label_set_yalign(GTK_LABEL(name), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(name), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(name), PANGO_WRAP_WORD_CHAR);
+
+    GtkWidget *value = gtk_label_new(field.value.c_str());
+    gtk_label_set_xalign(GTK_LABEL(value), 0.0f);
+    gtk_label_set_yalign(GTK_LABEL(value), 0.0f);
+    gtk_label_set_selectable(GTK_LABEL(value), TRUE);
+    gtk_label_set_wrap(GTK_LABEL(value), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(value), PANGO_WRAP_WORD_CHAR);
+    gtk_widget_set_hexpand(value, TRUE);
+    if (field.is_website) {
+      set_website_label(GTK_LABEL(value), field.value);
+    }
+
+    gtk_grid_attach(view.details_grid, name, 0, row, 1, 1);
+    gtk_grid_attach(view.details_grid, value, 1, row, 1, 1);
+    ++row;
+  }
+  gtk_widget_set_visible(GTK_WIDGET(view.details_grid), TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -280,10 +319,14 @@ set_description_header(PackageDetailsView &view, const std::string &name, const 
 void
 package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info)
 {
+  if (info.name.empty()) {
+    package_details_view_show_info_message(view, info.full_text.c_str());
+    return;
+  }
+
   set_description_header(view, info.name, info.summary);
-  gtk_text_buffer_set_text(
-      view.description_buffer, info.name.empty() ? info.full_text.c_str() : info.description.c_str(), -1);
-  set_package_details_label(view.details_label, info);
+  gtk_text_buffer_set_text(view.description_buffer, info.description.c_str(), -1);
+  show_details_fields(view, info);
 }
 
 // -----------------------------------------------------------------------------
@@ -303,7 +346,10 @@ package_details_view_show_info_message(PackageDetailsView &view, const char *tex
 {
   package_details_view_clear_info_header(view);
   gtk_text_buffer_set_text(view.description_buffer, text, -1);
-  gtk_label_set_text(view.details_label, text);
+  clear_details_grid(view.details_grid);
+  gtk_widget_set_visible(GTK_WIDGET(view.details_grid), FALSE);
+  gtk_label_set_text(view.details_message_label, text);
+  gtk_widget_set_visible(GTK_WIDGET(view.details_message_label), TRUE);
 }
 
 // -----------------------------------------------------------------------------
@@ -650,18 +696,28 @@ package_details_view_create(PackageDetailsView &view)
   gtk_widget_set_vexpand(scrolled_details, TRUE);
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled_details), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 
-  GtkWidget *details_label = gtk_label_new(_("Select a package for details."));
-  gtk_label_set_selectable(GTK_LABEL(details_label), TRUE);
-  gtk_label_set_wrap(GTK_LABEL(details_label), TRUE);
-  gtk_label_set_wrap_mode(GTK_LABEL(details_label), PANGO_WRAP_WORD_CHAR);
-  gtk_label_set_xalign(GTK_LABEL(details_label), 0.0f);
-  gtk_label_set_yalign(GTK_LABEL(details_label), 0.0f);
-  gtk_widget_set_margin_start(details_label, 10);
-  gtk_widget_set_margin_end(details_label, 10);
-  gtk_widget_set_margin_top(details_label, 10);
-  gtk_widget_set_margin_bottom(details_label, 10);
-  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_details), details_label);
-  view.details_label = GTK_LABEL(details_label);
+  GtkWidget *details_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_widget_set_margin_start(details_box, 10);
+  gtk_widget_set_margin_end(details_box, 10);
+  gtk_widget_set_margin_top(details_box, 10);
+  gtk_widget_set_margin_bottom(details_box, 10);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_details), details_box);
+
+  GtkWidget *details_message_label = gtk_label_new(_("Select a package for details."));
+  gtk_label_set_selectable(GTK_LABEL(details_message_label), TRUE);
+  gtk_label_set_wrap(GTK_LABEL(details_message_label), TRUE);
+  gtk_label_set_wrap_mode(GTK_LABEL(details_message_label), PANGO_WRAP_WORD_CHAR);
+  gtk_label_set_xalign(GTK_LABEL(details_message_label), 0.0f);
+  gtk_label_set_yalign(GTK_LABEL(details_message_label), 0.0f);
+  gtk_box_append(GTK_BOX(details_box), details_message_label);
+  view.details_message_label = GTK_LABEL(details_message_label);
+
+  GtkWidget *details_grid = gtk_grid_new();
+  gtk_grid_set_column_spacing(GTK_GRID(details_grid), 20);
+  gtk_grid_set_row_spacing(GTK_GRID(details_grid), 6);
+  gtk_widget_set_visible(details_grid, FALSE);
+  gtk_box_append(GTK_BOX(details_box), details_grid);
+  view.details_grid = GTK_GRID(details_grid);
 
   gtk_stack_add_titled(GTK_STACK(details_stack), scrolled_details, "common", _("Details"));
 

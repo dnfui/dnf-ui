@@ -349,10 +349,11 @@ TEST_CASE("Package details view presents package information and messages", "[gt
   info.summary = "An example package";
   info.description = "Package description";
   const std::string website = "https://example.org/?a=1&b=2";
-  const std::string prefix = "License: A & B\nURL: ";
-  info.common = prefix + website + "\nSource: <example>";
-  info.project_website_offset = prefix.size();
-  info.project_website_length = website.size();
+  info.fields = {
+    { "License", "A & B" },
+    { "URL", website, true },
+    { "Source & RPM", "<example>" },
+  };
 
   // Rendering information must not change the separately managed status badge.
   gtk_widget_set_visible(view.details_status_box, TRUE);
@@ -362,32 +363,50 @@ TEST_CASE("Package details view presents package information and messages", "[gt
   CHECK(std::string(gtk_label_get_text(view.description_name_label)) == info.name);
   CHECK(std::string(gtk_label_get_text(view.description_summary_label)) == info.summary);
   CHECK(description_text() == info.description);
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
-  CHECK(gtk_label_get_use_markup(view.details_label));
-  CHECK(std::string(gtk_label_get_label(view.details_label)) ==
-        "License: A &amp; B\nURL: <a href=\"https://example.org/?a=1&amp;b=2\">"
-        "https://example.org/?a=1&amp;b=2</a>\nSource: &lt;example&gt;");
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.details_message_label)));
+  for (int row = 0; row < 3; ++row) {
+    auto *name = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 0, row));
+    auto *value = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 1, row));
+    REQUIRE(name != nullptr);
+    REQUIRE(value != nullptr);
+    CHECK(std::string(gtk_label_get_text(name)) == info.fields[row].label);
+    CHECK(gtk_label_get_use_markup(name));
+    CHECK(std::string(gtk_label_get_text(value)) == info.fields[row].value);
+    CHECK(gtk_label_get_selectable(value));
+    CHECK(gtk_label_get_use_markup(value) == info.fields[row].is_website);
+  }
+  auto *source_label = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 0, 2));
+  CHECK(std::string(gtk_label_get_label(source_label)) == "<b>Source &amp; RPM</b>");
+  auto *website_label = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 1, 1));
+  CHECK(std::string(gtk_label_get_label(website_label)) ==
+        "<a href=\"https://example.org/?a=1&amp;b=2\">https://example.org/?a=1&amp;b=2</a>");
   CHECK(gtk_widget_get_visible(view.details_status_box));
 
   package_details_view_clear_info_header(view);
   CHECK_FALSE(gtk_widget_get_visible(view.description_header));
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
   CHECK(description_text() == info.description);
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
+  CHECK(gtk_grid_get_child_at(view.details_grid, 1, 2) != nullptr);
 
   const std::string non_web_address = "ftp://example.org/package";
-  info.common = prefix + non_web_address;
-  info.project_website_length = non_web_address.size();
+  info.fields = { { "URL", non_web_address, true } };
   package_details_view_show_info(view, info);
-  CHECK_FALSE(gtk_label_get_use_markup(view.details_label));
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == info.common);
+  auto *non_web_label = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 1, 0));
+  REQUIRE(non_web_label != nullptr);
+  CHECK_FALSE(gtk_label_get_use_markup(non_web_label));
+  CHECK(std::string(gtk_label_get_text(non_web_label)) == non_web_address);
+  CHECK(gtk_grid_get_child_at(view.details_grid, 0, 1) == nullptr);
 
   package_details_view_show_info_message(view, "Fetching package info...");
   CHECK_FALSE(gtk_widget_get_visible(view.description_header));
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
   CHECK(description_text() == "Fetching package info...");
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == "Fetching package info...");
-  CHECK_FALSE(gtk_label_get_use_markup(view.details_label));
+  CHECK(std::string(gtk_label_get_text(view.details_message_label)) == "Fetching package info...");
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_message_label)));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
+  CHECK(gtk_widget_get_first_child(GTK_WIDGET(view.details_grid)) == nullptr);
 
   PackageInfoPresentation empty_info;
   empty_info.full_text = "No information available.";
@@ -395,7 +414,9 @@ TEST_CASE("Package details view presents package information and messages", "[gt
   CHECK_FALSE(gtk_widget_get_visible(view.description_header));
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
   CHECK(description_text() == empty_info.full_text);
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == empty_info.full_text);
+  CHECK(std::string(gtk_label_get_text(view.details_message_label)) == empty_info.full_text);
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_message_label)));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
   CHECK(gtk_widget_get_visible(view.details_status_box));
 
   g_object_unref(panel);
@@ -583,7 +604,7 @@ TEST_CASE("Details request reset preserves or replaces content as requested", "[
     requests.changelog_loaded_nevra = requests.changelog_query_nevra;
     PackageInfoPresentation info;
     info.name = "example";
-    info.common = "Metadata";
+    info.fields = { { "Package ID", "Metadata" } };
     info.description = "Description";
     package_details_view_show_info(view, info);
     package_details_view_show_files(view, { "/usr/bin/example" }, "No files.");
@@ -608,7 +629,10 @@ TEST_CASE("Details request reset preserves or replaces content as requested", "[
   package_details_clear_selected_package_state(requests, view);
   check_ids_cleared();
   CHECK(buffer_text(view.description_buffer) == "Description");
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == "Metadata");
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
+  auto *metadata = GTK_LABEL(gtk_grid_get_child_at(view.details_grid, 1, 0));
+  REQUIRE(metadata != nullptr);
+  CHECK(std::string(gtk_label_get_text(metadata)) == "Metadata");
   CHECK(buffer_text(view.deps_buffer) == "Requires: other");
   CHECK(buffer_text(view.changelog_buffer) == "Changelog");
   CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) == "/usr/bin/example");
@@ -618,7 +642,10 @@ TEST_CASE("Details request reset preserves or replaces content as requested", "[
   package_details_reset_details_view(requests, view);
   check_ids_cleared();
   CHECK(buffer_text(view.description_buffer) == _("Select a package for details."));
-  CHECK(std::string(gtk_label_get_text(view.details_label)) == _("Select a package for details."));
+  CHECK(std::string(gtk_label_get_text(view.details_message_label)) == _("Select a package for details."));
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_message_label)));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
+  CHECK(gtk_widget_get_first_child(GTK_WIDGET(view.details_grid)) == nullptr);
   CHECK(buffer_text(view.deps_buffer) == _("Select a package to view dependencies."));
   CHECK(buffer_text(view.changelog_buffer) == _("Select a package to view its changelog."));
   CHECK(std::string(gtk_string_list_get_string(view.files_model, 0)) ==

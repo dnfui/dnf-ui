@@ -99,6 +99,7 @@ TEST_CASE("Invalid NEVRA returns friendly message")
   auto info = dnf_backend_get_package_info_presentation("invalid-0-0.x86_64", PackageDetailsContext::INSTALLED_CONTEXT);
 
   REQUIRE(info.full_text.find("No details found") != std::string::npos);
+  REQUIRE(info.fields.empty());
 }
 
 // -----------------------------------------------------------------------------
@@ -152,8 +153,13 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(info.find("Description:") != std::string::npos);
 
   REQUIRE(presentation.name == results.front().name);
-  REQUIRE(presentation.common.rfind("Package ID: ", 0) == 0);
-  REQUIRE(presentation.common.find("Description:") == std::string::npos);
+  REQUIRE_FALSE(presentation.fields.empty());
+  REQUIRE(presentation.fields.front().label == "Package ID");
+  REQUIRE(presentation.fields.front().value == results.front().nevra);
+  for (const auto &field : presentation.fields) {
+    REQUIRE(field.label != "Description");
+    REQUIRE(info.find(field.label + ": " + field.value + "\n") != std::string::npos);
+  }
   REQUIRE(presentation.full_text.find("Description:\n" + presentation.description) != std::string::npos);
 }
 
@@ -188,7 +194,11 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   char *download_size = g_format_size(3200000);
   const std::string expected_size = std::string("Download Size: ") + download_size + "\n";
   g_free(download_size);
-  REQUIRE(with_size.common.find(expected_size) != std::string::npos);
+  std::string metadata;
+  for (const auto &field : with_size.fields) {
+    metadata += field.label + ": " + field.value + "\n";
+  }
+  REQUIRE(metadata.find(expected_size) != std::string::npos);
 }
 
 // -----------------------------------------------------------------------------
@@ -202,12 +212,25 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include R
 
   const auto info =
       dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::SELECTED_VERSION);
-  REQUIRE(info.common.find("Download Size: 1 byte\n") != std::string::npos);
-  REQUIRE(info.common.find("Project Website: https://example.invalid/\n") != std::string::npos);
-  REQUIRE(info.common.substr(info.project_website_offset, info.project_website_length) == "https://example.invalid/");
-  REQUIRE(info.common.find("License: MIT\n") != std::string::npos);
-  REQUIRE(info.common.find("Source RPM: dnfui-filelists-fixture-1-1.src.rpm\n") != std::string::npos);
-  REQUIRE(info.common.find("Installed On: ") == std::string::npos);
+  std::string metadata;
+  bool found_website = false;
+  for (const auto &field : info.fields) {
+    metadata += field.label + ": " + field.value + "\n";
+    if (field.label == "Project Website") {
+      REQUIRE(field.is_website);
+      REQUIRE(field.value == "https://example.invalid/");
+      found_website = true;
+    } else {
+      REQUIRE_FALSE(field.is_website);
+    }
+  }
+  REQUIRE(found_website);
+  REQUIRE(metadata.find("Download Size: 1 byte\n") != std::string::npos);
+  REQUIRE(metadata.find("Project Website: https://example.invalid/\n") != std::string::npos);
+  REQUIRE(metadata.find("License: MIT\n") != std::string::npos);
+  REQUIRE(metadata.find("Source RPM: dnfui-filelists-fixture-1-1.src.rpm\n") != std::string::npos);
+  REQUIRE(metadata.find("Installed On: ") == std::string::npos);
+  REQUIRE(info.full_text.find(metadata) != std::string::npos);
 }
 
 // -----------------------------------------------------------------------------

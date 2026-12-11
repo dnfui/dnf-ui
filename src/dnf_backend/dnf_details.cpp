@@ -94,7 +94,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 
   if (query.empty()) {
     std::string message = dnfui_i18n_format(_("No details found for %s"), pkg_nevra.c_str());
-    return { "", "", message, message, message };
+    return { "", "", {}, message, message };
   }
 
   const bool use_installed_context = context == PackageDetailsContext::INSTALLED_CONTEXT;
@@ -203,22 +203,20 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     download_size = display_package.get_download_size();
   }
 
-  std::ostringstream metadata;
-  metadata << _("Package ID") << ": " << display_row.nevra << "\n"
-           << _("Version") << ": " << display_row.version << "\n"
-           << _("Release") << ": " << display_row.release << "\n"
-           << _("Arch") << ": " << display_row.arch << "\n"
-           << _("Repo") << ": " << display_row.repo << "\n";
+  std::vector<PackageInfoField> fields {
+    { _("Package ID"), display_row.nevra }, { _("Version"), display_row.version },
+    { _("Release"), display_row.release },  { _("Arch"), display_row.arch },
+    { _("Repo"), display_row.repo },
+  };
 
   if (show_installed_context) {
-    metadata << _("Installed From") << ": " << display_package.get_from_repo_id() << "\n";
+    fields.push_back({ _("Installed From"), display_package.get_from_repo_id() });
   }
 
-  metadata << _("Install Size") << ": " << format_package_size(display_package.get_install_size()) << "\n";
+  fields.push_back({ _("Install Size"), format_package_size(display_package.get_install_size()) });
 
   if (show_installed_context) {
-    metadata << _("Install Reason") << ": " << dnf_backend_install_reason_to_string(installed_row.install_reason)
-             << "\n";
+    fields.push_back({ _("Install Reason"), dnf_backend_install_reason_to_string(installed_row.install_reason) });
   }
 
   const auto install_time = display_package.get_install_time();
@@ -226,33 +224,37 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     const auto timestamp = static_cast<std::time_t>(install_time);
     std::tm local_time {};
     if (localtime_r(&timestamp, &local_time)) {
-      metadata << _("Installed On") << ": " << std::put_time(&local_time, "%Y-%m-%d %H:%M") << "\n";
+      std::ostringstream date;
+      date << std::put_time(&local_time, "%Y-%m-%d %H:%M");
+      fields.push_back({ _("Installed On"), date.str() });
     }
   }
 
   if (download_size > 0) {
-    metadata << _("Download Size") << ": " << format_package_size(download_size) << "\n";
+    fields.push_back({ _("Download Size"), format_package_size(download_size) });
   }
 
   if (have_upgrade) {
-    metadata << _("Installed Version") << ": " << installed_row.display_version() << "\n";
-    metadata << _("Upgradable Version") << ": " << upgrade_row.display_version() << "\n";
+    fields.push_back({ _("Installed Version"), installed_row.display_version() });
+    fields.push_back({ _("Upgradable Version"), upgrade_row.display_version() });
   }
 
   const std::string website = display_package.get_url();
-  size_t website_offset = 0;
   if (!website.empty()) {
-    metadata << _("Project Website") << ": ";
-    website_offset = static_cast<size_t>(metadata.tellp());
-    metadata << website << "\n";
+    fields.push_back({ _("Project Website"), website, true });
   }
   const std::string license = display_package.get_license();
   if (!license.empty()) {
-    metadata << _("License") << ": " << license << "\n";
+    fields.push_back({ _("License"), license });
   }
   const std::string source_rpm = display_package.get_sourcerpm();
   if (!source_rpm.empty()) {
-    metadata << _("Source RPM") << ": " << source_rpm << "\n";
+    fields.push_back({ _("Source RPM"), source_rpm });
+  }
+
+  std::ostringstream metadata;
+  for (const auto &field : fields) {
+    metadata << field.label << ": " << field.value << "\n";
   }
 
   std::string metadata_text = metadata.str();
@@ -260,8 +262,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   std::string full_text = std::string(_("Name")) + ": " + display_row.name + "\n" + metadata_text + "\n" +
       _("Summary") + ":\n" + display_summary + "\n\n" + description_text;
 
-  return { display_row.name, display_summary, metadata_text, display_description,
-           full_text,        website_offset,  website.size() };
+  return { display_row.name, display_summary, std::move(fields), display_description, full_text };
 }
 
 // -----------------------------------------------------------------------------
