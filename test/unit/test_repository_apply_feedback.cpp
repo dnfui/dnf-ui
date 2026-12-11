@@ -148,6 +148,21 @@ TEST_CASE("Repository Apply feedback preserves incomplete write status", "[repos
   REQUIRE(std::string(repository_view_main_status_for_result(result)) ==
           _("Repository changes may be incomplete. Package data refreshed."));
   REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
+
+  result.backend_sync_result = RepositoryBackendSyncResult::CACHED_METADATA;
+  REQUIRE(std::string(repository_view_main_status_for_result(result)) ==
+          _("Repository changes may be incomplete. Using cached repository metadata."));
+  REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
+
+  result.backend_sync_result = RepositoryBackendSyncResult::INSTALLED_ONLY;
+  REQUIRE(std::string(repository_view_main_status_for_result(result)) ==
+          _("Repository changes may be incomplete. Showing installed packages only."));
+  REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
+
+  result.backend_sync_result = RepositoryBackendSyncResult::FAILED;
+  REQUIRE(std::string(repository_view_main_status_for_result(result)) ==
+          _("Repository changes may have changed package data. Reload packages before continuing."));
+  REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
 }
 
 // -----------------------------------------------------------------------------
@@ -158,6 +173,11 @@ TEST_CASE("Repository Apply feedback distinguishes verification failures", "[rep
   RepositoryApplyResult result;
   result.write_outcome = RepositoryWriteOutcome::SUCCEEDED;
   result.backend_sync_result = RepositoryBackendSyncResult::LIVE_METADATA;
+
+  SECTION("verification not run")
+  {
+    result.verification_outcome = RepositoryVerificationOutcome::NOT_RUN;
+  }
 
   SECTION("final state unavailable")
   {

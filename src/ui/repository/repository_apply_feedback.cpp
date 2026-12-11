@@ -10,43 +10,10 @@
 namespace {
 
 // -----------------------------------------------------------------------------
-// Return the main-window status text for a repository Apply backend sync.
+// Return the shared status text for a completed repository Apply.
 // -----------------------------------------------------------------------------
 const char *
-repository_view_main_status_for_backend_sync(RepositoryBackendSyncResult sync_result, bool no_write_needed)
-{
-  if (no_write_needed) {
-    switch (sync_result) {
-    case RepositoryBackendSyncResult::LIVE_METADATA:
-      return _("Repository state already matched the requested changes.");
-    case RepositoryBackendSyncResult::CACHED_METADATA:
-      return _("Repository state already matched the requested changes. Using cached repository metadata.");
-    case RepositoryBackendSyncResult::INSTALLED_ONLY:
-      return _("Repository state already matched the requested changes. Showing installed packages only.");
-    case RepositoryBackendSyncResult::FAILED:
-      return _("Repository changes may have changed package data. Reload packages before continuing.");
-    }
-  }
-
-  switch (sync_result) {
-  case RepositoryBackendSyncResult::LIVE_METADATA:
-    return _("Repository changes applied. Package data refreshed.");
-  case RepositoryBackendSyncResult::CACHED_METADATA:
-    return _("Repository changes applied. Using cached repository metadata.");
-  case RepositoryBackendSyncResult::INSTALLED_ONLY:
-    return _("Repository changes applied. Showing installed packages only.");
-  case RepositoryBackendSyncResult::FAILED:
-    return _("Repository changes may have changed package data. Reload packages before continuing.");
-  }
-
-  return _("Repository changes may have changed package data. Reload packages before continuing.");
-}
-
-// -----------------------------------------------------------------------------
-// Return the repository-window status text for a completed repository Apply.
-// -----------------------------------------------------------------------------
-const char *
-repository_view_window_status_for_backend_sync(RepositoryBackendSyncResult sync_result, bool no_write_needed)
+repository_view_status_for_backend_sync(RepositoryBackendSyncResult sync_result, bool no_write_needed)
 {
   if (no_write_needed) {
     switch (sync_result) {
@@ -96,15 +63,6 @@ repository_view_incomplete_main_status_for_backend_sync(RepositoryBackendSyncRes
 }
 
 // -----------------------------------------------------------------------------
-// Return true when the daemon write changed or may have changed repository state.
-// -----------------------------------------------------------------------------
-bool
-repository_view_write_may_have_changed_state(RepositoryWriteOutcome outcome)
-{
-  return outcome == RepositoryWriteOutcome::SUCCEEDED || outcome == RepositoryWriteOutcome::PARTIAL;
-}
-
-// -----------------------------------------------------------------------------
 // Return true when package data was rebuilt well enough to keep browsing.
 // -----------------------------------------------------------------------------
 bool
@@ -123,7 +81,7 @@ repository_view_window_status_for_result(const RepositoryApplyResult &result)
 {
   if (result.no_write_needed) {
     if (repository_view_backend_is_available(result.backend_sync_result)) {
-      return repository_view_window_status_for_backend_sync(result.backend_sync_result, true);
+      return repository_view_status_for_backend_sync(result.backend_sync_result, true);
     }
     return _("Repository state already matched the requested changes, but package data could not be reloaded.");
   }
@@ -152,7 +110,7 @@ repository_view_window_status_for_result(const RepositoryApplyResult &result)
     return _("Repository changes applied, but package data could not be reloaded.");
   }
 
-  return repository_view_window_status_for_backend_sync(result.backend_sync_result, false);
+  return repository_view_status_for_backend_sync(result.backend_sync_result, false);
 }
 
 // -----------------------------------------------------------------------------
@@ -163,31 +121,25 @@ repository_view_main_status_for_result(const RepositoryApplyResult &result)
 {
   if (result.no_write_needed) {
     if (repository_view_backend_is_available(result.backend_sync_result)) {
-      return repository_view_main_status_for_backend_sync(result.backend_sync_result, true);
+      return repository_view_status_for_backend_sync(result.backend_sync_result, true);
     }
     return _("Repository state already matched the requested changes. Reload packages before continuing.");
   }
 
-  if (!repository_view_write_may_have_changed_state(result.write_outcome)) {
+  if (result.write_outcome != RepositoryWriteOutcome::SUCCEEDED ||
+      result.verification_outcome != RepositoryVerificationOutcome::CONFIRMED) {
     return repository_view_incomplete_main_status_for_backend_sync(result.backend_sync_result);
   }
 
-  if (result.write_outcome == RepositoryWriteOutcome::PARTIAL) {
-    return repository_view_incomplete_main_status_for_backend_sync(result.backend_sync_result);
-  }
-
-  if (result.verification_outcome == RepositoryVerificationOutcome::CONFIRMED &&
-      repository_view_backend_is_available(result.backend_sync_result)) {
-    return repository_view_main_status_for_backend_sync(result.backend_sync_result, false);
-  }
-
-  if (result.write_outcome == RepositoryWriteOutcome::SUCCEEDED &&
-      result.verification_outcome == RepositoryVerificationOutcome::CONFIRMED &&
-      !repository_view_backend_is_available(result.backend_sync_result)) {
+  if (!repository_view_backend_is_available(result.backend_sync_result)) {
     return _("Repository changes applied. Reload packages before continuing.");
   }
 
-  return repository_view_incomplete_main_status_for_backend_sync(result.backend_sync_result);
+  if (result.backend_sync_result == RepositoryBackendSyncResult::LIVE_METADATA) {
+    return _("Repository changes applied. Package data refreshed.");
+  }
+
+  return repository_view_status_for_backend_sync(result.backend_sync_result, false);
 }
 
 // -----------------------------------------------------------------------------
@@ -196,25 +148,19 @@ repository_view_main_status_for_result(const RepositoryApplyResult &result)
 const char *
 repository_view_main_status_color_for_result(const RepositoryApplyResult &result)
 {
-  if (result.write_outcome == RepositoryWriteOutcome::SUCCEEDED &&
-      result.verification_outcome == RepositoryVerificationOutcome::CONFIRMED &&
-      result.backend_sync_result == RepositoryBackendSyncResult::LIVE_METADATA) {
+  if (!repository_view_backend_is_available(result.backend_sync_result)) {
+    return "red";
+  }
+
+  if (!result.no_write_needed &&
+      (result.write_outcome != RepositoryWriteOutcome::SUCCEEDED ||
+       result.verification_outcome != RepositoryVerificationOutcome::CONFIRMED)) {
+    return "red";
+  }
+
+  if (result.backend_sync_result == RepositoryBackendSyncResult::LIVE_METADATA) {
     return "green";
   }
 
-  if (result.no_write_needed && result.backend_sync_result == RepositoryBackendSyncResult::LIVE_METADATA) {
-    return "green";
-  }
-
-  if (result.no_write_needed && repository_view_backend_is_available(result.backend_sync_result)) {
-    return "blue";
-  }
-
-  if (result.write_outcome == RepositoryWriteOutcome::SUCCEEDED &&
-      result.verification_outcome == RepositoryVerificationOutcome::CONFIRMED &&
-      repository_view_backend_is_available(result.backend_sync_result)) {
-    return "blue";
-  }
-
-  return "red";
+  return "blue";
 }
