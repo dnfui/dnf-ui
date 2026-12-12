@@ -34,12 +34,6 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
 {
   error_out.clear();
 
-  request.install.reserve(actions.size());
-  request.upgrade.reserve(actions.size());
-  request.downgrade.reserve(actions.size());
-  request.remove.reserve(actions.size());
-  request.reinstall.reserve(actions.size());
-
   enum class IdentityKind { INSTALL_SIDE, INSTALLONLY_INSTALL, INSTALLED_SIDE };
   std::map<std::string, IdentityKind> identity_kinds;
 
