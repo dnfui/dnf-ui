@@ -2,13 +2,9 @@
 // src/ui/transaction/pending_transaction_action_rows.hpp
 // Pending transaction action row resolver
 //
-// A visible package row can mean two things when an update exists:
-//   - the installed package currently on disk
-//   - the available package that would be installed by an upgrade
-//
-// The UI needs both package IDs.
-// Upgrade shows the available package ID but sends a package spec for the installed package.
-// Remove and reinstall use the installed package ID.
+// A row can represent both an installed package and its available update.
+// Keep both identities so an upgrade marks the available version but remove and reinstall target the installed one.
+// The upgrade request uses a package spec instead of the available version's NEVRA.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -30,7 +26,7 @@ struct PendingTransactionActionRows {
   bool self_protected = false;
   // True when the exact installed package can be reinstalled from an enabled repository.
   bool exact_reinstall_available = false;
-  // True when an already queued action should be removable from this row.
+  // Keep the marked action available for unmarking even if the current view would offer a different action.
   bool install_action_from_pending = false;
   std::string package_key;
   std::string upgrade_spec;
@@ -68,9 +64,7 @@ struct PendingTransactionSelectionActions {
 
 struct DisplayedPackageQueryState;
 
-// -----------------------------------------------------------------------------
-// Resolve package IDs for a row that may carry a dnf5daemon upgrade target.
-// -----------------------------------------------------------------------------
+// Resolve actions from the installed snapshot and, when present, the daemon upgrade target.
 PendingTransactionActionRows pending_transaction_action_rows_for_selection(const PackageRow &selected,
                                                                            const DaemonUpgradeTarget *upgrade_target,
                                                                            uint64_t upgrade_generation,
@@ -94,9 +88,7 @@ PendingTransactionActionRows pending_transaction_action_rows_for_resolved_select
     const InstalledPackageResolution &installed_resolution,
     bool exact_installonly_actions,
     const std::vector<PendingAction> &actions);
-// -----------------------------------------------------------------------------
-// Resolve which package actions the visible row can use in the current table view.
-// -----------------------------------------------------------------------------
+
 PendingTransactionSelectionActions
 pending_transaction_actions_for_selection(const PackageRow &selected,
                                           const DaemonUpgradeTarget *upgrade_target,
@@ -111,78 +103,56 @@ pending_transaction_actions_for_resolved_selection(const PackageRow &selected,
                                                    const DisplayedPackageQueryState &displayed,
                                                    const std::vector<PendingAction> &actions);
 
-// -----------------------------------------------------------------------------
-// Return true when the selected row may use its install, upgrade, or downgrade action.
-// Some views may project an upgrade onto the installed package stream.
-// Exact-version available rows only allow the row whose package ID is the action target.
-// -----------------------------------------------------------------------------
+// Compact and installed views can show an upgrade on the installed row.
+// When showing individual available versions, match the exact action target unless it is already marked.
 bool pending_transaction_selection_allows_install_action(const PackageRow &selected,
                                                          const PendingTransactionActionRows &rows,
                                                          bool projects_upgrade_actions);
-// -----------------------------------------------------------------------------
-// Return true when the selected row may use its install, upgrade, or downgrade button action.
-// Exact installed rows may start an upgrade without displaying the pending target status.
-// -----------------------------------------------------------------------------
+
+// An installed row can offer the upgrade button even when the mark is shown only on the available update row.
 bool pending_transaction_selection_allows_install_button_action(const PackageRow &selected,
                                                                 const PendingTransactionActionRows &rows,
                                                                 bool allows_installed_upgrade_action);
-// -----------------------------------------------------------------------------
-// Return true when the selected row may modify its installed package.
-// -----------------------------------------------------------------------------
+
+// A compact update row can also act on the installed version for removal or reinstall.
 bool pending_transaction_selection_allows_installed_action(const PackageRow &selected,
                                                            const PendingTransactionActionRows &rows,
                                                            bool compact_view);
 
-// -----------------------------------------------------------------------------
-// Add or replace one pending upgrade unless this package identity was already handled.
-// Returns false when the row is not a valid upgrade candidate or the package identity was already marked.
-// -----------------------------------------------------------------------------
+// Used when marking listed upgrades. Skip rows that cannot be upgraded or have already been handled.
 bool pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &actions,
                                                     std::set<std::string> &marked_package_keys,
                                                     const PackageRow &selected,
                                                     const PendingTransactionActionRows &rows,
                                                     bool projects_upgrade_actions);
-// -----------------------------------------------------------------------------
-// Find the marked action with this exact package identity.
-// -----------------------------------------------------------------------------
+
+// The returned pointer refers to an element of actions, or is null if no action matches.
+// Do not retain it when modifying the vector.
 const PendingAction *pending_transaction_find_action(const std::vector<PendingAction> &actions,
                                                      const std::string &nevra);
-// -----------------------------------------------------------------------------
-// Remove a pending action if the package ID and action type match.
-// -----------------------------------------------------------------------------
+
 bool pending_transaction_unmark_action(std::vector<PendingAction> &actions,
                                        const std::string &nevra,
                                        PendingAction::Type type);
-// -----------------------------------------------------------------------------
-// Add or replace one pending install, upgrade, or downgrade action from resolved rows.
-// Returns false when the row has no install-button action.
-// -----------------------------------------------------------------------------
+
+// Return false without marking anything if there is no usable install, upgrade or downgrade target.
 bool pending_transaction_mark_install_side_action(std::vector<PendingAction> &actions,
                                                   const PendingTransactionActionRows &rows);
-// -----------------------------------------------------------------------------
-// Add or replace one pending remove action from resolved rows.
-// Returns false when the row has no installed package action.
-// -----------------------------------------------------------------------------
+
+// Return false if there is no installed package to remove.
 bool pending_transaction_mark_remove_action(std::vector<PendingAction> &actions,
                                             const PendingTransactionActionRows &rows);
-// -----------------------------------------------------------------------------
-// Mark a removable package once without toggling an existing removal.
-// -----------------------------------------------------------------------------
+
+// Used when marking listed packages for removal. Keep an existing removal marked.
 bool pending_transaction_mark_unique_remove_action(std::vector<PendingAction> &actions,
                                                    const PendingTransactionSelectionActions &selection);
-// -----------------------------------------------------------------------------
-// Add or replace one pending reinstall action from resolved rows.
-// Returns false when the row has no installed package action.
-// -----------------------------------------------------------------------------
+
+// Return false if there is no installed package to reinstall.
 bool pending_transaction_mark_reinstall_action(std::vector<PendingAction> &actions,
                                                const PendingTransactionActionRows &rows);
-// -----------------------------------------------------------------------------
-// Return true when self-protection should block the install button path.
-// A normal upgrade is allowed because dnf5daemon still resolves the final preview.
-// -----------------------------------------------------------------------------
+
+// Allow normal upgrades here. DNF UI checks the complete transaction preview for unsafe package changes.
 bool pending_transaction_install_action_blocked_by_self_protection(const PendingTransactionActionRows &rows,
                                                                    bool self_protected);
-// -----------------------------------------------------------------------------
-// Return true when activating this visible row should use the remove action.
-// -----------------------------------------------------------------------------
+
 bool pending_transaction_activation_should_remove(const PackageRow &selected, const PendingTransactionActionRows &rows);
