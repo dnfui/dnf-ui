@@ -1,10 +1,11 @@
 #!/bin/sh
 #
-# Run a fixed clang-format version in Docker
+# Run a fixed clang-format version in a container.
 # Requires a .clang-format-docker.conf configuration file with:
 # SCAN_DIRS="" IGNORE_DIRS="" FILE_PATTERNS=""
 #
-# CONTAINER_RUNTIME=docker make indent
+# Run from the project root. Docker is the default runtime.
+# Set CONTAINER_RUNTIME=podman to use Podman instead.
 #
 set -eu
 
@@ -16,17 +17,25 @@ IMAGE_TAG="${IMAGE_NAME}:${CLANG_VERSION}"
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 CONFIG_FILE="${CONFIG_FILE:-$PROJECT_ROOT/.clang-format-docker.conf}"
 
-# shellcheck disable=SC1091
-. "$PROJECT_ROOT/docker/container_runtime.sh"
+CONTAINER_RUNTIME="${CONTAINER_RUNTIME:-docker}"
+
+case "$CONTAINER_RUNTIME" in
+docker | podman)
+  ;;
+*)
+  echo "*** Invalid CONTAINER_RUNTIME value: $CONTAINER_RUNTIME. Use docker or podman. ***" >&2
+  exit 1
+  ;;
+esac
+
+if ! command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1; then
+  echo "*** $CONTAINER_RUNTIME is not installed. Install it first or set CONTAINER_RUNTIME=docker. ***" >&2
+  exit 1
+fi
 
 die() {
   printf "%s\n" "$1" >&2
   exit 1
-}
-
-check_docker() {
-  command -v "$CONTAINER_RUNTIME" >/dev/null 2>&1 ||
-    die "$CONTAINER_RUNTIME is not installed. Please install it first."
 }
 
 load_config() {
@@ -136,7 +145,6 @@ format_tree() {
 }
 
 main() {
-  check_docker
   load_config
   ensure_image
 
