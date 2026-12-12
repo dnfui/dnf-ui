@@ -1,7 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/ui/package_query/package_query_cache.cpp
 // Package query result cache
-// Keeps cached search result storage and invalidation rules separate from the package query controller.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_cache.hpp"
 
@@ -13,10 +12,8 @@ namespace {
 
 constexpr size_t kMaxSearchCacheEntries = 3;
 
-// Cache one visible result set per search term and search option combination.
-// Entries are tied to the BaseManager generation and the cache epoch.
-// Generation tracks backend rebuilds.
-// The cache epoch tracks UI actions that intentionally invalidate cached search rows.
+// The backend generation changes when package data is invalidated.
+// The cache epoch also allows the UI to invalidate search results without rebuilding the backend.
 struct CachedSearchResults {
   uint64_t generation;
   uint64_t cache_epoch;
@@ -38,10 +35,7 @@ struct SearchCacheState {
 
 static SearchCacheState g_search_cache;
 
-// -----------------------------------------------------------------------------
-// Select storage by the search mode encoded in the cache key.
-// Each search mode retains its own entry limit.
-// -----------------------------------------------------------------------------
+// Give each search mode its own cache limit so file and provider searches do not evict package searches.
 static SearchCacheEntries &
 package_query_cache_entries_locked(const std::string &key)
 {
@@ -54,9 +48,6 @@ package_query_cache_entries_locked(const std::string &key)
   return g_search_cache.package_entries;
 }
 
-// -----------------------------------------------------------------------------
-// Drop the oldest cached search rows when the cache reaches its entry limit.
-// -----------------------------------------------------------------------------
 static void
 package_query_cache_prune_locked(SearchCacheEntries &entries)
 {
@@ -73,9 +64,6 @@ package_query_cache_prune_locked(SearchCacheEntries &entries)
 
 }
 
-// -----------------------------------------------------------------------------
-// Build a unique cache key from search options and the search term.
-// -----------------------------------------------------------------------------
 std::string
 package_query_cache_key_for(const std::string &term, const DnfBackendSearchOptions &options)
 {
@@ -94,22 +82,12 @@ package_query_cache_key_for(const std::string &term, const DnfBackendSearchOptio
   return key;
 }
 
-// -----------------------------------------------------------------------------
-// Cache only the normal compact search view.
-// All-version searches can be much larger than the current table.
-// -----------------------------------------------------------------------------
 bool
 package_query_cache_should_use(const DnfBackendSearchOptions &options)
 {
   return options.latest_only;
 }
 
-// -----------------------------------------------------------------------------
-// Clear cached search results.
-// Used by the Clear Cache button, repository refresh, transaction refresh, and installed-state refresh.
-// Advancing the cache epoch also prevents older searches from storing rows back into a cache state the UI already
-// invalidated.
-// -----------------------------------------------------------------------------
 void
 package_query_cache_clear()
 {
@@ -118,12 +96,10 @@ package_query_cache_clear()
   g_search_cache.provider_entries.clear();
   g_search_cache.file_entries.clear();
   g_search_cache.use_counter = 0;
+  // A search started before this clear must not put its results back into the cache.
   g_search_cache.epoch++;
 }
 
-// -----------------------------------------------------------------------------
-// Return the current cache epoch.
-// -----------------------------------------------------------------------------
 uint64_t
 package_query_cache_current_epoch()
 {
@@ -131,11 +107,6 @@ package_query_cache_current_epoch()
   return g_search_cache.epoch;
 }
 
-// -----------------------------------------------------------------------------
-// Look up cached rows before starting a new backend query.
-// Reuse only results produced from the current Base generation and cache epoch.
-// Base drops are a memory choice and do not make package rows stale by themselves.
-// -----------------------------------------------------------------------------
 bool
 package_query_cache_lookup(const std::string &key,
                            uint64_t generation,
@@ -150,6 +121,7 @@ package_query_cache_lookup(const std::string &key,
     return false;
   }
 
+  // Releasing loaded backend metadata saves memory but does not invalidate these independently owned rows.
   if (it->second.generation != generation || it->second.cache_epoch != cache_epoch) {
     entries.erase(it);
     return false;
@@ -163,10 +135,6 @@ package_query_cache_lookup(const std::string &key,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Save rows so the same search can be shown faster next time.
-// Search results are reusable while package state and the cache epoch stay the same.
-// -----------------------------------------------------------------------------
 void
 package_query_cache_store(const std::string &key,
                           uint64_t generation,

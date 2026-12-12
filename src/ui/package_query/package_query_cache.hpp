@@ -2,8 +2,7 @@
 // src/ui/package_query/package_query_cache.hpp
 // Package query result cache
 //
-// Owns cached search result storage so the package query controller does not
-// need to manage cache keys, generations, or locking directly.
+// Stores copies of search results independently of the backend's loaded repository metadata.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -13,34 +12,25 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Build the cache key from one request's search options and search term.
-// -----------------------------------------------------------------------------
 std::string package_query_cache_key_for(const std::string &term, const DnfBackendSearchOptions &options);
-// -----------------------------------------------------------------------------
-// Return true when a search result should use the small in-memory cache.
-// -----------------------------------------------------------------------------
+
+// All-version searches can return too many rows to retain in the cache.
 bool package_query_cache_should_use(const DnfBackendSearchOptions &options);
-// -----------------------------------------------------------------------------
-// Clear all cached package query results.
-// -----------------------------------------------------------------------------
+
+// Also invalidate results from searches that started before the clear.
 void package_query_cache_clear();
-// -----------------------------------------------------------------------------
-// Return the current search-cache invalidation epoch.
-// The epoch advances when UI actions explicitly invalidate cached search rows without requiring a backend Base rebuild.
-// -----------------------------------------------------------------------------
+
+// Capture this value before starting a search so its result can be rejected if the cache is cleared meanwhile.
 uint64_t package_query_cache_current_epoch();
-// -----------------------------------------------------------------------------
-// Look up cached package rows for one key, generation, and cache epoch.
-// -----------------------------------------------------------------------------
+
+// Copy matching rows into the output. On a miss, leave the output unchanged and discard any stale entry for the key.
 bool package_query_cache_lookup(const std::string &key,
                                 uint64_t generation,
                                 uint64_t cache_epoch,
                                 std::vector<PackageRow> &out_packages,
                                 bool *out_cached_metadata = nullptr);
-// -----------------------------------------------------------------------------
-// Store package rows for one key, generation, and cache epoch.
-// -----------------------------------------------------------------------------
+
+// Keep an independent copy of the rows. Ignore results from searches started before the last cache clear.
 void package_query_cache_store(const std::string &key,
                                uint64_t generation,
                                uint64_t cache_epoch,

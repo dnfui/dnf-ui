@@ -16,9 +16,6 @@
 
 #include <gio/gio.h>
 
-// -----------------------------------------------------------------------------
-// Active background request using the package-list action buttons
-// -----------------------------------------------------------------------------
 enum class PackageListRequestKind {
   NONE,
   SEARCH,
@@ -30,22 +27,20 @@ enum class PackageListRequestKind {
 };
 
 struct ActivePackageListRequest {
-  // Active cancellable for the current background package-list request, if any.
+  // Holds a reference to the active request's cancellable, including while cancellation is pending.
   GCancellable *cancellable = nullptr;
-  // Request id owned by the active package-list button UI state.
   uint64_t id = 0;
-  // Identifies which query button owns the active Stop state.
+  // Identifies the button that currently shows Stop.
   PackageListRequestKind kind = PackageListRequestKind::NONE;
 
+  // A completion from an older request must not reset the controls of a newer one.
   bool matches(uint64_t request_id, PackageListRequestKind request_kind) const
   {
     return id == request_id && kind == request_kind;
   }
 };
 
-// -----------------------------------------------------------------------------
-// File requirements need complete file ownership search.
-// -----------------------------------------------------------------------------
+// Requirements that are file paths need a file ownership search, not just a search of package provides.
 inline DnfBackendSearchMode
 package_query_mode_for_requirement(const std::string &requirement)
 {
@@ -55,9 +50,6 @@ package_query_mode_for_requirement(const std::string &requirement)
   return DnfBackendSearchMode::PROVIDES;
 }
 
-// -----------------------------------------------------------------------------
-// Last package view shown in the main table.
-// -----------------------------------------------------------------------------
 enum class DisplayedPackageQueryKind {
   NONE,
   SEARCH,
@@ -77,9 +69,7 @@ struct DisplayedPackageQueryState {
   DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
 };
 
-// -----------------------------------------------------------------------------
-// Return true when the displayed package table uses one compact row per package stream.
-// -----------------------------------------------------------------------------
+// A compact row can show installed package details and the available update together.
 inline bool
 displayed_package_query_uses_compact_rows(const DisplayedPackageQueryState &displayed)
 {
@@ -95,9 +85,7 @@ displayed_package_query_uses_compact_rows(const DisplayedPackageQueryState &disp
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the displayed package table may project upgrade actions onto installed rows.
-// -----------------------------------------------------------------------------
+// In views that combine versions or list only installed packages, show upgrade marks on the installed row too.
 inline bool
 displayed_package_query_projects_upgrade_actions(const DisplayedPackageQueryState &displayed)
 {
@@ -115,10 +103,7 @@ displayed_package_query_projects_upgrade_actions(const DisplayedPackageQueryStat
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when an exact installed row may start the available upgrade action.
-// This does not decide whether pending upgrade status is projected onto that row.
-// -----------------------------------------------------------------------------
+// Even in an all-version search, an installed row may offer the upgrade button without showing the upgrade mark.
 inline bool
 displayed_package_query_allows_installed_upgrade_action(const DisplayedPackageQueryState &displayed)
 {
@@ -129,9 +114,6 @@ displayed_package_query_allows_installed_upgrade_action(const DisplayedPackageQu
       displayed.kind == DisplayedPackageQueryKind::LIST_UPGRADEABLE;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when available repository rows are shown as exact package versions.
-// -----------------------------------------------------------------------------
 inline bool
 displayed_package_query_uses_exact_available_rows(const DisplayedPackageQueryState &displayed)
 {
@@ -143,36 +125,28 @@ displayed_package_query_uses_exact_available_rows(const DisplayedPackageQuerySta
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when exact available installonly rows should queue exact install actions.
-// -----------------------------------------------------------------------------
+// When showing individual versions, let the user install a specific kernel or other installonly package.
 inline bool
 displayed_package_query_uses_exact_installonly_actions(const DisplayedPackageQueryState &displayed)
 {
   return displayed_package_query_uses_exact_available_rows(displayed);
 }
 
-// -----------------------------------------------------------------------------
-// Runtime state for the active background package query flow
-// -----------------------------------------------------------------------------
 struct PackageQueryState {
   ActivePackageListRequest active_request;
-  // Count detail workers until completion, including cancelled requests.
+  // Cancelled detail workers still count until they finish because they may be using backend metadata.
   unsigned int active_details_requests = 0;
   bool clear_base_release_pending = false;
   std::unique_ptr<GCancellable, decltype(&g_object_unref)> clear_base_release_cancel { nullptr, g_object_unref };
-  // Next package-list request id used to distinguish overlapping background tasks.
   uint64_t next_package_list_request_id = 1;
-  // Remembers the last query-backed result view.
-  // Rebuilds can repopulate the visible table instead of leaving outdated rows on screen after a transaction.
+  // Keep the displayed query separate from the active request so a rebuild can reload the same view.
   DisplayedPackageQueryState displayed_query;
-  // Temporary selection snapshot used only while a rebuild-triggered query is reloading.
-  // Empty means no selection should be preserved.
+  // Preserve the selected NEVRA during a reload. An empty value means there is no selection to restore.
   std::string reload_selected_nevra;
-  // True when a quiet List Upgradable count check should run after current work is idle.
+  // Refresh the upgrade button count when conflicting operations finish, without reloading the table.
   bool upgrade_indicator_refresh_pending = false;
 
-  // Cancel a pending or scheduled release when the user starts another query.
+  // A new query may need the metadata that Clear was about to release.
   void cancel_clear_base_release()
   {
     clear_base_release_pending = false;
@@ -189,9 +163,10 @@ struct PackageQueryState {
     clear_base_release_pending = true;
   }
 
-  // Schedule the release only after all package workers finish.
-  // Retain the cancellable until another query starts.
-  // The scheduled task takes its own reference.
+  // Defer metadata release until the list and detail workers have finished.
+  // Otherwise, a cancelled worker could load metadata again after Clear.
+  // Keep our cancellable reference so a new query can cancel a release that has already been scheduled.
+  // The caller must take its own reference for the release task.
   GCancellable *take_clear_base_release_request()
   {
     if (!clear_base_release_pending || active_request.cancellable || active_details_requests != 0) {
