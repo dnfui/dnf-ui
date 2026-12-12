@@ -16,10 +16,8 @@ echo "*** Building app for GDB ***"
 "$PROJECT_ROOT/utils/meson_build.sh" app
 meson compile -C "$BUILD_DIR" dnf-ui-gmo
 
-find "$BUILD_DIR/po" -path "*/LC_MESSAGES/dnf-ui.mo" -print0 | while IFS= read -r -d '' mo_file; do
-  locale_dir="$(basename "$(dirname "$(dirname "$mo_file")")")"
-  install -Dm0644 "$mo_file" "/usr/share/locale/$locale_dir/LC_MESSAGES/dnf-ui.mo"
-done
+# Install only the translation catalogs because the application runs from the build tree.
+meson install -C "$BUILD_DIR" --no-rebuild --tags i18n
 
 if [ ! -x "$APP_BIN" ]; then
   echo "*** Missing runtime file: $APP_BIN ***" >&2
