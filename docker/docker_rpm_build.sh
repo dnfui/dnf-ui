@@ -26,29 +26,7 @@ HOST_DIR="$PROJECT_ROOT"
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 CONTAINER_RUN_ARGS=()
-# shellcheck disable=SC2016
-CONTAINER_BUILD_COMMAND='
-  set -e
-
-  # Docker normally starts as root. Create a matching user inside the container
-  # so files written into the bind mount keep the host user ownership.
-  if ! getent group "$HOST_GID" >/dev/null; then
-    groupadd -g "$HOST_GID" dnfui-builder
-  fi
-
-  BUILDER_GROUP="$(getent group "$HOST_GID" | cut -d: -f1)"
-
-  if ! getent passwd "$HOST_UID" >/dev/null; then
-    useradd -u "$HOST_UID" -g "$BUILDER_GROUP" -M -d "$HOME" -s /bin/bash dnfui-builder
-  fi
-
-  BUILDER_USER="$(getent passwd "$HOST_UID" | cut -d: -f1)"
-
-  mkdir -p "$HOME"
-  chown "$HOST_UID:$HOST_GID" "$HOME"
-
-  runuser -u "$BUILDER_USER" -- env HOME="$HOME" bash -lc "$BUILD_SCRIPT"
-'
+BUILD_USER_MODE="matching-user"
 
 if [ "$CONTAINER_RUNTIME" = "podman" ] && [ "$HOST_UID" != "0" ]; then
   # Podman can preserve the host user directly, so the container does not need
@@ -59,12 +37,7 @@ if [ "$CONTAINER_RUNTIME" = "podman" ] && [ "$HOST_UID" != "0" ]; then
     --passwd
     --passwd-entry "dnfui-builder:x:$HOST_UID:$HOST_GID:DNF UI Builder:/tmp/dnfui-home:/bin/bash"
   )
-# shellcheck disable=SC2016
-  CONTAINER_BUILD_COMMAND='
-    set -e
-    mkdir -p "$HOME"
-    bash -lc "$BUILD_SCRIPT"
-  '
+  BUILD_USER_MODE="keep-id"
 fi
 
 case "$MODE" in
@@ -103,4 +76,4 @@ fi
   -e BUILD_SCRIPT="$BUILD_SCRIPT" \
   -v "$HOST_DIR:/workspace" \
   "$IMAGE_NAME" \
-  bash -lc "$CONTAINER_BUILD_COMMAND"
+  bash -l /workspace/docker/docker_rpm_build_inner.sh "$BUILD_USER_MODE"
