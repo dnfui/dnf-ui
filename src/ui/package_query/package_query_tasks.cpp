@@ -2,8 +2,8 @@
 // package_query_tasks.cpp
 // Background workers for package query controller
 //
-// Owns the GTask worker callbacks and their GTK-thread completion handlers.
-// The public controller decides when a query should start.
+// Workers load package data. Only the completion callbacks update the GTK widgets.
+// Task data owns the results until they are moved into the table or discarded.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller_internal.hpp"
 
@@ -34,37 +34,26 @@ elapsed_ms_since(gint64 started_at_us)
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Data passed to one background search task.
-// -----------------------------------------------------------------------------
 struct SearchTaskData {
   std::string term;
   std::string cache_key;
   uint64_t request_id;
   gint64 started_at_us;
-  // BaseManager generation recorded when the task starts.
-  // Used to drop outdated results if the backend Base is rebuilt before the task ends.
+  // Reject results if the backend generation changes during the query.
   uint64_t generation;
-  // Search-cache epoch recorded when the task starts.
-  // Used to avoid storing rows back into a cache state the UI invalidated while the worker was still running.
+  // Prevent a completed search from repopulating a cache cleared while it was running.
   uint64_t cache_epoch;
   DnfBackendSearchOptions options;
   std::vector<PackageRow> packages;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
 };
 
-// -----------------------------------------------------------------------------
-// Free data owned by one background search task.
-// -----------------------------------------------------------------------------
 static void
 search_task_data_free(gpointer p)
 {
   delete static_cast<SearchTaskData *>(p);
 }
 
-// Data passed to one background package list task.
-// The generation lets completion ignore results from an older backend Base.
-// The request id keeps the Stop button matched to the task that controls it.
 struct PackageListTaskData {
   uint64_t request_id;
   uint64_t generation;
@@ -78,7 +67,6 @@ struct PackageListTaskData {
   bool package_state_changed = false;
 };
 
-// Data passed to one pending-package list task.
 struct PendingListTaskData {
   std::vector<std::string> nevras;
   uint64_t request_id;
@@ -88,9 +76,7 @@ struct PendingListTaskData {
   bool metadata_missing = false;
 };
 
-// -----------------------------------------------------------------------------
-// Release a cancelled request's spinner and restore controls if the window still exists.
-// -----------------------------------------------------------------------------
+// A cancelled task still owns a spinner reference even though its result must not update the table.
 static void
 package_query_finish_cancelled_request(GTask *task,
                                        MainWindowUiState *widgets,
@@ -108,9 +94,6 @@ package_query_finish_cancelled_request(GTask *task,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish a package-list request whose result belongs to an older Base generation.
-// -----------------------------------------------------------------------------
 static void
 package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
                                                  uint64_t request_id,
@@ -120,6 +103,7 @@ package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
 
   widgets_spinner_release(widgets->query);
   package_query_end_package_list_request(widgets, request_id, kind);
+  // Do not replace the status or selection of a newer request.
   if (!request_matches) {
     return;
   }
@@ -129,10 +113,6 @@ package_query_finish_generation_rejected_request(MainWindowUiState *widgets,
       widgets->query.status_label, _("Package state changed while loading. Run the operation again."), "yellow");
 }
 
-// -----------------------------------------------------------------------------
-// Fill the query results and restore the saved selection if it is still present.
-// Return the result count before moving the rows into the table.
-// -----------------------------------------------------------------------------
 template <typename Row>
 static size_t
 package_query_show_result_rows(MainWindowUiState *widgets,
@@ -156,8 +136,7 @@ struct QueryBackendBaseDropGuard {
 
   ~QueryBackendBaseDropGuard()
   {
-    // A stopped list worker may still be waiting for BaseManager.
-    // Do not block again just to release cached metadata.
+    // Cancellation must not send a worker back to wait for the backend lock just to release metadata.
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return;
     }
@@ -168,9 +147,6 @@ struct QueryBackendBaseDropGuard {
   GCancellable *cancellable = nullptr;
 };
 
-// -----------------------------------------------------------------------------
-// Release cached backend metadata when no package list worker is needed.
-// -----------------------------------------------------------------------------
 void
 package_query_drop_cached_base_async(GCancellable *cancellable, bool trim_when_empty)
 {
@@ -195,9 +171,6 @@ package_query_drop_cached_base_async(GCancellable *cancellable, bool trim_when_e
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Query installed packages on a worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_list_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -210,16 +183,12 @@ on_list_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellabl
     } else {
       td->packages = dnf_backend_get_installed_package_rows_interruptible(cancellable);
     }
-    // Let GTask free results if completion is skipped or cancelled.
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish installed package listing on the GTK thread.
-// -----------------------------------------------------------------------------
 static void
 on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -238,8 +207,6 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  // Drop outdated results if the backend Base changed while the worker was running.
-  // This prevents showing rows that no longer match the current repository state.
   if (td && td->generation != BaseManager::instance().current_generation()) {
     package_query_finish_generation_rejected_request(widgets, td->request_id, request_kind);
     return;
@@ -248,7 +215,6 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   GError *error = nullptr;
   const bool loaded = g_task_propagate_boolean(task, &error);
 
-  // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
 
   if (td) {
@@ -259,7 +225,6 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     package_query_set_displayed_query_kind(
         widgets, unneeded_only ? DisplayedPackageQueryKind::LIST_UNNEEDED : DisplayedPackageQueryKind::LIST_INSTALLED);
 
-    // Fill the package table and update status.
     const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
     std::string msg = unneeded_only
         ? dnfui_i18n_format_count(count, "Found %zu unneeded package.", "Found %zu unneeded packages.")
@@ -275,10 +240,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Query the merged package list on a worker thread.
-// The result includes repository candidates and installed-only local RPMs.
-// -----------------------------------------------------------------------------
+// Include installed packages that no enabled repository provides.
 static void
 on_list_packages_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -293,10 +255,6 @@ on_list_packages_task(GTask *task, gpointer, gpointer task_data, GCancellable *c
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish merged package listing on the GTK thread.
-// Refresh the installed snapshot before updating package status in the table.
-// -----------------------------------------------------------------------------
 static void
 on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -319,7 +277,6 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   GError *error = nullptr;
   const bool loaded = g_task_propagate_boolean(task, &error);
 
-  // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
 
   if (td) {
@@ -342,15 +299,12 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Query packages that have available updates on a worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   QueryBackendBaseDropGuard base_drop_guard(cancellable);
   auto *td = static_cast<PackageListTaskData *>(task_data);
-  // Keep the refresh local until a result is ready to publish.
+  // Keep ownership here so an early return abandons the refresh. Transfer it only on success.
   DaemonUpgradeRefreshOwner refresh_owner;
 
   try {
@@ -390,6 +344,7 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable
         "Upgradable list task daemon targets=%zu elapsed_ms=%lld", td->targets.size(), elapsed_ms_since(started_at_us));
 #endif
 
+    // Fill in missing package summaries without changing the upgrade targets selected by dnf5daemon.
     std::vector<std::string> target_nevras;
     std::vector<std::string> target_names;
     for (const auto &target : td->targets) {
@@ -404,15 +359,14 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable
         td->packages = dnf_backend_get_available_package_metadata_by_nevras_interruptible(target_nevras, cancellable);
       }
     } catch (const std::exception &) {
-      // Metadata from libdnf5 is optional here. The dnf5daemon target remains
-      // visible because it is the upgrade reported by the transaction service.
+      // Missing repository metadata must not hide an upgrade reported by dnf5daemon.
       td->packages.clear();
     }
 
     dnf_backend_refresh_reinstall_availability_interruptible(target_names, cancellable);
 
     if (dnf_backend_refresh_installed_snapshot()) {
-      // Return a List Upgradable result that tells completion to show the retry message.
+      // The daemon result may no longer be valid. Ask the user to retry rather than display stale targets.
       td->package_state_changed = true;
       g_task_return_boolean(task, TRUE);
       return;
@@ -439,9 +393,6 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the upgrade indicator and ask the user to retry after a package state change.
-// -----------------------------------------------------------------------------
 static void
 package_query_show_upgrade_retry_status(MainWindowUiState *widgets)
 {
@@ -451,10 +402,6 @@ package_query_show_upgrade_retry_status(MainWindowUiState *widgets)
                         "yellow");
 }
 
-// -----------------------------------------------------------------------------
-// Finish upgradable package listing on the GTK thread.
-// Refresh the installed snapshot before updating package status in the table.
-// -----------------------------------------------------------------------------
 static void
 on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -482,7 +429,6 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
     return;
   }
 
-  // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
 
   if (td) {
@@ -552,14 +498,12 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 }
 
-// -----------------------------------------------------------------------------
-// Search the merged package list on a worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_search_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   auto *td = static_cast<SearchTaskData *>(task_data);
   std::optional<QueryBackendBaseDropGuard> base_drop_guard;
+  // File searches use a temporary Base that is destroyed by the backend, not the shared cached Base.
   if (td->options.mode != DnfBackendSearchMode::FILES) {
     base_drop_guard.emplace(cancellable);
   }
@@ -571,7 +515,6 @@ on_search_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancella
     DNFUI_TRACE("Search task done request=%llu results=%zu",
                 static_cast<unsigned long long>(td->request_id),
                 td->packages.size());
-    // Let GTask free results if completion is skipped or cancelled.
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     DNFUI_TRACE("Search task failed request=%llu error=%s", static_cast<unsigned long long>(td->request_id), e.what());
@@ -579,9 +522,6 @@ on_search_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancella
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish a package search on the GTK thread.
-// -----------------------------------------------------------------------------
 static void
 on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -604,7 +544,6 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   GError *error = nullptr;
   const bool loaded = g_task_propagate_boolean(task, &error);
 
-  // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
 
   if (td) {
@@ -614,8 +553,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   if (loaded && td) {
     const bool installed_only = td->repo_state == BaseRepoState::INSTALLED_ONLY;
     const bool cached_metadata = td->repo_state == BaseRepoState::CACHED_METADATA;
-    // Save rows so the same search can be shown faster next time.
-    // Dropping the cached Base releases memory, but it does not make this result stale.
+    // Do not cache incomplete installed-only results as a substitute for a repository search.
     if (!td->cache_key.empty() && !installed_only) {
       package_query_cache_store(td->cache_key, td->generation, td->cache_epoch, td->packages, cached_metadata);
     }
@@ -627,7 +565,6 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
                                              td->options.latest_only,
                                              td->options.mode);
 
-    // Fill the package table and display the result count.
     const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
     std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
     if (installed_only) {
@@ -648,9 +585,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Load optional metadata for the exact pending package identities.
-// -----------------------------------------------------------------------------
+// Pending rows must remain visible even if their package metadata is unavailable.
 static void
 on_list_pending_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -669,9 +604,6 @@ on_list_pending_task(GTask *task, gpointer, gpointer task_data, GCancellable *ca
   }
 }
 
-// -----------------------------------------------------------------------------
-// Populate Pending only from the current, uncancelled request.
-// -----------------------------------------------------------------------------
 static void
 on_list_pending_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -717,9 +649,6 @@ on_list_pending_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Register and start one package list worker.
-// -----------------------------------------------------------------------------
 static void
 start_package_list_worker(MainWindowUiState *widgets,
                           PackageListRequestKind kind,
@@ -746,9 +675,6 @@ start_package_list_worker(MainWindowUiState *widgets,
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Start one installed-package list worker.
-// -----------------------------------------------------------------------------
 void
 package_query_start_list_installed_task(MainWindowUiState *widgets, bool unneeded_only)
 {
@@ -757,9 +683,6 @@ package_query_start_list_installed_task(MainWindowUiState *widgets, bool unneede
   start_package_list_worker(widgets, kind, on_list_task, on_list_task_finished);
 }
 
-// -----------------------------------------------------------------------------
-// Start one package browse worker.
-// -----------------------------------------------------------------------------
 void
 package_query_start_list_packages_task(MainWindowUiState *widgets, const DnfBackendSearchOptions &options)
 {
@@ -767,9 +690,6 @@ package_query_start_list_packages_task(MainWindowUiState *widgets, const DnfBack
       widgets, PackageListRequestKind::LIST_PACKAGES, on_list_packages_task, on_list_packages_task_finished, options);
 }
 
-// -----------------------------------------------------------------------------
-// Start one upgradable-package list worker.
-// -----------------------------------------------------------------------------
 void
 package_query_start_list_upgradeable_task(MainWindowUiState *widgets)
 {
@@ -778,9 +698,6 @@ package_query_start_list_upgradeable_task(MainWindowUiState *widgets)
       widgets, PackageListRequestKind::LIST_UPGRADEABLE, on_list_upgradeable_task, on_list_upgradeable_task_finished);
 }
 
-// -----------------------------------------------------------------------------
-// Start one package search worker.
-// -----------------------------------------------------------------------------
 void
 package_query_start_search_task(MainWindowUiState *widgets,
                                 const std::string &term,
@@ -809,9 +726,7 @@ package_query_start_search_task(MainWindowUiState *widgets,
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Snapshot pending identities before starting the metadata lookup.
-// -----------------------------------------------------------------------------
+// Copy the marked identities so the worker does not access the mutable pending action list.
 void
 package_query_start_list_pending_task(MainWindowUiState *widgets)
 {
