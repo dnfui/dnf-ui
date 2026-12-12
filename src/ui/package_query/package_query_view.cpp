@@ -8,9 +8,6 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets_internal.hpp"
 
-// -----------------------------------------------------------------------------
-// Create the search history heading for an empty list or its first row.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_history_heading()
 {
@@ -21,9 +18,6 @@ create_history_heading()
   return label;
 }
 
-// -----------------------------------------------------------------------------
-// Show the clear icon only while the main search entry contains text.
-// -----------------------------------------------------------------------------
 static void
 on_search_entry_changed(GtkEditable *editable, gpointer)
 {
@@ -32,9 +26,6 @@ on_search_entry_changed(GtkEditable *editable, gpointer)
       GTK_ENTRY(editable), GTK_ENTRY_ICON_SECONDARY, text[0] ? "edit-clear-symbolic" : nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Clear the main search entry when its trailing icon is clicked.
-// -----------------------------------------------------------------------------
 static void
 on_search_entry_icon_pressed(GtkEntry *entry, GtkEntryIconPosition position, gpointer)
 {
@@ -43,9 +34,6 @@ on_search_entry_icon_pressed(GtkEntry *entry, GtkEntryIconPosition position, gpo
   }
 }
 
-// -----------------------------------------------------------------------------
-// Update the search hint, mode label and package options when switching modes.
-// -----------------------------------------------------------------------------
 static void
 on_search_mode_changed(GtkCheckButton *button, gpointer user_data)
 {
@@ -66,14 +54,12 @@ on_search_mode_changed(GtkCheckButton *button, gpointer user_data)
 
   gtk_entry_set_placeholder_text(view->entry, placeholder);
   gtk_menu_button_set_label(view->options_button, label);
+  // Disable package-only options without forgetting the user's choices when switching modes.
   const bool package_search = button == view->packages_mode;
   gtk_widget_set_sensitive(GTK_WIDGET(view->desc_checkbox), package_search);
   gtk_widget_set_sensitive(GTK_WIDGET(view->exact_checkbox), package_search);
 }
 
-// -----------------------------------------------------------------------------
-// Build the history sidebar, including the heading for an empty list.
-// -----------------------------------------------------------------------------
 GtkWidget *
 package_query_view_create_history(PackageQueryView &view)
 {
@@ -111,9 +97,6 @@ package_query_view_create_history(PackageQueryView &view)
   return vbox_history;
 }
 
-// -----------------------------------------------------------------------------
-// Build the adaptive search row.
-// -----------------------------------------------------------------------------
 GtkWidget *
 package_query_view_create_search_row(PackageQueryView &view)
 {
@@ -132,7 +115,6 @@ package_query_view_create_search_row(PackageQueryView &view)
   gtk_box_append(GTK_BOX(hbox_search), search_button);
   view.search_button = GTK_BUTTON(search_button);
 
-  // Keep the search mode and additional options together in the popover.
   GtkWidget *options_button = gtk_menu_button_new();
   gtk_menu_button_set_label(GTK_MENU_BUTTON(options_button), _("Options"));
   gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(options_button), TRUE);
@@ -175,11 +157,13 @@ package_query_view_create_search_row(PackageQueryView &view)
   gtk_box_append(GTK_BOX(hbox_search), options_button);
   view.options_button = GTK_MENU_BUTTON(options_button);
 
+  // Use a separate label so translated text can wrap in narrow windows.
   GtkWidget *latest_checkbox = gtk_check_button_new();
   GtkWidget *latest_label = gtk_label_new(_("Latest only"));
   gtk_label_set_wrap(GTK_LABEL(latest_label), TRUE);
   gtk_label_set_xalign(GTK_LABEL(latest_label), 0.0f);
   gtk_check_button_set_child(GTK_CHECK_BUTTON(latest_checkbox), latest_label);
+  // Preserve the accessible label because the checkbox uses a custom child.
   gtk_accessible_update_relation(
       GTK_ACCESSIBLE(latest_checkbox), GTK_ACCESSIBLE_RELATION_LABELLED_BY, latest_label, nullptr, -1);
   gtk_check_button_set_active(GTK_CHECK_BUTTON(latest_checkbox), TRUE);
@@ -200,9 +184,6 @@ package_query_view_create_search_row(PackageQueryView &view)
   return ui_helpers_create_search_row(entry, hbox_search);
 }
 
-// -----------------------------------------------------------------------------
-// Read package query options once before dispatching background work.
-// -----------------------------------------------------------------------------
 DnfBackendSearchOptions
 package_query_view_search_options(const PackageQueryView &view)
 {
@@ -212,6 +193,7 @@ package_query_view_search_options(const PackageQueryView &view)
   } else if (gtk_check_button_get_active(view.files_mode)) {
     mode = DnfBackendSearchMode::FILES;
   }
+  // Disabled checkboxes retain their values, so ignore them outside package search mode.
   const bool package_search = mode == DnfBackendSearchMode::PACKAGES;
   return {
     .search_in_description = package_search && gtk_check_button_get_active(GTK_CHECK_BUTTON(view.desc_checkbox)),
@@ -221,9 +203,6 @@ package_query_view_search_options(const PackageQueryView &view)
   };
 }
 
-// -----------------------------------------------------------------------------
-// Add a new search term to history if it is not already present.
-// -----------------------------------------------------------------------------
 void
 package_query_view_add_history(PackageQueryView &view, const std::string &term)
 {
@@ -231,23 +210,18 @@ package_query_view_add_history(PackageQueryView &view, const std::string &term)
     return;
   }
 
-  // Prevent duplicate history entries.
   for (const auto &s : view.history) {
     if (s == term) {
       return;
     }
   }
 
-  // Append the new term to internal state and the visible history list.
   view.history.push_back(term);
   GtkWidget *row = gtk_label_new(term.c_str());
   gtk_label_set_xalign(GTK_LABEL(row), 0.0);
   gtk_list_box_append(view.history_list, row);
 }
 
-// -----------------------------------------------------------------------------
-// Clear saved search terms and their visible history rows.
-// -----------------------------------------------------------------------------
 void
 package_query_view_clear_history(PackageQueryView &view)
 {
@@ -262,9 +236,6 @@ package_query_view_clear_history(PackageQueryView &view)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Read the search term from an activated history row.
-// -----------------------------------------------------------------------------
 std::string
 package_query_view_history_term(GtkListBoxRow *row)
 {

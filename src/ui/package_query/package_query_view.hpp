@@ -35,20 +35,14 @@ struct PackageQueryView {
   std::vector<std::string> history;
 };
 
-// -----------------------------------------------------------------------------
-// Build the search row and history sidebar, storing their widget handles in the view.
-// -----------------------------------------------------------------------------
+// Store widget pointers in view. Keep view alive for the lifetime of the connected callbacks.
 GtkWidget *package_query_view_create_search_row(PackageQueryView &view);
 GtkWidget *package_query_view_create_history(PackageQueryView &view);
 
-// -----------------------------------------------------------------------------
-// Read the current search options before dispatching a query.
-// -----------------------------------------------------------------------------
+// Read the GTK controls on the main thread before passing the options to a worker.
 DnfBackendSearchOptions package_query_view_search_options(const PackageQueryView &view);
 
-// -----------------------------------------------------------------------------
-// Manage search terms and the corresponding history rows.
-// -----------------------------------------------------------------------------
+// Ignore empty or repeated search terms without changing the order of existing history rows.
 void package_query_view_add_history(PackageQueryView &view, const std::string &term);
 void package_query_view_clear_history(PackageQueryView &view);
 std::string package_query_view_history_term(GtkListBoxRow *row);
