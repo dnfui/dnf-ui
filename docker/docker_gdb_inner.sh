@@ -9,7 +9,8 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 export DNFUI_MESON_BUILD_ROOT="/tmp/dnfui-build"
 BUILD_DIR="$("$PROJECT_ROOT/utils/meson_build.sh" build-dir)"
 APP_BIN="$BUILD_DIR/src/dnfui"
-STARTED_SYSTEM_BUS_PID=""
+# shellcheck disable=SC1091
+. "$PROJECT_ROOT/docker/system_bus.sh"
 
 echo "*** Building app for GDB ***"
 "$PROJECT_ROOT/utils/meson_build.sh" app
@@ -24,24 +25,6 @@ if [ ! -x "$APP_BIN" ]; then
   echo "*** Missing runtime file: $APP_BIN ***" >&2
   exit 1
 fi
-
-start_system_bus() {
-  mkdir -p /run/dbus
-
-  if [ -S /run/dbus/system_bus_socket ]; then
-    return
-  fi
-
-  rm -f /run/dbus/pid
-  STARTED_SYSTEM_BUS_PID="$(dbus-daemon --system --fork --print-pid=1)"
-}
-
-stop_system_bus() {
-  if [ -n "$STARTED_SYSTEM_BUS_PID" ]; then
-    kill "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-    wait "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-  fi
-}
 
 echo "*** Starting system bus for dnf5daemon Docker GDB testing ***"
 start_system_bus

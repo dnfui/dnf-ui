@@ -5,25 +5,8 @@ PROJECT_ROOT="/workspace"
 export DNFUI_MESON_BUILD_ROOT="${DNFUI_MESON_BUILD_ROOT:-/tmp/dnfui-build}"
 BUILD_DIR="$("$PROJECT_ROOT/utils/meson_build.sh" build-dir)"
 CLI_BIN="$BUILD_DIR/src/dnfui-backend-cli"
-STARTED_SYSTEM_BUS_PID=""
-
-start_system_bus() {
-  mkdir -p /run/dbus
-
-  if [ -S /run/dbus/system_bus_socket ]; then
-    return
-  fi
-
-  rm -f /run/dbus/pid
-  STARTED_SYSTEM_BUS_PID="$(dbus-daemon --system --fork --print-pid=1)"
-}
-
-stop_system_bus() {
-  if [ -n "$STARTED_SYSTEM_BUS_PID" ]; then
-    kill "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-    wait "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-  fi
-}
+# shellcheck disable=SC1091
+. "$PROJECT_ROOT/docker/system_bus.sh"
 
 echo "*** Building backend CLI ***"
 "$PROJECT_ROOT/utils/meson_build.sh" backend-cli

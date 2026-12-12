@@ -10,7 +10,8 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 export DNFUI_MESON_BUILD_ROOT="${DNFUI_MESON_BUILD_ROOT:-/tmp/dnfui-build}"
 BUILD_DIR="$("$PROJECT_ROOT/utils/meson_build.sh" build-dir)"
 TEST_BIN="$BUILD_DIR/test/dnfui-tests"
-STARTED_SYSTEM_BUS_PID=""
+# shellcheck disable=SC1091
+. "$PROJECT_ROOT/docker/system_bus.sh"
 INSTALL_SPEC="${DNFUI_TEST_DNF5DAEMON_INSTALL_SPEC:-cowsay}"
 INSTALL_NAME="${DNFUI_TEST_DNF5DAEMON_INSTALL_NAME:-$INSTALL_SPEC}"
 REPOSITORY_CLIENT_TEST_REPO_ID="${DNFUI_TEST_REPOSITORY_CLIENT_REPO_ID:-dnfui-repository-client-test}"
@@ -20,24 +21,6 @@ API_TEST_OLD_VERSION="1.0"
 API_TEST_NEW_VERSION="2.0"
 API_TEST_REPO_FILE="/etc/yum.repos.d/$API_TEST_PACKAGE.repo"
 API_TEST_ROOT=""
-
-start_system_bus() {
-  mkdir -p /run/dbus
-
-  if [ -S /run/dbus/system_bus_socket ]; then
-    return
-  fi
-
-  rm -f /run/dbus/pid
-  STARTED_SYSTEM_BUS_PID="$(dbus-daemon --system --fork --print-pid=1)"
-}
-
-stop_system_bus() {
-  if [ -n "$STARTED_SYSTEM_BUS_PID" ]; then
-    kill "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-    wait "$STARTED_SYSTEM_BUS_PID" >/dev/null 2>&1 || true
-  fi
-}
 
 remove_test_package() {
   dnf5 -y remove "$INSTALL_SPEC" >/dev/null 2>&1 || true
