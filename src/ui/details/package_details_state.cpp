@@ -23,9 +23,6 @@ PackageDetailsRequestState::clear_package_ids()
   clear_loaded_nevras();
 }
 
-// -----------------------------------------------------------------------------
-// Reset the details panel after repopulating the main package view.
-// -----------------------------------------------------------------------------
 void
 package_details_reset_details_view(PackageDetailsRequestState &requests, PackageDetailsView &view)
 {
@@ -37,9 +34,6 @@ package_details_reset_details_view(PackageDetailsRequestState &requests, Package
   gtk_text_buffer_set_text(view.changelog_buffer, _("Select a package to view its changelog."), -1);
 }
 
-// -----------------------------------------------------------------------------
-// Clear selection-specific presentation but keep the displayed text.
-// -----------------------------------------------------------------------------
 void
 package_details_clear_selected_package_state(PackageDetailsRequestState &requests, PackageDetailsView &view)
 {
@@ -49,22 +43,17 @@ package_details_clear_selected_package_state(PackageDetailsRequestState &request
   package_details_view_set_status_text(view, nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Cancel a request and release the reference held by the controller.
-// -----------------------------------------------------------------------------
 static void
 cancel_request(GCancellable *&cancellable)
 {
   if (cancellable) {
+    // The task keeps its own reference until it finishes.
     g_cancellable_cancel(cancellable);
     g_object_unref(cancellable);
     cancellable = nullptr;
   }
 }
 
-// -----------------------------------------------------------------------------
-// Stop active details requests without changing the worker completion count.
-// -----------------------------------------------------------------------------
 void
 package_details_cancel_active_load(PackageDetailsRequestState &requests)
 {

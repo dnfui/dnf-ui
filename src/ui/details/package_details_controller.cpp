@@ -21,9 +21,7 @@
 #include <string>
 #include <vector>
 
-// Task data for one package details load.
-// Snapshot generation at dispatch time.
-// Outdated results can be dropped after a Base rebuild.
+// The worker owns its query data. The completion callback rejects results from an older metadata generation.
 struct InfoTaskData {
   std::string selected_nevra;
   std::string details_query_nevra;
@@ -34,15 +32,12 @@ struct InfoTaskData {
   PackageInfoPresentation info;
 };
 
-// Details tabs that load only after the user opens them.
 enum class DeferredDetailsPage {
   FILES,
   DEPENDENCIES,
   CHANGELOG,
 };
 
-// Task data for one deferred details load.
-// The selected NEVRA and generation are checked before the result is shown.
 struct DeferredDetailsTaskData {
   std::string selected_nevra;
   std::string details_query_nevra;
@@ -55,8 +50,8 @@ struct DeferredDetailsTaskData {
   std::vector<int> heading_offsets;
 };
 
-// Request state used by one deferred details tab.
 struct DeferredDetailsUiState {
+  // Borrow the controller's request fields so each tab retains its own load and cancellation state.
   std::string *loaded_nevra = nullptr;
   GCancellable **cancellable = nullptr;
   const char *loading_text = nullptr;
@@ -65,27 +60,18 @@ struct DeferredDetailsUiState {
 
 static void load_visible_package_details_page(MainWindowUiState *widgets, GtkStack *stack);
 
-// -----------------------------------------------------------------------------
-// Free data owned by one package details task.
-// -----------------------------------------------------------------------------
 static void
 info_task_data_free(gpointer p)
 {
   delete static_cast<InfoTaskData *>(p);
 }
 
-// -----------------------------------------------------------------------------
-// Free data owned by one deferred details task.
-// -----------------------------------------------------------------------------
 static void
 deferred_details_task_data_free(gpointer p)
 {
   delete static_cast<DeferredDetailsTaskData *>(p);
 }
 
-// -----------------------------------------------------------------------------
-// Return the request state owned by one deferred details tab.
-// -----------------------------------------------------------------------------
 static DeferredDetailsUiState
 deferred_details_ui_state(PackageDetailsRequestState &requests, DeferredDetailsPage page)
 {
@@ -110,9 +96,6 @@ deferred_details_ui_state(PackageDetailsRequestState &requests, DeferredDetailsP
   return {};
 }
 
-// -----------------------------------------------------------------------------
-// Return the NEVRA used to load one deferred details tab.
-// -----------------------------------------------------------------------------
 static const std::string &
 deferred_details_query_nevra(const PackageDetailsRequestState &requests, DeferredDetailsPage page)
 {
@@ -123,29 +106,21 @@ deferred_details_query_nevra(const PackageDetailsRequestState &requests, Deferre
   return requests.details_query_nevra;
 }
 
-// -----------------------------------------------------------------------------
-// Complete the package details task when the user cancels the current request.
-// -----------------------------------------------------------------------------
 static void
 return_package_details_task_cancelled(GTask *task)
 {
   g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Package details load was cancelled."));
 }
 
-// -----------------------------------------------------------------------------
-// Count the details worker before starting it and cancel any scheduled Base release.
-// -----------------------------------------------------------------------------
 static void
 package_details_start_worker(GTask *task, MainWindowUiState *widgets, GTaskThreadFunc worker)
 {
+  // A new detail query may need the metadata that Clear was about to release.
   widgets->query_state.cancel_clear_base_release();
   ++widgets->query_state.active_details_requests;
   g_task_run_in_thread(task, worker);
 }
 
-// -----------------------------------------------------------------------------
-// Record worker completion before deciding whether its result can update the window.
-// -----------------------------------------------------------------------------
 static void
 package_details_finish_worker(MainWindowUiState *widgets)
 {
@@ -155,12 +130,10 @@ package_details_finish_worker(MainWindowUiState *widgets)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Release the controller's cancellable only if it belongs to the completed task.
-// -----------------------------------------------------------------------------
 static void
 release_completed_details_request(GTask *task, GCancellable **current)
 {
+  // An older task may finish after a replacement request has already stored its cancellable.
   GCancellable *c = g_task_get_cancellable(task);
   if (c && current && *current == c) {
     g_object_unref(*current);
@@ -168,9 +141,6 @@ release_completed_details_request(GTask *task, GCancellable **current)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Replace text in a details panel buffer.
-// -----------------------------------------------------------------------------
 static void
 set_details_text(GtkTextBuffer *buffer, const char *text)
 {
@@ -181,9 +151,6 @@ set_details_text(GtkTextBuffer *buffer, const char *text)
   gtk_text_buffer_set_text(buffer, text ? text : "", -1);
 }
 
-// -----------------------------------------------------------------------------
-// Replace the content of one deferred details tab.
-// -----------------------------------------------------------------------------
 static void
 set_deferred_details_text(PackageDetailsView &view, DeferredDetailsPage page, const char *text)
 {
@@ -200,9 +167,6 @@ set_deferred_details_text(PackageDetailsView &view, DeferredDetailsPage page, co
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the Status text for the selected row and current pending actions.
-// -----------------------------------------------------------------------------
 static const char *
 selected_package_status_text(MainWindowUiState *widgets,
                              const PackageTableRow &selected,
@@ -231,14 +195,12 @@ selected_package_status_text(MainWindowUiState *widgets,
   return package_table_status_text_for_resolved_row(selected, action_rows, exact_available_rows);
 }
 
-// -----------------------------------------------------------------------------
-// Return the package version context used by the details tabs.
-// -----------------------------------------------------------------------------
 static PackageDetailsContext
 package_details_context_for_selection(const MainWindowUiState *widgets,
                                       const PackageTableRow &selected,
                                       const InstalledPackageResolution &resolution)
 {
+  // Daemon upgrade rows and compact update rows describe the installed package, not just the available version.
   if (selected.upgrade_target()) {
     return PackageDetailsContext::INSTALLED_CONTEXT;
   }
@@ -256,9 +218,6 @@ package_details_context_for_selection(const MainWindowUiState *widgets,
   return PackageDetailsContext::SELECTED_VERSION;
 }
 
-// -----------------------------------------------------------------------------
-// Return the visible update candidate that should be shown for this selected row.
-// -----------------------------------------------------------------------------
 static std::optional<PackageRow>
 package_details_upgrade_override_for_selection(const PackageTableRow &selected,
                                                const InstalledPackageResolution &resolution)
@@ -275,6 +234,7 @@ package_details_upgrade_override_for_selection(const PackageTableRow &selected,
     return std::nullopt;
   }
 
+  // Let the backend find the newest candidate normally. Supply an override when the row has another candidate.
   if (candidate->is_newest_available) {
     return std::nullopt;
   }
@@ -290,9 +250,6 @@ package_details_upgrade_override_for_selection(const PackageTableRow &selected,
   return update_row;
 }
 
-// -----------------------------------------------------------------------------
-// Update the details badge from the resolved selection.
-// -----------------------------------------------------------------------------
 void
 package_details_update_selected_status(MainWindowUiState *widgets,
                                        const PackageTableRow &selected,
@@ -300,6 +257,7 @@ package_details_update_selected_status(MainWindowUiState *widgets,
 {
   std::optional<PendingAction::Type> pending_action;
   const char *status_text = selected_package_status_text(widgets, selected, action_rows, pending_action);
+  // Show the details badge only when the Status column is hidden, rather than displaying the same status twice.
   if (package_table_column_is_visible(&widgets->table, PackageColumnKind::STATUS)) {
     package_details_view_set_status_text(widgets->results.details, nullptr);
   } else {
@@ -315,9 +273,6 @@ package_details_update_selected_status(MainWindowUiState *widgets,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Load package detail text on a worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -352,14 +307,12 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Update the details panel after package text has loaded.
-// -----------------------------------------------------------------------------
 static void
 on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  // Cancelled workers may still use backend metadata, so record their completion before discarding their results.
   package_details_finish_worker(widgets);
   if (widgets_task_should_skip_completion(task, widgets)) {
     return;
@@ -399,9 +352,6 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
   }
 }
 
-// -----------------------------------------------------------------------------
-// Load text for one deferred details tab on a worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -415,7 +365,7 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
     switch (td->page) {
     case DeferredDetailsPage::FILES:
       DNFUI_TRACE("Package file list load start nevra=%s", td->details_query_nevra.c_str());
-      // NOTE: Load every file path because the list view copies one selected path at a time.
+      // Load every path because the Files tab copies individual paths rather than the whole list at once.
       td->text =
           dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context, 0, &td->file_paths);
       DNFUI_TRACE("Package file list loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
@@ -446,14 +396,12 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show deferred text if it still belongs to the selected package.
-// -----------------------------------------------------------------------------
 static void
 on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
   GTask *task = G_TASK(res);
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+  // Cancelled workers may still use backend metadata, so record their completion before discarding their results.
   package_details_finish_worker(widgets);
   if (widgets_task_should_skip_completion(task, widgets)) {
     return;
@@ -499,12 +447,10 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   }
 }
 
-// -----------------------------------------------------------------------------
-// Start loading one deferred tab for the selected package if it needs data.
-// -----------------------------------------------------------------------------
 static void
 load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPage page)
 {
+  // Start deferred tabs only after the main information request has completed.
   if (!widgets || widgets->results.selected_nevra.empty() || widgets->details_requests.package_details_cancellable) {
     return;
   }
@@ -547,9 +493,6 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Load deferred content for the currently visible details tab.
-// -----------------------------------------------------------------------------
 static void
 load_visible_package_details_page(MainWindowUiState *widgets, GtkStack *stack)
 {
@@ -563,9 +506,6 @@ load_visible_package_details_page(MainWindowUiState *widgets, GtkStack *stack)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Start the async package details load for the newly selected package row.
-// -----------------------------------------------------------------------------
 void
 package_details_load_selected_package_info(MainWindowUiState *widgets,
                                            const PackageTableRow &selected,
@@ -580,6 +520,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   PackageDetailsContext details_context = package_details_context_for_selection(widgets, selected, selected_resolution);
   std::optional<PackageRow> upgrade_row_override =
       package_details_upgrade_override_for_selection(selected, selected_resolution);
+  // For a daemon upgrade, describe the installed package but load the changelog of the target version.
   const DaemonUpgradeTarget *target = selected.upgrade_target();
   if (target && !target->nevra.empty()) {
     changelog_query_nevra = target->nevra;
@@ -612,16 +553,12 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   td->generation = BaseManager::instance().current_generation();
   g_task_set_task_data(task, td, info_task_data_free);
 
-  // Run background task to fetch metadata using dnf_backend
   package_details_start_worker(task, widgets, on_package_details_task);
 
   g_object_unref(task);
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Load deferred details content when the user opens that tab.
-// -----------------------------------------------------------------------------
 void
 package_details_on_details_page_changed(GtkStack *stack, GParamSpec *, gpointer user_data)
 {
