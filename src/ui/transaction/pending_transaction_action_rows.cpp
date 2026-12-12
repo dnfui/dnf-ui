@@ -48,13 +48,7 @@ upgrade_name_spec(std::string name)
 void
 remove_pending_action_by_nevra(std::vector<PendingAction> &actions, const std::string &nevra)
 {
-  for (size_t i = 0; i < actions.size();) {
-    if (actions[i].nevra == nevra) {
-      actions.erase(actions.begin() + i);
-      continue;
-    }
-    ++i;
-  }
+  std::erase_if(actions, [&nevra](const PendingAction &candidate) { return candidate.nevra == nevra; });
 }
 
 // -----------------------------------------------------------------------------
@@ -85,17 +79,13 @@ remove_pending_install_side_actions(std::vector<PendingAction> &actions,
     return;
   }
 
-  for (size_t i = 0; i < actions.size();) {
-    if (actions[i].is_install_side() && pending_actions_match_package(actions[i], action)) {
-      if (keep_other_installonly_installs && actions[i].type == PendingAction::INSTALL && actions[i].installonly) {
-        ++i;
-        continue;
-      }
-      actions.erase(actions.begin() + i);
-      continue;
+  std::erase_if(actions, [&action, keep_other_installonly_installs](const PendingAction &candidate) {
+    if (!candidate.is_install_side() || !pending_actions_match_package(candidate, action)) {
+      return false;
     }
-    ++i;
-  }
+
+    return !(keep_other_installonly_installs && candidate.type == PendingAction::INSTALL && candidate.installonly);
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -108,13 +98,9 @@ remove_pending_installed_side_actions(std::vector<PendingAction> &actions, const
     return;
   }
 
-  for (size_t i = 0; i < actions.size();) {
-    if (actions[i].is_installed_side() && pending_actions_match_package(actions[i], action)) {
-      actions.erase(actions.begin() + i);
-      continue;
-    }
-    ++i;
-  }
+  std::erase_if(actions, [&action](const PendingAction &candidate) {
+    return candidate.is_installed_side() && pending_actions_match_package(candidate, action);
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -127,14 +113,10 @@ remove_pending_upgrade_by_transaction_spec(std::vector<PendingAction> &actions, 
     return;
   }
 
-  for (size_t i = 0; i < actions.size();) {
-    if (actions[i].type == PendingAction::UPGRADE && actions[i].package_key.empty() &&
-        actions[i].transaction_spec == transaction_spec) {
-      actions.erase(actions.begin() + i);
-      continue;
-    }
-    ++i;
-  }
+  std::erase_if(actions, [&transaction_spec](const PendingAction &candidate) {
+    return candidate.type == PendingAction::UPGRADE && candidate.package_key.empty() &&
+        candidate.transaction_spec == transaction_spec;
+  });
 }
 
 // -----------------------------------------------------------------------------
