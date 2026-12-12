@@ -158,7 +158,8 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
   GError *error = nullptr;
   GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
   if (!file) {
-    if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+    if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) &&
+        !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)) {
       set_export_status(widgets, error->message, "red");
     }
     g_clear_error(&error);
