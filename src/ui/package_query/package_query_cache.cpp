@@ -180,7 +180,7 @@ package_query_cache_store(const std::string &key,
   }
 
   auto &entries = package_query_cache_entries_locked(key);
-  entries[key] =
-      CachedSearchResults { generation, cache_epoch, ++g_search_cache.use_counter, packages, cached_metadata };
+  entries.insert_or_assign(
+      key, CachedSearchResults { generation, cache_epoch, ++g_search_cache.use_counter, packages, cached_metadata });
   package_query_cache_prune_locked(entries);
 }

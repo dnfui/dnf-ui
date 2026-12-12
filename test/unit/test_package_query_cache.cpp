@@ -89,6 +89,29 @@ TEST_CASE("Package query cache returns rows for matching key and generation")
 }
 
 // -----------------------------------------------------------------------------
+// Verify that storing the same key replaces its previous result.
+// -----------------------------------------------------------------------------
+TEST_CASE("Package query cache replaces existing entries")
+{
+  package_query_cache_clear();
+  const uint64_t cache_epoch = package_query_cache_current_epoch();
+
+  const std::string key = "name:contains:demo";
+  const std::vector<PackageRow> old_rows = { make_cache_row("demo-1-1.x86_64", "demo") };
+  const std::vector<PackageRow> new_rows = { make_cache_row("demo-2-1.x86_64", "demo") };
+  std::vector<PackageRow> loaded;
+  bool cached_metadata = true;
+
+  package_query_cache_store(key, 7, cache_epoch, old_rows, true);
+  package_query_cache_store(key, 8, cache_epoch, new_rows, false);
+
+  REQUIRE(package_query_cache_lookup(key, 8, cache_epoch, loaded, &cached_metadata));
+  REQUIRE(loaded.size() == 1);
+  REQUIRE(loaded[0].nevra == "demo-2-1.x86_64");
+  REQUIRE_FALSE(cached_metadata);
+}
+
+// -----------------------------------------------------------------------------
 // Verify that stale generation lookups are rejected and removed from cache.
 // -----------------------------------------------------------------------------
 TEST_CASE("Package query cache rejects and removes stale generations")
