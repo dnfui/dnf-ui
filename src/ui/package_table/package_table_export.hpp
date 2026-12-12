@@ -10,7 +10,4 @@
 
 struct MainWindowUiState;
 
-// -----------------------------------------------------------------------------
-// Export the current package table to a user-selected CSV file.
-// -----------------------------------------------------------------------------
 void package_table_export_visible_rows_to_csv(MainWindowUiState *widgets, GtkWindow *parent);

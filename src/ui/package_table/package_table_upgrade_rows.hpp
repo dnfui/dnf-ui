@@ -9,9 +9,7 @@
 
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Build rows from an accepted daemon snapshot and optional exact-version metadata.
-// The caller handles snapshot publication and checks that its status is READY.
-// -----------------------------------------------------------------------------
+// The caller publishes the daemon snapshot and checks that its status is READY before building rows.
+// Returned rows own their package data and daemon context independently of both inputs.
 std::vector<PackageTableRow> package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
                                                                     const std::vector<PackageRow> &metadata_rows);

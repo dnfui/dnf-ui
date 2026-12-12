@@ -9,11 +9,6 @@
 #include <string_view>
 #include <utility>
 
-// -----------------------------------------------------------------------------
-// Build a basic package row from one daemon upgrade target.
-// libdnf5 may add display metadata later. dnf5daemon decides whether this row
-// appears in List Upgradable.
-// -----------------------------------------------------------------------------
 static PackageRow
 package_row_from_daemon_upgrade_target(const DaemonUpgradeTarget &target)
 {
@@ -29,14 +24,11 @@ package_row_from_daemon_upgrade_target(const DaemonUpgradeTarget &target)
   return row;
 }
 
-// -----------------------------------------------------------------------------
-// Build table rows from one complete daemon upgrade snapshot and optional metadata.
-// Missing metadata does not hide daemon-reported upgrades.
-// -----------------------------------------------------------------------------
 std::vector<PackageTableRow>
 package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
                                        const std::vector<PackageRow> &metadata_rows)
 {
+  // Borrow keys and rows from metadata_rows only while building the result. Keep the first match for each NEVRA.
   std::map<std::string_view, const PackageRow *> metadata_by_nevra;
   for (const auto &row : metadata_rows) {
     metadata_by_nevra.emplace(row.nevra, &row);
@@ -44,12 +36,15 @@ package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
 
   std::vector<PackageTableRow> rows;
   rows.reserve(snapshot.targets_by_name_arch.size());
+  // Only daemon targets determine which packages appear in List Upgradable.
+  // Missing metadata must not hide an upgrade, and metadata for a different version must not be used.
   for (const auto &[key, target] : snapshot.targets_by_name_arch) {
     const std::string &nevra = target.nevra.empty() ? target.full_nevra : target.nevra;
     auto metadata = metadata_by_nevra.find(nevra);
     PackageRow row =
         metadata != metadata_by_nevra.end() ? *metadata->second : package_row_from_daemon_upgrade_target(target);
 
+    // Retain the daemon target and generation separately from the display metadata for later action validation.
     rows.push_back({
         .row = std::move(row),
         .daemon_upgrade = std::make_shared<DaemonUpgradeRowContext>(DaemonUpgradeRowContext {

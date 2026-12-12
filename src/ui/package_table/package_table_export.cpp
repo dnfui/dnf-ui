@@ -19,14 +19,13 @@
 namespace {
 
 struct ExportDialogData {
+  // Keep the window state alive for the dialog and save callbacks, not the widgets themselves.
   std::shared_ptr<MainWindowUiState> widgets;
   std::string csv;
   GApplication *application = nullptr;
 };
 
-// -----------------------------------------------------------------------------
-// Update export status only while the main window widgets are still alive.
-// -----------------------------------------------------------------------------
+// The window may have been destroyed while the file dialog or save was open.
 void
 set_export_status(MainWindowUiState *widgets, const char *message, const char *color_class)
 {
@@ -37,9 +36,6 @@ set_export_status(MainWindowUiState *widgets, const char *message, const char *c
   ui_helpers_set_status(widgets->query.status_label, message, color_class);
 }
 
-// -----------------------------------------------------------------------------
-// Return visible columns in table order.
-// -----------------------------------------------------------------------------
 std::vector<const PackageTableColumnDefinition *>
 visible_export_columns()
 {
@@ -55,9 +51,6 @@ visible_export_columns()
   return columns;
 }
 
-// -----------------------------------------------------------------------------
-// Build CSV text from the current GTK table model.
-// -----------------------------------------------------------------------------
 bool
 build_visible_table_csv(MainWindowUiState *widgets, std::string &csv_out)
 {
@@ -76,6 +69,7 @@ build_visible_table_csv(MainWindowUiState *widgets, std::string &csv_out)
     return false;
   }
 
+  // Use the filtered and sorted model so the export follows the displayed rows, including those outside the viewport.
   GListModel *model = G_LIST_MODEL(selection_model);
   guint count = g_list_model_get_n_items(model);
   if (count == 0) {
@@ -118,9 +112,6 @@ build_visible_table_csv(MainWindowUiState *widgets, std::string &csv_out)
   return wrote_row;
 }
 
-// -----------------------------------------------------------------------------
-// Report the result after the CSV file has been saved.
-// -----------------------------------------------------------------------------
 void
 on_export_save_finished(GObject *source, GAsyncResult *result, gpointer user_data)
 {
@@ -142,9 +133,6 @@ on_export_save_finished(GObject *source, GAsyncResult *result, gpointer user_dat
   delete data;
 }
 
-// -----------------------------------------------------------------------------
-// Save the prepared CSV text to the selected file.
-// -----------------------------------------------------------------------------
 void
 on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_data)
 {
@@ -158,6 +146,7 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
   GError *error = nullptr;
   GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
   if (!file) {
+    // Closing the file dialog without saving is not an export error.
     if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) &&
         !g_error_matches(error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED)) {
       set_export_status(widgets, error->message, "red");
@@ -167,10 +156,11 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
     return;
   }
 
-  // Keep the CSV buffer and application alive until the save callback finishes.
+  // Keep the application running even if the last window closes during the save.
   if (data->application) {
     g_application_hold(data->application);
   }
+  // The save callback deletes data because GIO needs the CSV buffer until the write completes.
   g_file_replace_contents_async(file,
                                 data->csv.c_str(),
                                 data->csv.size(),
@@ -185,17 +175,16 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
 
 }
 
-// -----------------------------------------------------------------------------
-// Export the current package table to a user-selected CSV file.
-// -----------------------------------------------------------------------------
 void
 package_table_export_visible_rows_to_csv(MainWindowUiState *widgets, GtkWindow *parent)
 {
+  // Export only after incremental filtering finishes so no matching rows are missed.
   if (widgets && package_table_quick_filter_is_pending(&widgets->table)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for package filtering to finish."), "blue");
     return;
   }
 
+  // Capture the current table before opening the dialog so later table changes do not affect the export.
   std::string csv;
   if (!build_visible_table_csv(widgets, csv)) {
     if (widgets) {
