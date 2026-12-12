@@ -19,9 +19,6 @@
 
 static void update_package_cell_status(GtkWidget *cell, PackageTableView *table, const PackageTableRow &row);
 
-// -----------------------------------------------------------------------------
-// Report the selected row or the loss of selection to the window.
-// -----------------------------------------------------------------------------
 static void
 notify_selection_changed(PackageTableView *table, const PackageTableRow *selected)
 {
@@ -30,9 +27,6 @@ notify_selection_changed(PackageTableView *table, const PackageTableRow *selecte
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the current column view, or nullptr when no package table is shown.
-// -----------------------------------------------------------------------------
 static GtkColumnView *
 package_table_get_column_view(PackageTableView *table)
 {
@@ -48,9 +42,6 @@ package_table_get_column_view(PackageTableView *table)
   return GTK_COLUMN_VIEW(child);
 }
 
-// -----------------------------------------------------------------------------
-// Return the single selection model attached to the column view.
-// -----------------------------------------------------------------------------
 static GtkSingleSelection *
 package_table_get_selection(GtkColumnView *view)
 {
@@ -66,9 +57,6 @@ package_table_get_selection(GtkColumnView *view)
   return GTK_SINGLE_SELECTION(model);
 }
 
-// -----------------------------------------------------------------------------
-// Return the filter model attached to the current package table.
-// -----------------------------------------------------------------------------
 static GtkFilterListModel *
 package_table_get_filter_model(GtkColumnView *view)
 {
@@ -81,9 +69,6 @@ package_table_get_filter_model(GtkColumnView *view)
   return GTK_FILTER_LIST_MODEL(gtk_sort_list_model_get_model(sort_model));
 }
 
-// -----------------------------------------------------------------------------
-// Return true while the package filter is still processing results.
-// -----------------------------------------------------------------------------
 bool
 package_table_quick_filter_is_pending(PackageTableView *table)
 {
@@ -91,9 +76,6 @@ package_table_quick_filter_is_pending(PackageTableView *table)
   return model && gtk_filter_list_model_get_pending(model) > 0;
 }
 
-// -----------------------------------------------------------------------------
-// Update the count of packages shown by the filter.
-// -----------------------------------------------------------------------------
 static void
 update_quick_filter_count(PackageTableView *table)
 {
@@ -128,9 +110,7 @@ on_quick_filter_pending_changed(GObject *, GParamSpec *, gpointer user_data)
   update_quick_filter_count(static_cast<PackageTableView *>(user_data));
 }
 
-// -----------------------------------------------------------------------------
-// Match package names and summaries without another backend query.
-// -----------------------------------------------------------------------------
+// Filter the loaded rows without querying the backend again.
 static gboolean
 quick_filter_matches(gpointer object, gpointer user_data)
 {
@@ -140,9 +120,6 @@ quick_filter_matches(gpointer object, gpointer user_data)
   return item && package_table_quick_filter_matches(item->row, text);
 }
 
-// -----------------------------------------------------------------------------
-// Apply the local filter when the entry text changes.
-// -----------------------------------------------------------------------------
 void
 package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
 {
@@ -169,9 +146,7 @@ package_table_on_quick_filter_changed(GtkEditable *editable, gpointer user_data)
   update_quick_filter_count(table);
 }
 
-// -----------------------------------------------------------------------------
-// Clearing the quick filter also restores all package rows.
-// -----------------------------------------------------------------------------
+// Closing the filter bar must restore all rows, not leave a hidden filter active.
 void
 package_table_on_quick_filter_mode_changed(GObject *bar, GParamSpec *, gpointer user_data)
 {
@@ -181,9 +156,6 @@ package_table_on_quick_filter_mode_changed(GObject *bar, GParamSpec *, gpointer 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Hide the filter before replacing a package table.
-// -----------------------------------------------------------------------------
 static void
 reset_quick_filter(PackageTableView *table)
 {
@@ -192,9 +164,6 @@ reset_quick_filter(PackageTableView *table)
   gtk_editable_set_text(GTK_EDITABLE(table->quick_filter_entry), "");
 }
 
-// -----------------------------------------------------------------------------
-// Refresh stored package status values without changing the GTK model.
-// -----------------------------------------------------------------------------
 static void
 refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
 {
@@ -203,6 +172,7 @@ refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
     return;
   }
 
+  // Refresh the underlying store so rows hidden by the filter also get the current status.
   GListModel *items_model = gtk_filter_list_model_get_model(filtered_model);
 
   guint n_items = g_list_model_get_n_items(items_model);
@@ -217,9 +187,6 @@ refresh_model_status_values(GtkColumnView *view, PackageTableView *table)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh status cells and pending row colors currently realized by the virtualized view.
-// -----------------------------------------------------------------------------
 static void
 refresh_visible_status_labels(GtkWidget *widget, PackageTableView *table)
 {
@@ -237,9 +204,6 @@ refresh_visible_status_labels(GtkWidget *widget, PackageTableView *table)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Create a neutral chip for a keyboard shortcut.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_shortcut_chip(const char *shortcut)
 {
@@ -249,9 +213,6 @@ create_shortcut_chip(const char *shortcut)
   return label;
 }
 
-// -----------------------------------------------------------------------------
-// Add a shortcut and its description to the legend.
-// -----------------------------------------------------------------------------
 static void
 append_shortcut_row(GtkGrid *grid, int row, GtkWidget *shortcut, const char *description)
 {
@@ -264,9 +225,6 @@ append_shortcut_row(GtkGrid *grid, int row, GtkWidget *shortcut, const char *des
   gtk_grid_attach(grid, label, 1, row, 1, 1);
 }
 
-// -----------------------------------------------------------------------------
-// Build the message shown when the package table has no rows.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_empty_package_view(PackageTableEmptyState state)
 {
@@ -357,9 +315,6 @@ create_empty_package_view(PackageTableEmptyState state)
   return outer;
 }
 
-// -----------------------------------------------------------------------------
-// Return the text label inside a table cell.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 table_cell_label(GtkWidget *cell)
 {
@@ -367,9 +322,6 @@ table_cell_label(GtkWidget *cell)
   return label ? label : cell;
 }
 
-// -----------------------------------------------------------------------------
-// Return the widget that owns the package row state for one table cell.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 table_cell_frame(GtkWidget *cell)
 {
@@ -377,9 +329,6 @@ table_cell_frame(GtkWidget *cell)
   return frame ? frame : cell;
 }
 
-// -----------------------------------------------------------------------------
-// Return the GTK cell wrapper when it exists.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 table_cell_color_target(GtkWidget *cell)
 {
@@ -391,9 +340,7 @@ table_cell_color_target(GtkWidget *cell)
   return parent;
 }
 
-// -----------------------------------------------------------------------------
-// Shade every second row according to its current position in the sorted view.
-// -----------------------------------------------------------------------------
+// Cells are reused as rows move. Base alternating colors on the current list position.
 static void
 update_alternating_row_css(GtkListItem *item)
 {
@@ -412,9 +359,6 @@ update_alternating_row_css(GtkListItem *item)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Remove pending row CSS classes from one table widget.
-// -----------------------------------------------------------------------------
 static void
 clear_pending_row_css(GtkWidget *widget)
 {
@@ -423,9 +367,6 @@ clear_pending_row_css(GtkWidget *widget)
   gtk_widget_remove_css_class(widget, "package-row-pending-remove");
 }
 
-// -----------------------------------------------------------------------------
-// Remove pending row color from one table cell.
-// -----------------------------------------------------------------------------
 static void
 clear_pending_row_css_for_cell(GtkWidget *cell)
 {
@@ -433,9 +374,6 @@ clear_pending_row_css_for_cell(GtkWidget *cell)
   clear_pending_row_css(table_cell_color_target(cell));
 }
 
-// -----------------------------------------------------------------------------
-// Return the pending row CSS class for one package row.
-// -----------------------------------------------------------------------------
 static const char *
 pending_row_css_class(PendingAction::Type action_type)
 {
@@ -456,9 +394,7 @@ pending_row_css_class(PendingAction::Type action_type)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Update the row color and Status badge from the same pending action.
-// -----------------------------------------------------------------------------
+// Use the same pending action for the row color and Status badge so they cannot disagree.
 static void
 update_package_cell_status(GtkWidget *cell, PackageTableView *table, const PackageTableRow &row)
 {
@@ -514,9 +450,6 @@ update_package_cell_status(GtkWidget *cell, PackageTableView *table, const Packa
   package_table_apply_resolved_status_label(cell, context, row, action_rows, text, pending_action);
 }
 
-// -----------------------------------------------------------------------------
-// Build the Status column cell with a symbolic icon and text label.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_status_cell()
 {
@@ -544,9 +477,6 @@ create_status_cell()
   return box;
 }
 
-// -----------------------------------------------------------------------------
-// Select the package row with the requested NEVRA.
-// -----------------------------------------------------------------------------
 static bool
 select_package_table_row(GtkColumnView *view, const std::string &nevra)
 {
@@ -576,9 +506,6 @@ select_package_table_row(GtkColumnView *view, const std::string &nevra)
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one GTK column belongs to the requested table column kind.
-// -----------------------------------------------------------------------------
 static bool
 package_table_column_has_kind(GtkColumnViewColumn *column, PackageColumnKind kind)
 {
@@ -591,10 +518,7 @@ package_table_column_has_kind(GtkColumnViewColumn *column, PackageColumnKind kin
   return column_kind == kind;
 }
 
-// -----------------------------------------------------------------------------
-// Return the preferred visible sort column, or the first visible column.
-// The returned column keeps a reference for the caller.
-// -----------------------------------------------------------------------------
+// Prefer the requested column, otherwise use the first visible one. The caller must release the returned reference.
 static GtkColumnViewColumn *
 package_table_find_visible_sort_column(GtkColumnView *view, PackageColumnKind preferred_kind)
 {
@@ -631,9 +555,7 @@ package_table_find_visible_sort_column(GtkColumnView *view, PackageColumnKind pr
   return fallback;
 }
 
-// -----------------------------------------------------------------------------
-// Move sorting away from a hidden column.
-// -----------------------------------------------------------------------------
+// Keep the active sort column visible so the user can see and change the sort order.
 static void
 package_table_ensure_sort_column_visible(GtkColumnView *view)
 {
@@ -660,9 +582,6 @@ package_table_ensure_sort_column_visible(GtkColumnView *view)
   g_object_unref(fallback);
 }
 
-// -----------------------------------------------------------------------------
-// Apply saved column visibility to the current table when it exists.
-// -----------------------------------------------------------------------------
 static void
 package_table_apply_column_visibility(GtkColumnView *view)
 {
@@ -692,6 +611,7 @@ package_table_apply_column_visibility(GtkColumnView *view)
 
   package_table_ensure_sort_column_visible(view);
 
+  // If Summary is hidden, let the last visible column fill unused table width.
   if (!has_expanding_visible_column && last_visible_column >= 0) {
     GObject *obj = G_OBJECT(g_list_model_get_item(columns, static_cast<guint>(last_visible_column)));
     gtk_column_view_column_set_expand(GTK_COLUMN_VIEW_COLUMN(obj), TRUE);
@@ -699,9 +619,6 @@ package_table_apply_column_visibility(GtkColumnView *view)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Build one text column for the package table.
-// -----------------------------------------------------------------------------
 static GtkColumnViewColumn *
 create_text_column(PackageTableView *table, const PackageTableColumnDefinition &definition)
 {
@@ -746,7 +663,6 @@ create_text_column(PackageTableView *table, const PackageTableColumnDefinition &
           gtk_widget_add_css_class(label, "package-summary");
         }
 
-        // Right-click opens the same package actions as the main buttons.
         GtkGesture *context_click = gtk_gesture_click_new();
         gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(context_click), GDK_BUTTON_SECONDARY);
         g_signal_connect(context_click,
@@ -769,6 +685,7 @@ create_text_column(PackageTableView *table, const PackageTableColumnDefinition &
                              return;
                            }
 
+                           // Selection can invoke callbacks, so copy the row before changing it.
                            PackageTableRow selected = *row;
                            if (select_package_table_row(GTK_COLUMN_VIEW(view), selected.row.nevra)) {
                              table->callbacks.context_menu_requested(cell, selected, x, y);
@@ -810,7 +727,7 @@ create_text_column(PackageTableView *table, const PackageTableColumnDefinition &
                        return;
                      }
 
-                     // Store the package row currently bound to this reused table cell.
+                     // Keep the bound row available for right-click actions and status refreshes.
                      PackageTableRow table_row = package_table_row_from_item(*package_item);
                      g_object_set_data_full(
                          G_OBJECT(frame), "package-context-row", new PackageTableRow(table_row), +[](gpointer p) {
@@ -845,9 +762,6 @@ create_text_column(PackageTableView *table, const PackageTableColumnDefinition &
   return column;
 }
 
-// -----------------------------------------------------------------------------
-// Append one package table column and release the caller reference.
-// -----------------------------------------------------------------------------
 static void
 append_package_column(GtkColumnView *view, GtkColumnViewColumn *column)
 {
@@ -855,9 +769,6 @@ append_package_column(GtkColumnView *view, GtkColumnViewColumn *column)
   g_object_unref(column);
 }
 
-// -----------------------------------------------------------------------------
-// Read the current primary package table sort before rebuilding the GTK view.
-// -----------------------------------------------------------------------------
 static bool
 get_package_view_sort_state(PackageTableView *table, PackageColumnKind &out_kind, GtkSortType &out_order)
 {
@@ -882,9 +793,6 @@ get_package_view_sort_state(PackageTableView *table, PackageColumnKind &out_kind
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Reapply the primary package table sort after rebuilding the GTK view.
-// -----------------------------------------------------------------------------
 static void
 restore_package_view_sort_state(GtkColumnView *view, PackageColumnKind kind, GtkSortType order)
 {
@@ -911,9 +819,6 @@ restore_package_view_sort_state(GtkColumnView *view, PackageColumnKind kind, Gtk
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the selected package table row from the current package table.
-// -----------------------------------------------------------------------------
 bool
 package_table_get_selected_package(PackageTableView *table, PackageTableRow &out_pkg)
 {
@@ -933,9 +838,6 @@ package_table_get_selected_package(PackageTableView *table, PackageTableRow &out
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Return all package table rows currently displayed in the package table.
-// -----------------------------------------------------------------------------
 std::vector<PackageTableRow>
 package_table_get_displayed_packages(PackageTableView *table)
 {
@@ -965,9 +867,6 @@ package_table_get_displayed_packages(PackageTableView *table)
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Remove unmarked rows from the underlying store, including rows hidden by the filter.
-// -----------------------------------------------------------------------------
 void
 package_table_remove_unmarked_rows(PackageTableView *table)
 {
@@ -988,7 +887,9 @@ package_table_remove_unmarked_rows(PackageTableView *table)
     gtk_single_selection_set_selected(selection, GTK_INVALID_LIST_POSITION);
   }
 
+  // Remove unmarked rows even when the filter hides them, so they cannot reappear when it is cleared.
   GListModel *model = gtk_filter_list_model_get_model(filtered);
+  // Walk backwards so removing a row does not change the indices still to be visited.
   for (guint index = g_list_model_get_n_items(model); index > 0; --index) {
     GObject *obj = G_OBJECT(g_list_model_get_item(model, index - 1));
     const PackageItem *item = package_item_from_object(obj);
@@ -1002,9 +903,6 @@ package_table_remove_unmarked_rows(PackageTableView *table)
   update_quick_filter_count(table);
 }
 
-// -----------------------------------------------------------------------------
-// Refresh package status text and colors without rebuilding the package table.
-// -----------------------------------------------------------------------------
 void
 package_table_refresh_statuses(PackageTableView *table)
 {
@@ -1013,13 +911,11 @@ package_table_refresh_statuses(PackageTableView *table)
     return;
   }
 
+  // Update stored status for all rows, then repaint the cells GTK has created for the visible rows.
   refresh_model_status_values(view, table);
   refresh_visible_status_labels(GTK_WIDGET(view), table);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one package table column is visible in the current GTK view.
-// -----------------------------------------------------------------------------
 bool
 package_table_column_is_visible(PackageTableView *table, PackageColumnKind kind)
 {
@@ -1043,9 +939,6 @@ package_table_column_is_visible(PackageTableView *table, PackageColumnKind kind)
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Change one package table column setting and update the current table if shown.
-// -----------------------------------------------------------------------------
 PackageTableColumnChangeResult
 package_table_set_column_visible(PackageTableView *table, const char *column_id, bool visible)
 {
@@ -1070,9 +963,6 @@ package_table_set_column_visible(PackageTableView *table, const char *column_id,
   return PackageTableColumnChangeResult::SAVED;
 }
 
-// -----------------------------------------------------------------------------
-// Reset package table columns to their default visibility and update the table.
-// -----------------------------------------------------------------------------
 bool
 package_table_reset_columns_to_default(PackageTableView *table)
 {
@@ -1109,9 +999,10 @@ finish_package_table_view(PackageTableView *table,
   }
   package_table_apply_column_visibility(view);
 
-  // Filter loaded packages before applying the existing column sorting.
+  // Filter before sorting so only matching rows need to be sorted.
   GtkFilterListModel *filtered_model = gtk_filter_list_model_new(nullptr, nullptr);
   gtk_filter_list_model_set_model(filtered_model, G_LIST_MODEL(store));
+  // Process filtering in batches to keep the UI responsive with large package lists.
   gtk_filter_list_model_set_incremental(filtered_model, TRUE);
   g_signal_connect(filtered_model, "items-changed", G_CALLBACK(on_quick_filter_items_changed), table);
   g_signal_connect(filtered_model, "notify::pending", G_CALLBACK(on_quick_filter_pending_changed), table);
@@ -1175,6 +1066,7 @@ finish_package_table_view(PackageTableView *table,
                        return;
                      }
 
+                     // Copy the row before changing selection and running application callbacks.
                      PackageTableRow row = package_table_row_from_item(*item);
                      gtk_single_selection_set_selected(sel, position);
                      g_object_unref(obj);
@@ -1188,13 +1080,12 @@ finish_package_table_view(PackageTableView *table,
   gtk_scrolled_window_set_child(table->list_scroller, GTK_WIDGET(view));
   gtk_search_bar_set_key_capture_widget(table->quick_filter_bar, GTK_WIDGET(view));
 
-  // Update count label
   std::string count_msg = dnfui_i18n_format_count(item_count, "Item: %zu", "Items: %zu");
   gtk_label_set_text(table->count_label, count_msg.c_str());
 
-  // Restore selection when the same package is still present after a refresh.
   bool restored = !restore_nevra.empty() && select_package_table_row(view, restore_nevra);
 
+  // A new table without a selection must also clear the old selection in the window controller.
   if (!restored) {
     notify_selection_changed(table, nullptr);
   }
@@ -1203,11 +1094,6 @@ finish_package_table_view(PackageTableView *table,
   g_object_unref(sel);
 }
 
-// -----------------------------------------------------------------------------
-// Package table population
-// Builds a virtualized GTK4 ColumnView with structured package metadata.
-// Preserves the selected NEVRA across list refreshes when possible.
-// -----------------------------------------------------------------------------
 template <typename Row>
 static void
 fill_package_view(PackageTableView *table,
@@ -1254,18 +1140,11 @@ package_table_fill_package_view(PackageTableView *table,
   fill_package_view(table, std::move(items), restore_nevra, empty_state);
 }
 
-// -----------------------------------------------------------------------------
-// Package table population
-// Builds a virtualized GTK4 ColumnView with structured package metadata.
-// Preserves the selected NEVRA across list refreshes when possible.
-// -----------------------------------------------------------------------------
 void
 package_table_fill_package_view(PackageTableView *table,
                                 std::vector<PackageTableRow> items,
                                 const std::string &restore_nevra,
                                 PackageTableEmptyState empty_state)
 {
-  // Release the old table before allocating the new row model.
-  // Large package lists otherwise keep the old and new row objects alive at the same time.
   fill_package_view(table, std::move(items), restore_nevra, empty_state);
 }
