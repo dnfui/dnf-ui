@@ -61,10 +61,10 @@ repository_apply_run(const std::vector<std::string> &desired_enable_ids,
   }
 
   result.repository_state_loaded = true;
-  result.repositories = current_repositories;
+  result.repositories = std::move(current_repositories);
 
   RepositoryChangePlan plan =
-      repository_apply_plan_changes(current_repositories, desired_enable_ids, desired_disable_ids);
+      repository_apply_plan_changes(result.repositories, desired_enable_ids, desired_disable_ids);
   if (!plan.valid) {
     result.error = plan.error;
     result.sync_needed = true;
