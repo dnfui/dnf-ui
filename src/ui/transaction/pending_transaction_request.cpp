@@ -67,14 +67,12 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
     }
 
     // Only exact installonly installs and installed-side actions may repeat a package identity.
-    auto existing = identity_kinds.find(action.package_key);
-    if (existing != identity_kinds.end()) {
-      if (existing->second != kind || kind == IdentityKind::INSTALL_SIDE) {
+    const auto [entry, inserted] = identity_kinds.try_emplace(action.package_key, kind);
+    if (!inserted) {
+      if (entry->second != kind || kind == IdentityKind::INSTALL_SIDE) {
         error_out = _("Pending package actions contain conflicting package identities.");
         return false;
       }
-    } else {
-      identity_kinds.emplace(action.package_key, kind);
     }
 
     switch (action.type) {
