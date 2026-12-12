@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 // package_table_model.cpp
 // Package row storage for the GTK package table.
-// Wraps PackageRow values in GObjects so the ColumnView can sort and select rows without owning backend data directly.
+// GTK list models require GObjects. Each object owns its package data independently of the backend metadata.
 // -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_view_internal.hpp"
 
@@ -9,9 +9,6 @@
 
 #include <utility>
 
-// -----------------------------------------------------------------------------
-// Return the private key used to store package rows on GTK objects.
-// -----------------------------------------------------------------------------
 static GQuark
 package_row_quark()
 {
@@ -23,9 +20,6 @@ package_row_quark()
   return q;
 }
 
-// -----------------------------------------------------------------------------
-// Return the EVR value used for version-like table sorting.
-// -----------------------------------------------------------------------------
 static PackageTableSortEvr
 sort_evr_from_values(const std::string &epoch, const std::string &version, const std::string &release)
 {
@@ -41,52 +35,36 @@ sort_evr_from_values(const std::string &epoch, const std::string &version, const
   };
 }
 
-// -----------------------------------------------------------------------------
-// Return the EVR value used for sorting one package row.
-// -----------------------------------------------------------------------------
 static PackageTableSortEvr
 sort_evr_from_row(const PackageRow &row)
 {
   return sort_evr_from_values(row.epoch, row.version, row.release);
 }
 
-// -----------------------------------------------------------------------------
-// Return the EVR value used for sorting one daemon upgrade target.
-// -----------------------------------------------------------------------------
 static PackageTableSortEvr
 sort_evr_from_daemon_target(const DaemonUpgradeTarget &target)
 {
   return sort_evr_from_values(target.epoch, target.version, target.release);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current table uses compact package rows.
-// -----------------------------------------------------------------------------
 static bool
 package_table_uses_compact_rows(const PackageTableStatusContext &context)
 {
   return displayed_package_query_uses_compact_rows(context.displayed_query);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current table shows exact available repository rows.
-// -----------------------------------------------------------------------------
 static bool
 package_table_uses_exact_available_rows(const PackageTableStatusContext &context)
 {
   return displayed_package_query_uses_exact_available_rows(context.displayed_query);
 }
 
-// -----------------------------------------------------------------------------
-// Snapshot the visible status text and its sort order for one package row.
-// -----------------------------------------------------------------------------
 void
 package_table_fill_item_status(const PackageTableStatusContext &context,
                                PackageItem &item,
                                const InstalledPackageResolution &resolution)
 {
-  // Keep Status sorting tied to the stable package state so marking a pending
-  // action does not move the row away from the user in the current view.
+  // Sort by package state rather than pending action so marking a package does not move its row.
   PackageInstallState install_state = item.upgrade_target() ? PackageInstallState::UPGRADEABLE : resolution.state;
   item.status_rank = dnf_backend_get_install_state_sort_rank(install_state);
 
@@ -101,7 +79,7 @@ package_table_fill_item_status(const PackageTableStatusContext &context,
   const bool exact_available_rows = package_table_uses_exact_available_rows(context);
   const bool has_pending_actions = !context.pending_actions.empty();
 
-  // Only exact upgrade rows and pending actions need resolved transaction rows.
+  // Avoid resolving transaction actions for every row when the package state alone determines its status text.
   if (!has_pending_actions && (!exact_available_rows || install_state != PackageInstallState::UPGRADEABLE)) {
     item.status_text = package_table_status_text(install_state);
     return;
@@ -125,9 +103,6 @@ package_table_fill_item_status(const PackageTableStatusContext &context,
   item.status_text = package_table_status_text_for_resolved_row(table_row, action_rows, exact_available_rows);
 }
 
-// -----------------------------------------------------------------------------
-// Snapshot display values that depend on installed-package state.
-// -----------------------------------------------------------------------------
 void
 package_table_fill_item_display_values(PackageItem &item,
                                        const InstalledPackageResolution &resolution,
@@ -137,6 +112,7 @@ package_table_fill_item_display_values(PackageItem &item,
   const bool upgradeable = resolution.state == PackageInstallState::UPGRADEABLE;
   const bool project_available_upgrade = compact_view && !resolution.exact_installed && resolution.has_installed_row &&
       upgradeable && item.row.is_newest_available;
+  // In the all-versions view, an available package keeps its own version rather than showing the installed one.
   const bool show_update = upgradeable && (resolution.exact_installed || project_available_upgrade);
 
   if (!upgrade_target && !show_update) {
@@ -155,6 +131,7 @@ package_table_fill_item_display_values(PackageItem &item,
     .update_evr = {},
   };
 
+  // The daemon supplies the update version and repository. Use installed metadata only for the current version.
   if (upgrade_target) {
     if (resolution.has_installed_row) {
       values.version = resolution.installed_row.version;
@@ -162,6 +139,7 @@ package_table_fill_item_display_values(PackageItem &item,
       values.install_size = resolution.installed_row.install_size;
       values.epoch = resolution.installed_row.epoch;
     } else {
+      // Do not display the update version as installed when there is no matching installed row.
       values.version.clear();
       values.release.clear();
       values.install_size.reset();
@@ -177,7 +155,7 @@ package_table_fill_item_display_values(PackageItem &item,
   }
 
   if (project_available_upgrade) {
-    // The table column is named Version, so keep it aligned with the Details tab Version field.
+    // Show the installed version in both the table and Details, even if the row represents the available update.
     values.version = resolution.installed_row.version;
     values.release = resolution.installed_row.release;
     values.install_size = resolution.installed_row.install_size;
@@ -209,18 +187,12 @@ package_table_fill_item_display_values(PackageItem &item,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Wrap one package row in a GObject so GTK list models can sort and select it.
-// -----------------------------------------------------------------------------
 GObject *
 make_package_object(const PackageTableStatusContext &context, PackageRow row)
 {
   return make_package_object(context, PackageTableRow { .row = std::move(row), .daemon_upgrade = {} });
 }
 
-// -----------------------------------------------------------------------------
-// Wrap one package row in a GObject so the ColumnView can sort and select rows without owning backend data directly.
-// -----------------------------------------------------------------------------
 GObject *
 make_package_object(const PackageTableStatusContext &context, PackageTableRow row)
 {
@@ -236,9 +208,6 @@ make_package_object(const PackageTableStatusContext &context, PackageTableRow ro
   return obj;
 }
 
-// -----------------------------------------------------------------------------
-// Match package names and summaries against case-folded filter text.
-// -----------------------------------------------------------------------------
 bool
 package_table_quick_filter_matches(const PackageRow &row, const char *folded_text)
 {
@@ -259,9 +228,6 @@ package_table_quick_filter_matches(const PackageRow &row, const char *folded_tex
   return matches;
 }
 
-// -----------------------------------------------------------------------------
-// Read the sortable package wrapper stored on a GTK list item.
-// -----------------------------------------------------------------------------
 const PackageItem *
 package_item_from_object(GObject *obj)
 {
@@ -272,9 +238,6 @@ package_item_from_object(GObject *obj)
   return static_cast<const PackageItem *>(g_object_get_qdata(obj, package_row_quark()));
 }
 
-// -----------------------------------------------------------------------------
-// Read the mutable package wrapper stored on a GTK list item.
-// -----------------------------------------------------------------------------
 PackageItem *
 mutable_package_item_from_object(GObject *obj)
 {
@@ -285,9 +248,6 @@ mutable_package_item_from_object(GObject *obj)
   return static_cast<PackageItem *>(g_object_get_qdata(obj, package_row_quark()));
 }
 
-// -----------------------------------------------------------------------------
-// Map a package wrapper back to the package row used elsewhere in the UI.
-// -----------------------------------------------------------------------------
 const PackageRow *
 package_row_from_object(GObject *obj)
 {
@@ -299,9 +259,6 @@ package_row_from_object(GObject *obj)
   return &item->row;
 }
 
-// -----------------------------------------------------------------------------
-// Convert the stored package wrapper back to the public table row value.
-// -----------------------------------------------------------------------------
 PackageTableRow
 package_table_row_from_item(const PackageItem &item)
 {

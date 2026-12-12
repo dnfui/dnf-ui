@@ -34,12 +34,13 @@ struct PackageTableDisplayValues {
 
 using PackageTableDisplayValuesPtr = std::shared_ptr<const PackageTableDisplayValues>;
 
-// Package row wrapper used by the sortable GTK model.
+// Owned by the GObject stored in the list model.
 struct PackageItem {
   PackageRow row;
   DaemonUpgradeRowContextPtr daemon_upgrade;
+  // Store separate display values only when the columns cannot be filled directly from row.
   PackageTableDisplayValuesPtr display_values;
-  // Borrowed from the translated status labels.
+  // Borrowed from translated strings, not allocated by the table model.
   const char *status_text = "";
   int status_rank = 0;
 
@@ -49,10 +50,14 @@ struct PackageItem {
   }
 };
 
+// Return a new GObject reference owned by the caller.
 GObject *make_package_object(const PackageTableStatusContext &context, PackageRow row);
 GObject *make_package_object(const PackageTableStatusContext &context, PackageTableRow row);
+// Borrow the item while its GObject remains alive.
 const PackageItem *package_item_from_object(GObject *obj);
+// The caller case-folds the filter text once so it can be reused for every row.
 bool package_table_quick_filter_matches(const PackageRow &row, const char *folded_text);
+// These pointers also remain valid only while the owning GObject is alive.
 PackageItem *mutable_package_item_from_object(GObject *obj);
 const PackageRow *package_row_from_object(GObject *obj);
 PackageTableRow package_table_row_from_item(const PackageItem &item);
