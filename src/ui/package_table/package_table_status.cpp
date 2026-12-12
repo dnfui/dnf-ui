@@ -1,7 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/ui/package_table/package_table_status.cpp
 // Package table status rendering helpers
-// Keeps status text, sort priority, and CSS class handling separate from the broader package table construction code.
 // -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_status.hpp"
 
@@ -10,9 +9,6 @@
 
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Convert one backend install state into the Status column text.
-// -----------------------------------------------------------------------------
 const char *
 package_table_status_text(PackageInstallState state)
 {
@@ -33,9 +29,7 @@ package_table_status_text(PackageInstallState state)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return display text for one package table row after action rows have been resolved.
-// -----------------------------------------------------------------------------
+// When versions are listed separately, distinguish the installed package from its available update.
 const char *
 package_table_status_text_for_resolved_row(const PackageTableRow &row,
                                            const PendingTransactionActionRows &action_rows,
@@ -54,9 +48,6 @@ package_table_status_text_for_resolved_row(const PackageTableRow &row,
   return package_table_status_text(action_rows.state);
 }
 
-// -----------------------------------------------------------------------------
-// Return the text label inside a Status cell.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 status_cell_label(GtkWidget *cell)
 {
@@ -65,51 +56,37 @@ status_cell_label(GtkWidget *cell)
   return label ? label : cell;
 }
 
-// -----------------------------------------------------------------------------
-// Return the icon inside a Status cell.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 status_cell_icon(GtkWidget *cell)
 {
   return static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(cell), "package-status-icon"));
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current table may show installed-row actions on update rows.
-// -----------------------------------------------------------------------------
 static bool
 displayed_view_projects_installed_actions(const PackageTableStatusContext &context)
 {
   return displayed_package_query_uses_compact_rows(context.displayed_query);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current table may show upgrade actions on installed rows.
-// -----------------------------------------------------------------------------
 static bool
 displayed_view_projects_upgrade_actions(const PackageTableStatusContext &context)
 {
   return displayed_package_query_projects_upgrade_actions(context.displayed_query);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current table shows exact available repository rows.
-// -----------------------------------------------------------------------------
 static bool
 displayed_view_uses_exact_available_rows(const PackageTableStatusContext &context)
 {
   return displayed_package_query_uses_exact_available_rows(context.displayed_query);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one pending action matches one package table row.
-// -----------------------------------------------------------------------------
 static bool
 pending_action_matches_row(const PackageTableStatusContext &context,
                            const PendingAction &action,
                            const PackageTableRow &row,
                            const PendingTransactionActionRows &action_rows)
 {
+  // Removal and reinstall belong to an exact installed version, even if a compact row represents its update.
   if (action.type == PendingAction::REMOVE || action.type == PendingAction::REINSTALL) {
     if (!action_rows.has_installed_row || action.nevra != action_rows.installed_row.nevra) {
       return false;
@@ -124,6 +101,7 @@ pending_action_matches_row(const PackageTableStatusContext &context,
       return true;
     }
 
+    // Keep an existing mark visible when the resolved pending target differs from the displayed row.
     return action_rows.install_action_from_pending && action_rows.has_install_row &&
         action.nevra == action_rows.install_row.nevra;
   }
@@ -132,6 +110,7 @@ pending_action_matches_row(const PackageTableStatusContext &context,
     return false;
   }
 
+  // A pending upgrade must not appear on an older available version offered for downgrade.
   if (!action_rows.install_is_upgrade) {
     return false;
   }
@@ -154,9 +133,6 @@ pending_action_matches_row(const PackageTableStatusContext &context,
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return the pending action for one package table row.
-// -----------------------------------------------------------------------------
 bool
 package_table_pending_action_for_resolved_row(const PackageTableStatusContext &context,
                                               const PackageTableRow &row,
@@ -173,9 +149,6 @@ package_table_pending_action_for_resolved_row(const PackageTableStatusContext &c
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return display text for one pending package action.
-// -----------------------------------------------------------------------------
 const char *
 package_table_pending_action_status_text(PendingAction::Type action_type, PackageInstallState install_state)
 {
@@ -195,9 +168,7 @@ package_table_pending_action_status_text(PendingAction::Type action_type, Packag
   return package_table_status_text(install_state);
 }
 
-// -----------------------------------------------------------------------------
-// Preserve the distinction between an exact target and an upgrade with daemon-chosen architecture.
-// -----------------------------------------------------------------------------
+// A name-only upgrade does not promise the architecture shown in the marked row.
 const char *
 package_table_pending_view_status_text(const PendingAction &action)
 {
@@ -208,9 +179,6 @@ package_table_pending_view_status_text(const PendingAction &action)
   return package_table_pending_action_status_text(action.type, PackageInstallState::AVAILABLE);
 }
 
-// -----------------------------------------------------------------------------
-// Return the CSS class for one pending action.
-// -----------------------------------------------------------------------------
 const char *
 package_table_pending_action_css_class_for_type(PendingAction::Type action_type)
 {
@@ -228,9 +196,6 @@ package_table_pending_action_css_class_for_type(PendingAction::Type action_type)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Return the icon name for a pending action.
-// -----------------------------------------------------------------------------
 static const char *
 pending_icon_name(PendingAction::Type action_type, PackageInstallState)
 {
@@ -250,9 +215,6 @@ pending_icon_name(PendingAction::Type action_type, PackageInstallState)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Return the icon name for a package install state.
-// -----------------------------------------------------------------------------
 static const char *
 status_icon_name(PackageInstallState state)
 {
@@ -271,9 +233,6 @@ status_icon_name(PackageInstallState state)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the fallback icon name for a package install state.
-// -----------------------------------------------------------------------------
 static const char *
 status_icon_fallback_name(PackageInstallState state)
 {
@@ -291,9 +250,6 @@ status_icon_fallback_name(PackageInstallState state)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Set a status icon with a fallback icon name.
-// -----------------------------------------------------------------------------
 static void
 status_image_set_icon(GtkImage *image, const char *icon_name, const char *fallback_icon_name)
 {
@@ -312,9 +268,6 @@ status_image_set_icon(GtkImage *image, const char *icon_name, const char *fallba
   gtk_image_set_from_icon_name(image, icon_name);
 }
 
-// -----------------------------------------------------------------------------
-// Show the icon for the current package state or pending action.
-// -----------------------------------------------------------------------------
 void
 package_table_update_resolved_status_icon(GtkImage *image,
                                           PackageInstallState install_state,
@@ -331,9 +284,7 @@ package_table_update_resolved_status_icon(GtkImage *image,
   gtk_widget_set_visible(GTK_WIDGET(image), icon_name != nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Remove all Status-column CSS classes before applying the current one.
-// -----------------------------------------------------------------------------
+// GTK reuses table cells, so clear the previous package's styling before displaying another package.
 void
 package_table_clear_status_css(GtkWidget *cell)
 {
@@ -351,9 +302,6 @@ package_table_clear_status_css(GtkWidget *cell)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Remove pending action CSS classes from one table cell.
-// -----------------------------------------------------------------------------
 void
 package_table_clear_pending_action_css(GtkWidget *cell)
 {
@@ -362,9 +310,6 @@ package_table_clear_pending_action_css(GtkWidget *cell)
   gtk_widget_remove_css_class(cell, "package-status-pending-remove");
 }
 
-// -----------------------------------------------------------------------------
-// Apply resolved Status text, icon, and CSS to one badge.
-// -----------------------------------------------------------------------------
 void
 package_table_apply_resolved_status_label(GtkWidget *cell,
                                           const PackageTableStatusContext &context,

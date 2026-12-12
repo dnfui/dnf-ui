@@ -1,8 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/ui/package_table/package_table_status.hpp
 // Package table status rendering helpers
-//
-// Owns status text, sort priority, and CSS updates for the package table Status column.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -14,52 +12,34 @@
 #include <gtk/gtk.h>
 #include <optional>
 
-// -----------------------------------------------------------------------------
-// Return display text for one package install state.
-// -----------------------------------------------------------------------------
 const char *package_table_status_text(PackageInstallState state);
-// -----------------------------------------------------------------------------
-// Return display text for one package table row after action rows have been resolved.
-// -----------------------------------------------------------------------------
+
 const char *package_table_status_text_for_resolved_row(const PackageTableRow &row,
                                                        const PendingTransactionActionRows &action_rows,
                                                        bool exact_available_rows);
-// -----------------------------------------------------------------------------
-// Return the pending action for one package table row using already-resolved action rows.
-// -----------------------------------------------------------------------------
+
+// Match marks using the supplied action rows. Leave out_type unchanged if no mark matches.
 bool package_table_pending_action_for_resolved_row(const PackageTableStatusContext &context,
                                                    const PackageTableRow &row,
                                                    const PendingTransactionActionRows &action_rows,
                                                    PendingAction::Type &out_type);
-// -----------------------------------------------------------------------------
-// Return display text for one pending package action.
-// -----------------------------------------------------------------------------
+
 const char *package_table_pending_action_status_text(PendingAction::Type action_type,
                                                      PackageInstallState install_state);
-// -----------------------------------------------------------------------------
-// Return the status text for an exact marked action in Pending.
-// -----------------------------------------------------------------------------
+
+// Describe the stored mark without inferring a new action from the current package state.
 const char *package_table_pending_view_status_text(const PendingAction &action);
-// -----------------------------------------------------------------------------
-// Return the Status-cell CSS class for one pending action type.
-// -----------------------------------------------------------------------------
+
 const char *package_table_pending_action_css_class_for_type(PendingAction::Type action_type);
-// -----------------------------------------------------------------------------
-// Show the icon for a package state and its current pending action.
-// -----------------------------------------------------------------------------
+
 void package_table_update_resolved_status_icon(GtkImage *image,
                                                PackageInstallState install_state,
                                                std::optional<PendingAction::Type> pending_action);
-// Remove all status CSS classes from a Status cell.
-// -----------------------------------------------------------------------------
+
 void package_table_clear_status_css(GtkWidget *cell);
-// -----------------------------------------------------------------------------
-// Remove pending action CSS classes from one table cell.
-// -----------------------------------------------------------------------------
 void package_table_clear_pending_action_css(GtkWidget *cell);
-// -----------------------------------------------------------------------------
-// Apply resolved Status text and appearance without resolving the action again.
-// -----------------------------------------------------------------------------
+
+// Reuse the resolved action so the badge and row color describe the same pending mark.
 void package_table_apply_resolved_status_label(GtkWidget *cell,
                                                const PackageTableStatusContext &context,
                                                const PackageTableRow &row,
