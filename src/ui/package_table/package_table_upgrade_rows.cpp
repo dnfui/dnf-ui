@@ -6,6 +6,7 @@
 
 #include <map>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 // -----------------------------------------------------------------------------
@@ -36,7 +37,7 @@ std::vector<PackageTableRow>
 package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
                                        const std::vector<PackageRow> &metadata_rows)
 {
-  std::map<std::string, const PackageRow *> metadata_by_nevra;
+  std::map<std::string_view, const PackageRow *> metadata_by_nevra;
   for (const auto &row : metadata_rows) {
     metadata_by_nevra.emplace(row.nevra, &row);
   }
