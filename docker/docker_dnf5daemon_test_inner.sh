@@ -32,6 +32,7 @@ install_test_package() {
 }
 
 setup_repository_client_test_repo() {
+  # Listing and changing repository state does not require package metadata.
   mkdir -p /tmp/dnfui-repository-client-test
   cat >"$REPOSITORY_CLIENT_TEST_REPO_FILE" <<EOF
 [$REPOSITORY_CLIENT_TEST_REPO_ID]
@@ -85,6 +86,7 @@ EOF
 }
 
 setup_api_test_repo() {
+  # Use known package versions so upgrade and downgrade tests do not depend on Fedora updates.
   local old_arch="${1:-noarch}"
   API_TEST_ROOT="$(mktemp -d /tmp/dnfui-daemon-api-test.XXXXXX)"
   mkdir -p "$API_TEST_ROOT/rpmbuild/BUILD" "$API_TEST_ROOT/rpmbuild/BUILDROOT" \
@@ -94,6 +96,7 @@ setup_api_test_repo() {
   build_api_test_package "$API_TEST_OLD_VERSION" "$old_arch"
   build_api_test_package "$API_TEST_NEW_VERSION" noarch
   if [ "$old_arch" != noarch ]; then
+    # Also build a package whose name looks like the first package qualified by architecture.
     build_api_test_package "$API_TEST_OLD_VERSION" "$old_arch" "$API_TEST_PACKAGE.$old_arch"
     build_api_test_package "$API_TEST_NEW_VERSION" noarch "$API_TEST_PACKAGE.$old_arch"
   fi
@@ -196,6 +199,7 @@ DNFUI_TEST_DNF5DAEMON_UPGRADE_SPEC="$API_TEST_PACKAGE" \
   DNFUI_TEST_DNF5DAEMON_UPGRADE_EXPECTED_NEVRA="$API_TEST_PACKAGE-$API_TEST_NEW_VERSION-1.noarch" \
   run_daemon_test "dnf5daemon client previews selected upgrade requests"
 # A dot in the package name must not select the other package by architecture.
+# The bracket expression makes DNF match the dot as part of the name.
 DNFUI_TEST_DNF5DAEMON_UPGRADE_SPEC="${API_TEST_PACKAGE}[.]$native_arch" \
   DNFUI_TEST_DNF5DAEMON_UPGRADE_EXPECTED_NEVRA="$dotted_name-$API_TEST_NEW_VERSION-1.noarch" \
   run_daemon_test "dnf5daemon client previews selected upgrade requests"
@@ -212,14 +216,17 @@ remove_test_package
 
 install_test_package
 run_daemon_test "dnf5daemon client releases sessions after failed apply"
+# The failed apply test removes the package in a competing transaction. Restore it for the preview tests.
 install_test_package
 run_daemon_test "dnf5daemon client previews remove requests"
 run_daemon_test "dnf5daemon client previews reinstall requests"
 remove_test_package
 
+# The discard test needs the offline transaction left by the preceding preparation test.
 DNFUI_TEST_DNF5DAEMON_OFFLINE=1 run_daemon_test "dnf5daemon client prepares daemon changes for reboot"
 DNFUI_TEST_DNF5DAEMON_OFFLINE=1 run_daemon_test "dnf5daemon client discards prepared updates"
 DNFUI_TEST_DNF5DAEMON_OFFLINE=1 run_daemon_test "dnf5daemon client discards unreadable offline updates"
+# Prepare another transaction to check that command-line cleanup also allows new previews.
 DNFUI_TEST_DNF5DAEMON_OFFLINE=1 run_daemon_test "dnf5daemon client prepares daemon changes for reboot"
 dnf5 offline status
 dnf5 offline clean
