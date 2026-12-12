@@ -35,8 +35,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Share only the DNF cache between the online and offline containers. The second
-# run disables networking, so any package data it sees must come from this cache.
+# Preserve repository metadata in the cache volume for the offline run.
+# Each container has its own build directory, so build the tests only in the offline container.
 "$CONTAINER_RUNTIME" volume create "$CACHE_VOLUME_NAME" >/dev/null
 
 color_print "$FMT_GREEN" "*** Priming DNF cache online inside container... ***"
@@ -44,15 +44,11 @@ color_print "$FMT_GREEN" "*** Priming DNF cache online inside container... ***"
   --name "${CONTAINER_NAME}-warm" \
   --init \
   -w /workspace \
-  -e FINAL \
-  -e ASAN \
-  -e DEBUG_TRACE \
-  -e DNFUI_MESON_BUILD_ROOT=/tmp/dnfui-build \
   -e DNFUI_TEST_OFFLINE_REPO_SPEC="$OFFLINE_REPO_SPEC" \
   -v "$HOST_DIR:/workspace" \
   -v "$CACHE_VOLUME_NAME:/var/cache/libdnf5" \
   "$IMAGE_NAME" \
-  bash -lc 'dnf5 makecache >/dev/null && dnf5 repoquery "$DNFUI_TEST_OFFLINE_REPO_SPEC" >/dev/null && ./utils/meson_build.sh tests'
+  bash -lc 'dnf5 makecache >/dev/null && dnf5 repoquery "$DNFUI_TEST_OFFLINE_REPO_SPEC" >/dev/null'
 
 color_print "$FMT_GREEN" "*** Running offline container tests with networking disabled... ***"
 color_print "$FMT_GREEN" "*** Cached repo package spec: $OFFLINE_REPO_SPEC ***"
@@ -69,4 +65,6 @@ color_print "$FMT_GREEN" "*** Cached repo package spec: $OFFLINE_REPO_SPEC ***"
   -v "$HOST_DIR:/workspace" \
   -v "$CACHE_VOLUME_NAME:/var/cache/libdnf5" \
   "$IMAGE_NAME" \
-  bash -lc 'BUILD_DIR="$(./utils/meson_build.sh build-dir)" && ./utils/meson_build.sh tests && "$BUILD_DIR/test/dnfui-tests" "[offline]"'
+  bash -lc 'BUILD_DIR="$(./utils/meson_build.sh build-dir)" &&
+    ./utils/meson_build.sh tests &&
+    "$BUILD_DIR/test/dnfui-tests" "[offline]"'
