@@ -2,8 +2,7 @@
 // package_query_controller.cpp
 // Public package query controller callbacks
 //
-// Handles the GTK entry points for search, package lists, clear, history, and view reload.
-// Worker task details live in package_query_tasks.cpp.
+// Worker threads and their completion callbacks live in package_query_tasks.cpp.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
 
@@ -24,19 +23,12 @@
 #include <utility>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Clear cached search results.
-// Used by the Clear Cache button, repository refresh, and transaction refresh.
-// -----------------------------------------------------------------------------
 void
 package_query_clear_search_cache()
 {
   package_query_cache_clear();
 }
 
-// -----------------------------------------------------------------------------
-// Run a search from cache or start a background search task.
-// -----------------------------------------------------------------------------
 static void
 perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBackendSearchOptions &search_options)
 {
@@ -60,9 +52,6 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
     widgets->results.selected_nevra.clear();
   }
 
-  // Look up saved rows before starting a new backend query.
-  // Base drops do not invalidate search results because they only release memory.
-  // Generation and cache epoch still reject rows after refreshes, transactions, or explicit cache clears.
   const bool use_cache = package_query_cache_should_use(search_options);
   const std::string key = use_cache ? package_query_cache_key_for(term, search_options) : "";
   const uint64_t generation = BaseManager::instance().current_generation();
@@ -71,7 +60,6 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
   std::vector<PackageRow> cached_packages;
   bool cached_metadata = false;
   if (use_cache && package_query_cache_lookup(key, generation, cache_epoch, cached_packages, &cached_metadata)) {
-    // Show saved rows and skip the worker thread.
     package_query_set_displayed_search_query(widgets,
                                              term,
                                              search_options.search_in_description,
@@ -97,13 +85,9 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
     return;
   }
 
-  // No cache match, so start a worker thread search.
   package_query_start_search_task(widgets, term, key, generation, cache_epoch, search_options);
 }
 
-// -----------------------------------------------------------------------------
-// Cancel only when this query button is the active Stop button.
-// -----------------------------------------------------------------------------
 static void
 package_query_cancel_if_stop_button(MainWindowUiState *widgets, GtkButton *button)
 {
@@ -113,10 +97,6 @@ package_query_cancel_if_stop_button(MainWindowUiState *widgets, GtkButton *butto
   }
 }
 
-// -----------------------------------------------------------------------------
-// Handle the List Installed button.
-// The same button changes to Stop while its worker task is running.
-// -----------------------------------------------------------------------------
 void
 package_query_on_list_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -130,9 +110,6 @@ package_query_on_list_button_clicked(GtkButton *, gpointer user_data)
   package_query_start_list_installed_task(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// List unneeded dependencies using the installed-package worker.
-// -----------------------------------------------------------------------------
 void
 package_query_list_unneeded(MainWindowUiState *widgets)
 {
@@ -152,11 +129,6 @@ package_query_list_unneeded(MainWindowUiState *widgets)
   package_query_start_list_installed_task(widgets, true);
 }
 
-// -----------------------------------------------------------------------------
-// Handle the List Packages button.
-// Starts background listing of the merged package view.
-// The same button changes to Stop while the worker task is running.
-// -----------------------------------------------------------------------------
 void
 package_query_on_list_packages_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -171,11 +143,6 @@ package_query_on_list_packages_button_clicked(GtkButton *, gpointer user_data)
   package_query_start_list_packages_task(widgets, options);
 }
 
-// -----------------------------------------------------------------------------
-// Handle the List Upgradable button.
-// Starts background listing of installed packages that have available updates.
-// The same button changes to Stop while the worker task is running.
-// -----------------------------------------------------------------------------
 void
 package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -186,6 +153,7 @@ package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data
   }
 
   const auto status = DaemonUpgradeState::instance().summary().status;
+  // Do not start a package listing while another request is checking for upgrades.
   if (status == DaemonUpgradeSnapshotStatus::REFRESHING) {
     package_query_refresh_upgrade_indicator(widgets);
     ui_helpers_set_status(widgets->query.status_label, _("Checking upgradable packages..."), "blue");
@@ -196,11 +164,6 @@ package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data
   package_query_start_list_upgradeable_task(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Handle the Search button or Enter in the search field.
-// Reads options, checks the cache, and starts background search when needed.
-// The same button acts as Stop while a search worker task is running.
-// -----------------------------------------------------------------------------
 void
 package_query_on_search_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -217,14 +180,10 @@ package_query_on_search_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Save the search term and start lookup.
   package_query_view_add_history(widgets->query, pattern);
   perform_search(widgets, pattern, package_query_view_search_options(widgets->query));
 }
 
-// -----------------------------------------------------------------------------
-// Handle selecting a search term from the history list.
-// -----------------------------------------------------------------------------
 void
 package_query_on_history_row_activated(GtkListBox *, GtkListBoxRow *row, gpointer user_data)
 {
@@ -237,9 +196,6 @@ package_query_on_history_row_activated(GtkListBox *, GtkListBoxRow *row, gpointe
   perform_search(widgets, term, package_query_view_search_options(widgets->query));
 }
 
-// -----------------------------------------------------------------------------
-// Clear saved search terms and their visible history rows.
-// -----------------------------------------------------------------------------
 void
 package_query_clear_search_history(MainWindowUiState *widgets)
 {
@@ -250,16 +206,12 @@ package_query_clear_search_history(MainWindowUiState *widgets)
   package_query_view_clear_history(widgets->query);
 }
 
-// -----------------------------------------------------------------------------
-// Handle the Clear List button.
-// Clears displayed package rows and resets the details panel.
-// -----------------------------------------------------------------------------
 void
 package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
 
-  // Keep focus in the results area when clearing a focused table.
+  // Move focus out of the selected row before removing it so focus stays in the results area.
   GtkWidget *scroller = GTK_WIDGET(widgets->table.list_scroller);
   GtkRoot *root = gtk_widget_get_root(scroller);
   GtkWidget *focus = root ? gtk_root_get_focus(root) : nullptr;
@@ -276,7 +228,6 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   package_details_cancel_active_load(widgets->details_requests);
   package_query_clear_duration_label(widgets);
 
-  // Reset status labels and package actions.
   ui_helpers_set_status(widgets->query.status_label, _("Ready."), "gray");
   package_details_reset_details_view(widgets->details_requests, widgets->results.details);
 
@@ -284,10 +235,6 @@ package_query_on_clear_button_clicked(GtkButton *, gpointer user_data)
   package_query_maybe_release_base_after_clear(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Rebuild the currently displayed package table after a transaction or repo
-// refresh. Replay the displayed view through its normal entry point.
-// -----------------------------------------------------------------------------
 void
 package_query_reload_current_view(MainWindowUiState *widgets)
 {
@@ -350,9 +297,6 @@ package_query_reload_current_view(MainWindowUiState *widgets)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show the exact package identities in the current pending queue.
-// -----------------------------------------------------------------------------
 void
 package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data)
 {

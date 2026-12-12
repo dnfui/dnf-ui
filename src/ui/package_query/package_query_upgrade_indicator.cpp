@@ -1,9 +1,8 @@
 // -----------------------------------------------------------------------------
 // package_query_upgrade_indicator.cpp
-// Quiet dnf5daemon upgrade count refresh for the List Upgradable button
+// Upgrade count refresh for the List Upgradable button
 //
-// Owns the GTask worker and GTK-thread completion handler for the count check.
-// Visible List Upgradable package queries stay in package_query_tasks.cpp.
+// Check for upgrades without loading repository metadata or replacing the displayed package list.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller_internal.hpp"
 
@@ -31,9 +30,6 @@ static void
 on_upgrade_indicator_refresh_task(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable);
 static void on_upgrade_indicator_refresh_finished(GObject *source_object, GAsyncResult *result, gpointer user_data);
 
-// -----------------------------------------------------------------------------
-// Start one quiet refresh of the List Upgradable button count.
-// -----------------------------------------------------------------------------
 void
 package_query_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
 {
@@ -45,9 +41,6 @@ package_query_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
   package_query_maybe_start_upgrade_indicator_refresh(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Start a pending quiet upgrade count refresh when no conflicting work is active.
-// -----------------------------------------------------------------------------
 void
 package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
 {
@@ -55,6 +48,7 @@ package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
     return;
   }
 
+  // Leave the refresh pending while user-initiated package operations are running.
   if (package_query_has_active_package_list_request(widgets) || repository_refresh_is_running() ||
       pending_transaction_preview_is_busy(widgets) || pending_transaction_apply_is_busy(widgets)) {
     DNFUI_TRACE("Upgrade indicator refresh delayed because user work is active");
@@ -62,6 +56,7 @@ package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
     return;
   }
 
+  // Reuse a current upgrade snapshot instead of asking the daemon again.
   const auto status = DaemonUpgradeState::instance().summary().status;
   if (status == DaemonUpgradeSnapshotStatus::READY) {
     widgets->query_state.upgrade_indicator_refresh_pending = false;
@@ -94,9 +89,6 @@ package_query_maybe_start_upgrade_indicator_refresh(MainWindowUiState *widgets)
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Load daemon upgrade targets for the button count without loading package metadata.
-// -----------------------------------------------------------------------------
 static void
 on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -115,6 +107,8 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
       return;
     }
 
+    // Check installed state before querying the daemon, without discarding the cached backend metadata.
+    // If installed state changed, restart the refresh against the new package state.
     if (dnf_backend_refresh_installed_snapshot_preserving_cached_base()) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
       refresh_owner.close();
@@ -137,6 +131,7 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
       throw std::runtime_error(error.empty() ? _("Unable to check for package upgrades from dnf5daemon.") : error);
     }
 
+    // Discard the daemon result if installed state changed while the upgrade query was running.
     if (dnf_backend_refresh_installed_snapshot_preserving_cached_base()) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
       refresh_owner.close();
@@ -159,9 +154,6 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish the quiet upgrade count refresh on the GTK thread.
-// -----------------------------------------------------------------------------
 static void
 on_upgrade_indicator_refresh_finished(GObject *, GAsyncResult *result, gpointer user_data)
 {
