@@ -23,59 +23,19 @@ DOCKER_NETWORK_MODE="${DOCKER_NETWORK_MODE:-}"
 CACHE_MODE="${CACHE_MODE:-persistent}"
 CACHE_VOLUME_NAME="${CACHE_VOLUME_NAME:-dnfui-repo-cache}"
 
-# Optional GTK theme override for Docker UI testing:
-THEME_OPTS=()
-case "$THEME_MODE" in
-"" | "default")
-  color_print "$FMT_BLUE" "*** GTK theme: default ***"
-  ;;
-"dark")
-  color_print "$FMT_BLUE" "*** GTK theme: dark ***"
-  THEME_OPTS=(-e GTK_THEME=Adwaita:dark)
-  ;;
-"light")
-  color_print "$FMT_BLUE" "*** GTK theme: light ***"
-  THEME_OPTS=(-e GTK_THEME=Adwaita)
-  ;;
-*)
-  color_print "$FMT_RED" "*** Invalid THEME value: $THEME_MODE. Use dark, light, or default. ***"
-  exit 1
-  ;;
-esac
-
-# Pass locale variables through so the Docker app target can test translations:
-LOCALE_OPTS=()
-for locale_var in LANG LANGUAGE LC_ALL; do
-  if [ -n "${!locale_var:-}" ]; then
-    LOCALE_OPTS+=(-e "$locale_var=${!locale_var}")
-  fi
-done
-
 # Make this script work from any directory:
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=gui_options.sh source-path=SCRIPTDIR
+. "$SCRIPT_DIR/gui_options.sh"
+
+configure_gui_theme_and_locale
+
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/container_runtime.sh"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 HOST_DIR="$PROJECT_ROOT"
 
-# Detect Wayland or X11:
-if [ "$XDG_SESSION_TYPE" = "wayland" ] && [ -n "$WAYLAND_DISPLAY" ]; then
-  color_print "$FMT_BLUE" "*** Wayland detected ***"
-  DISPLAY_OPTS=(
-    -e WAYLAND_DISPLAY="$WAYLAND_DISPLAY"
-    -e XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
-    -v "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY:$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
-  )
-else
-  color_print "$FMT_BLUE" "*** X11 detected ***"
-  if [ "$CONTAINER_RUNTIME" = "docker" ]; then
-    xhost +local:docker >/dev/null 2>&1 || true
-  fi
-  DISPLAY_OPTS=(
-    -e DISPLAY="$DISPLAY"
-    -v /tmp/.X11-unix:/tmp/.X11-unix
-  )
-fi
+configure_gui_display
 
 # Ensure image exists:
 if ! container_image_exists "$IMAGE_NAME"; then
