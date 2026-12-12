@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 constexpr size_t kTransactionRequestMaxSpecLength = 4096;
@@ -62,7 +63,7 @@ struct TransactionRequest {
 
     // Validate one action list and reject repeated specs in that list.
     auto validate_specs = [&](const std::vector<std::string> &specs, const char *kind) {
-      std::set<std::string> seen;
+      std::set<std::string_view> seen;
       for (const auto &spec : specs) {
         if (spec.empty()) {
           error_out = dnfui_i18n_format(_("Transaction request contains an empty %s package spec."), kind);
@@ -88,7 +89,7 @@ struct TransactionRequest {
     }
 
     // A package spec must not appear in more than one action list.
-    std::set<std::string> requested_specs;
+    std::set<std::string_view> requested_specs;
     auto has_conflict = [&](const std::vector<std::string> &specs) {
       for (const auto &spec : specs) {
         if (!requested_specs.insert(spec).second) {
