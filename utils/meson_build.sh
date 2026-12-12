@@ -95,28 +95,21 @@ if [ "${#target_names[@]}" -eq 0 ]; then
   exit 1
 fi
 
+reconfigure_opts=()
 if [ -d "$BUILD_DIR" ]; then
-  meson setup "$BUILD_DIR" \
-    --reconfigure \
-    --prefix /usr \
-    --libexecdir libexec \
-    --buildtype "$BUILD_TYPE" \
-    -Dwarning_level="$WARNING_LEVEL" \
-    -Dbuild_tests="$build_tests" \
-    -Ddebug_trace="$DEBUG_TRACE_BUILD" \
-    -Dfinal_build="$FINAL_BUILD" \
-    -Db_sanitize="$SANITIZE"
-else
-  meson setup "$BUILD_DIR" \
-    --prefix /usr \
-    --libexecdir libexec \
-    --buildtype "$BUILD_TYPE" \
-    -Dwarning_level="$WARNING_LEVEL" \
-    -Dbuild_tests="$build_tests" \
-    -Ddebug_trace="$DEBUG_TRACE_BUILD" \
-    -Dfinal_build="$FINAL_BUILD" \
-    -Db_sanitize="$SANITIZE"
+  reconfigure_opts=(--reconfigure)
 fi
+
+meson setup "$BUILD_DIR" \
+  "${reconfigure_opts[@]}" \
+  --prefix /usr \
+  --libexecdir libexec \
+  --buildtype "$BUILD_TYPE" \
+  -Dwarning_level="$WARNING_LEVEL" \
+  -Dbuild_tests="$build_tests" \
+  -Ddebug_trace="$DEBUG_TRACE_BUILD" \
+  -Dfinal_build="$FINAL_BUILD" \
+  -Db_sanitize="$SANITIZE"
 
 meson compile -C "$BUILD_DIR" "${target_names[@]}"
 
