@@ -132,15 +132,13 @@ DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
   std::map<std::string, DaemonUpgradeTarget> next_targets;
 
   for (const auto &target : targets) {
-    const std::string key = target.name_arch_key();
-    auto existing = next_targets.find(key);
+    const auto [entry, inserted] = next_targets.try_emplace(target.name_arch_key(), target);
 
-    if (existing == next_targets.end()) {
-      next_targets.emplace(key, target);
+    if (inserted) {
       continue;
     }
 
-    if (existing->second.full_nevra == target.full_nevra) {
+    if (entry->second.full_nevra == target.full_nevra) {
       continue;
     }
 
