@@ -1,7 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/transaction/transaction_preview.hpp
-// Shared transaction preview model
-// Carries the resolved daemon actions shown before Apply.
+// Resolved package actions shown before Apply.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -21,9 +20,8 @@ struct TransactionPreviewPackage {
   }
 };
 
-// Resolved transaction preview used by the confirmation dialog before apply.
-// The model must fully describe every resolved transaction action.
-// Callers must never receive a partial preview when the backend cannot represent the whole resolved transaction.
+// The user must see the complete resolved transaction before confirming it.
+// If the backend cannot represent every action, it must reject the preview rather than return a partial one.
 struct TransactionPreview {
   // Human-readable warnings returned with a successful daemon resolve.
   std::string resolve_warnings;
@@ -36,9 +34,7 @@ struct TransactionPreview {
   long long disk_space_delta = 0;
   bool requires_offline = false;
 
-  // -----------------------------------------------------------------------------
-  // Identify removals not explicitly marked in the request by exact NEVRA.
-  // -----------------------------------------------------------------------------
+  // Compare exact NEVRAs to distinguish requested removals from additional removals in the preview.
   void identify_additional_removals(const std::vector<std::string> &requested_removals)
   {
     const std::set<std::string> requested(requested_removals.begin(), requested_removals.end());
@@ -47,9 +43,6 @@ struct TransactionPreview {
     }
   }
 
-  // -----------------------------------------------------------------------------
-  // Return true when the preview contains no resolved package actions.
-  // -----------------------------------------------------------------------------
   bool empty() const
   {
     return install.empty() && upgrade.empty() && downgrade.empty() && reinstall.empty() && remove.empty() &&

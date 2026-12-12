@@ -24,9 +24,6 @@ struct PendingRequestBaseDropGuard {
 
 }
 
-// -----------------------------------------------------------------------------
-// Split the pending queue into transaction specs by requested action.
-// -----------------------------------------------------------------------------
 static bool
 build_pending_transaction_specs(const std::vector<PendingAction> &actions,
                                 TransactionRequest &request,
@@ -60,7 +57,9 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
       kind = IdentityKind::INSTALL_SIDE;
     }
 
-    // Only exact installonly installs and installed-side actions may repeat a package identity.
+    // Several versions of an installonly package may be selected for exact installation.
+    // Removal and reinstall actions may also refer to different installed versions of the same package.
+    // Do not mix these groups or allow other repeated package identities.
     const auto [entry, inserted] = identity_kinds.try_emplace(action.package_key, kind);
     if (!inserted) {
       if (entry->second != kind || kind == IdentityKind::INSTALL_SIDE) {
@@ -93,9 +92,6 @@ build_pending_transaction_specs(const std::vector<PendingAction> &actions,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Convert marked UI actions into a transaction request.
-// -----------------------------------------------------------------------------
 bool
 pending_transaction_build_request(const std::vector<PendingAction> &actions,
                                   TransactionRequest &request,
@@ -103,6 +99,7 @@ pending_transaction_build_request(const std::vector<PendingAction> &actions,
 {
   request = {};
 
+  // Build separately so an invalid pending action cannot leave a partial request in the output.
   TransactionRequest built_request;
   if (!build_pending_transaction_specs(actions, built_request, error_out)) {
     return false;
@@ -112,10 +109,6 @@ pending_transaction_build_request(const std::vector<PendingAction> &actions,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Reject direct downgrade, remove, or reinstall requests for the package owning the running GUI.
-// Selected upgrades are allowed here and checked again after dnf5daemon resolves the preview.
-// -----------------------------------------------------------------------------
 bool
 pending_transaction_validate_request(const TransactionRequest &request, std::string &error_out)
 {
@@ -128,6 +121,7 @@ pending_transaction_validate_request(const TransactionRequest &request, std::str
 
   PendingRequestBaseDropGuard base_drop_guard;
 
+  // Check again before preview rather than relying on button state or package data from when the action was marked.
   try {
     for (const auto &spec : request.downgrade) {
       if (dnf_backend_is_self_protected_transaction_spec(spec)) {
@@ -137,7 +131,6 @@ pending_transaction_validate_request(const TransactionRequest &request, std::str
     }
 
     for (const auto &spec : request.remove) {
-      // Re-check remove specs so stale UI state or bypassed button sensitivity cannot remove the running app.
       if (dnf_backend_is_self_protected_transaction_spec(spec)) {
         error_out = _("DNF UI cannot remove the package that owns the running application. Close DNF UI and remove it "
                       "from another tool.");
@@ -146,8 +139,6 @@ pending_transaction_validate_request(const TransactionRequest &request, std::str
     }
 
     for (const auto &spec : request.reinstall) {
-      // Re-check reinstall specs so stale UI state or bypassed button sensitivity
-      // cannot reinstall the running app.
       if (dnf_backend_is_self_protected_transaction_spec(spec)) {
         error_out = _("DNF UI cannot reinstall the package that owns the running application while it is running.");
         return false;
