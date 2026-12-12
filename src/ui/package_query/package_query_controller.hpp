@@ -13,51 +13,27 @@
 
 struct MainWindowUiState;
 
-// -----------------------------------------------------------------------------
-// Handle the installed packages list button click.
-// -----------------------------------------------------------------------------
 void package_query_on_list_button_clicked(GtkButton *, gpointer user_data);
-// -----------------------------------------------------------------------------
+
 // List installed dependencies no longer needed by user-installed packages.
-// -----------------------------------------------------------------------------
 void package_query_list_unneeded(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Handle the available packages list button click.
-// -----------------------------------------------------------------------------
+
 void package_query_on_list_packages_button_clicked(GtkButton *, gpointer user_data);
-// -----------------------------------------------------------------------------
-// Handle the upgradeable packages list button click.
-// -----------------------------------------------------------------------------
 void package_query_on_list_upgradeable_button_clicked(GtkButton *, gpointer user_data);
-// -----------------------------------------------------------------------------
-// Handle the package search button click.
-// -----------------------------------------------------------------------------
 void package_query_on_search_button_clicked(GtkButton *, gpointer user_data);
-// -----------------------------------------------------------------------------
-// Restore and run a search from a selected history row.
-// -----------------------------------------------------------------------------
+// Run the saved search term with the current search options.
 void package_query_on_history_row_activated(GtkListBox *, GtkListBoxRow *row, gpointer user_data);
-// -----------------------------------------------------------------------------
-// Clear the search history list.
-// -----------------------------------------------------------------------------
+
 void package_query_clear_search_history(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Clear the current package list and search status.
-// -----------------------------------------------------------------------------
 void package_query_on_clear_button_clicked(GtkButton *, gpointer user_data);
-// -----------------------------------------------------------------------------
-// Clear cached package query results.
-// -----------------------------------------------------------------------------
+
+// Prevent searches started before the cache clear from putting their results back into the cache.
 void package_query_clear_search_cache();
-// -----------------------------------------------------------------------------
-// Clear the table, selection, and details while retaining the current query.
-// -----------------------------------------------------------------------------
+
+// Clear rows, selection and details without forgetting which query was displayed.
 void package_query_clear_results(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Reload the currently displayed package query view.
-// -----------------------------------------------------------------------------
+
+// Replay the query that produced the table rather than reading the current search controls.
 void package_query_reload_current_view(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Show all marked packages in the main table.
-// -----------------------------------------------------------------------------
+
 void package_query_on_list_pending_button_clicked(GtkButton *, gpointer user_data);

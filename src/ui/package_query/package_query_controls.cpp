@@ -1,8 +1,6 @@
 // -----------------------------------------------------------------------------
 // package_query_controls.cpp
 // Package query request state and shared UI completion helpers
-//
-// Owns the small pieces of package query state shared by search, list, cancellation, and reload flows.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
@@ -20,9 +18,7 @@
 
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Name the results on screen independently from the current status message.
-// -----------------------------------------------------------------------------
+// Keep the search term visible even when the status message changes.
 static void
 set_search_results_label(GtkLabel *label, const std::string &term)
 {
@@ -40,10 +36,6 @@ set_search_results_label(GtkLabel *label, const std::string &term)
   gtk_widget_set_visible(GTK_WIDGET(label), !text.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Remember which main query flow produced the currently displayed table.
-// Transaction and repository rebuilds use this to rerun the same query with fresh backend data.
-// -----------------------------------------------------------------------------
 void
 package_query_set_displayed_query_kind(MainWindowUiState *widgets, DisplayedPackageQueryKind kind)
 {
@@ -56,9 +48,6 @@ package_query_set_displayed_query_kind(MainWindowUiState *widgets, DisplayedPack
   set_search_results_label(widgets->query.search_results_label, {});
 }
 
-// -----------------------------------------------------------------------------
-// Clear the table, selection, and details while retaining the current query.
-// -----------------------------------------------------------------------------
 void
 package_query_clear_results(MainWindowUiState *widgets)
 {
@@ -76,19 +65,12 @@ package_query_clear_results(MainWindowUiState *widgets)
   package_details_reset_details_view(widgets->details_requests, widgets->results.details);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the currently displayed table came from List Upgradable.
-// -----------------------------------------------------------------------------
 static bool
 package_query_displayed_view_is_upgradeable(const MainWindowUiState *widgets)
 {
   return widgets && widgets->query_state.displayed_query.kind == DisplayedPackageQueryKind::LIST_UPGRADEABLE;
 }
 
-// -----------------------------------------------------------------------------
-// Clear a List Upgradable table when daemon upgrade information is no longer current.
-// The view kind is preserved so completion code can avoid reloading stale upgrade rows.
-// -----------------------------------------------------------------------------
 bool
 package_query_clear_displayed_upgradeable_table(MainWindowUiState *widgets)
 {
@@ -100,11 +82,8 @@ package_query_clear_displayed_upgradeable_table(MainWindowUiState *widgets)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Preserve the active search term and flags so a post-transaction refresh can
-// rebuild the visible search results even if the user changes the checkboxes
-// while the background work is still running.
-// -----------------------------------------------------------------------------
+// Save the options that produced these results, not the current checkbox values.
+// The user may have changed the options while the search was running.
 void
 package_query_set_displayed_search_query(MainWindowUiState *widgets,
                                          const std::string &term,
@@ -127,9 +106,6 @@ package_query_set_displayed_search_query(MainWindowUiState *widgets,
   set_search_results_label(widgets->query.search_results_label, term);
 }
 
-// -----------------------------------------------------------------------------
-// Remember the List Packages options that produced the current table.
-// -----------------------------------------------------------------------------
 void
 package_query_set_displayed_list_packages_query(MainWindowUiState *widgets, bool latest_only)
 {
@@ -141,11 +117,8 @@ package_query_set_displayed_list_packages_query(MainWindowUiState *widgets, bool
   widgets->query_state.displayed_query.latest_only = latest_only;
 }
 
-// -----------------------------------------------------------------------------
-// Complete one rebuild-triggered refresh.
-// When the old selection survived the refreshed query result, leave the details pane intact.
-// Otherwise clear it so outdated package info is not shown for rows that disappeared.
-// -----------------------------------------------------------------------------
+// Preserve the details pane if the previous selection was restored during a reload.
+// Otherwise reset it so details from the previous result are not left on screen.
 void
 package_query_finish_results_refresh(MainWindowUiState *widgets)
 {
@@ -162,9 +135,6 @@ package_query_finish_results_refresh(MainWindowUiState *widgets)
   widgets->query_state.reload_selected_nevra.clear();
 }
 
-// -----------------------------------------------------------------------------
-// Hide the package query timing label while new work is running.
-// -----------------------------------------------------------------------------
 void
 package_query_clear_duration_label(MainWindowUiState *widgets)
 {
@@ -175,9 +145,6 @@ package_query_clear_duration_label(MainWindowUiState *widgets)
   ui_helpers_clear_duration_label(widgets->window_state.query_duration_label);
 }
 
-// -----------------------------------------------------------------------------
-// Show how long a package query took in the bottom bar.
-// -----------------------------------------------------------------------------
 void
 package_query_show_duration_label(MainWindowUiState *widgets, const char *title, gint64 started_at_us)
 {
@@ -188,18 +155,12 @@ package_query_show_duration_label(MainWindowUiState *widgets, const char *title,
   ui_helpers_show_duration_label(widgets->window_state.query_duration_label, title, _("Query"), started_at_us);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a package list task is currently running.
-// -----------------------------------------------------------------------------
 bool
 package_query_has_active_package_list_request(const MainWindowUiState *widgets)
 {
   return widgets && widgets->query_state.active_request.cancellable;
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the List Upgradable button label from the current daemon upgrade snapshot.
-// -----------------------------------------------------------------------------
 void
 package_query_refresh_upgrade_indicator(MainWindowUiState *widgets)
 {
@@ -207,6 +168,7 @@ package_query_refresh_upgrade_indicator(MainWindowUiState *widgets)
     return;
   }
 
+  // Do not replace Stop while List Upgradable is the active request.
   if (widgets->query_state.active_request.cancellable &&
       widgets->query_state.active_request.kind == PackageListRequestKind::LIST_UPGRADEABLE) {
     return;
@@ -226,9 +188,6 @@ package_query_refresh_upgrade_indicator(MainWindowUiState *widgets)
                                            label.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Human-readable cancel status for the current background package list request.
-// -----------------------------------------------------------------------------
 static const char *
 package_list_cancelled_status(PackageListRequestKind kind)
 {
@@ -251,10 +210,6 @@ package_list_cancelled_status(PackageListRequestKind kind)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Human-readable status shown after the user asks a background request to stop.
-// The worker may still need a moment to leave libdnf query code.
-// -----------------------------------------------------------------------------
 static const char *
 package_list_stopping_status(PackageListRequestKind kind)
 {
@@ -277,9 +232,6 @@ package_list_stopping_status(PackageListRequestKind kind)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Restore the normal labels and icons of the search and list buttons.
-// -----------------------------------------------------------------------------
 static void
 restore_package_list_button_labels(MainWindowUiState *widgets)
 {
@@ -296,9 +248,6 @@ restore_package_list_button_labels(MainWindowUiState *widgets)
   package_query_refresh_upgrade_indicator(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Record the active package list task and switch its button to Stop.
-// -----------------------------------------------------------------------------
 void
 package_query_begin_package_list_request(MainWindowUiState *widgets,
                                          GCancellable *c,
@@ -327,9 +276,6 @@ package_query_begin_package_list_request(MainWindowUiState *widgets,
   window_update_action_availability(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Restore the package list controls when the active task is done.
-// -----------------------------------------------------------------------------
 void
 package_query_end_package_list_request(MainWindowUiState *widgets, uint64_t request_id, PackageListRequestKind kind)
 {
@@ -358,9 +304,6 @@ package_query_end_package_list_request(MainWindowUiState *widgets, uint64_t requ
   package_query_maybe_release_base_after_clear(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Release metadata only when cancelled workers can no longer rebuild the Base.
-// -----------------------------------------------------------------------------
 void
 package_query_maybe_release_base_after_clear(MainWindowUiState *widgets)
 {
@@ -369,15 +312,12 @@ package_query_maybe_release_base_after_clear(MainWindowUiState *widgets)
   }
 
   if (GCancellable *cancellable = widgets->query_state.take_clear_base_release_request()) {
-    // The list worker may already have released the Base before GTK built the table.
+    // Trim free heap memory even if the worker has already released the Base.
+    // GTK may have allocated and freed memory while building or clearing the table.
     package_query_drop_cached_base_async(cancellable, true);
   }
 }
 
-// -----------------------------------------------------------------------------
-// Ask the active package list request to stop.
-// Controls stay busy until the worker reaches a cancellation point.
-// -----------------------------------------------------------------------------
 void
 package_query_cancel_active_package_list_request(MainWindowUiState *widgets)
 {
