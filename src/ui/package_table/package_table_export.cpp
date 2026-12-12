@@ -149,46 +149,37 @@ void
 on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_data)
 {
   auto *data = static_cast<ExportDialogData *>(user_data);
-  MainWindowUiState *widgets = data && data->widgets ? data->widgets.get() : nullptr;
-
-  if (data && widgets) {
-    GError *error = nullptr;
-    std::string status_message;
-    const char *status_color = nullptr;
-    GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
-    if (!file) {
-      if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
-        status_message = error->message;
-        status_color = "red";
-      }
-      if (error) {
-        g_error_free(error);
-      }
-      if (status_color) {
-        set_export_status(widgets, status_message.c_str(), status_color);
-      }
-      delete data;
-      return;
-    }
-
-    // Keep the CSV buffer and application alive until the save callback finishes.
-    if (data->application) {
-      g_application_hold(data->application);
-    }
-    g_file_replace_contents_async(file,
-                                  data->csv.c_str(),
-                                  data->csv.size(),
-                                  nullptr,
-                                  FALSE,
-                                  G_FILE_CREATE_NONE,
-                                  nullptr,
-                                  on_export_save_finished,
-                                  data);
-    g_object_unref(file);
+  if (!data || !data->widgets) {
+    delete data;
     return;
   }
 
-  delete data;
+  MainWindowUiState *widgets = data->widgets.get();
+  GError *error = nullptr;
+  GFile *file = gtk_file_dialog_save_finish(GTK_FILE_DIALOG(source), result, &error);
+  if (!file) {
+    if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+      set_export_status(widgets, error->message, "red");
+    }
+    g_clear_error(&error);
+    delete data;
+    return;
+  }
+
+  // Keep the CSV buffer and application alive until the save callback finishes.
+  if (data->application) {
+    g_application_hold(data->application);
+  }
+  g_file_replace_contents_async(file,
+                                data->csv.c_str(),
+                                data->csv.size(),
+                                nullptr,
+                                FALSE,
+                                G_FILE_CREATE_NONE,
+                                nullptr,
+                                on_export_save_finished,
+                                data);
+  g_object_unref(file);
 }
 
 }
