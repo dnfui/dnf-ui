@@ -10,9 +10,6 @@
 constexpr const char *kPackageTableHiddenColumnsConfigKey = "package_table_hidden_columns";
 constexpr const char *kPackageTableLegacyColumnsConfigKey = "package_table_columns";
 
-// -----------------------------------------------------------------------------
-// Return the package table column definitions.
-// -----------------------------------------------------------------------------
 const std::vector<PackageTableColumnDefinition> &
 package_table_column_definitions()
 {
@@ -32,9 +29,6 @@ package_table_column_definitions()
   return columns;
 }
 
-// -----------------------------------------------------------------------------
-// Return the table column definition for one persistent column id.
-// -----------------------------------------------------------------------------
 const PackageTableColumnDefinition *
 package_table_column_definition_by_id(const char *column_id)
 {
@@ -51,18 +45,12 @@ package_table_column_definition_by_id(const char *column_id)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one column id is known by the table.
-// -----------------------------------------------------------------------------
 static bool
 package_table_column_id_exists(const std::string &column_id)
 {
   return package_table_column_definition_by_id(column_id.c_str()) != nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Return all known package table column ids.
-// -----------------------------------------------------------------------------
 static std::set<std::string>
 package_table_all_column_ids()
 {
@@ -74,9 +62,6 @@ package_table_all_column_ids()
   return ids;
 }
 
-// -----------------------------------------------------------------------------
-// Return the default package table columns.
-// -----------------------------------------------------------------------------
 static std::set<std::string>
 package_table_default_visible_column_ids()
 {
@@ -90,9 +75,7 @@ package_table_default_visible_column_ids()
   return visible;
 }
 
-// -----------------------------------------------------------------------------
-// Parse saved package table column ids and ignore ids unknown to this version.
-// -----------------------------------------------------------------------------
+// Ignore unknown ids so settings from another version of the application can still be read.
 static std::set<std::string>
 package_table_parse_column_ids(const std::string &value)
 {
@@ -113,9 +96,7 @@ package_table_parse_column_ids(const std::string &value)
   return ids;
 }
 
-// -----------------------------------------------------------------------------
-// Store hidden column ids so future default-visible columns appear by default.
-// -----------------------------------------------------------------------------
+// Save hidden columns rather than visible ones so new columns appear after an application upgrade.
 static bool
 package_table_save_hidden_column_ids(const std::set<std::string> &hidden)
 {
@@ -136,9 +117,6 @@ package_table_save_hidden_column_ids(const std::set<std::string> &hidden)
   return config_save_map(config);
 }
 
-// -----------------------------------------------------------------------------
-// Read visible package table columns from the user config.
-// -----------------------------------------------------------------------------
 std::set<std::string>
 package_table_load_visible_column_ids()
 {
@@ -148,6 +126,7 @@ package_table_load_visible_column_ids()
   auto hidden_it = config.find(kPackageTableHiddenColumnsConfigKey);
   if (hidden_it != config.end()) {
     std::set<std::string> hidden = package_table_parse_column_ids(hidden_it->second);
+    // An empty setting means no hidden columns. A nonempty setting with no known ids uses the defaults.
     if (hidden.empty() && !hidden_it->second.empty()) {
       return package_table_default_visible_column_ids();
     }
@@ -160,6 +139,7 @@ package_table_load_visible_column_ids()
     return visible.empty() ? package_table_default_visible_column_ids() : visible;
   }
 
+  // Older releases stored visible columns instead. Preserve those choices when migrating the setting.
   auto legacy_it = config.find(kPackageTableLegacyColumnsConfigKey);
   if (legacy_it == config.end()) {
     return package_table_default_visible_column_ids();
@@ -181,9 +161,6 @@ package_table_load_visible_column_ids()
   return visible;
 }
 
-// -----------------------------------------------------------------------------
-// Save visible package table columns to the user config.
-// -----------------------------------------------------------------------------
 bool
 package_table_save_visible_column_ids(const std::set<std::string> &visible)
 {
@@ -197,9 +174,6 @@ package_table_save_visible_column_ids(const std::set<std::string> &visible)
   return package_table_save_hidden_column_ids(hidden);
 }
 
-// -----------------------------------------------------------------------------
-// Change one visible column set without allowing the last column to be hidden.
-// -----------------------------------------------------------------------------
 bool
 package_table_update_visible_column_ids(std::set<std::string> &visible_columns, const char *column_id, bool visible)
 {
@@ -220,9 +194,6 @@ package_table_update_visible_column_ids(std::set<std::string> &visible_columns, 
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Reset visible package table columns to the default set.
-// -----------------------------------------------------------------------------
 bool
 package_table_reset_visible_column_ids()
 {

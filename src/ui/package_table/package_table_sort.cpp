@@ -1,31 +1,22 @@
 // -----------------------------------------------------------------------------
 // package_table_sort.cpp
 // Sorting and cell text helpers for the package table.
-// Keeps package comparison rules separate from the GTK ColumnView setup code.
+// Use the stored display values for both rendering and sorting so comparisons match what the user sees.
 // -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_view_internal.hpp"
 
-// -----------------------------------------------------------------------------
-// Return the install size for the version shown in the package table.
-// -----------------------------------------------------------------------------
 static const std::optional<std::uint64_t> &
 package_table_item_install_size(const PackageItem &item)
 {
   return item.display_values ? item.display_values->install_size : item.row.install_size;
 }
 
-// -----------------------------------------------------------------------------
-// Return the repository shown in the package table.
-// -----------------------------------------------------------------------------
 static const std::string &
 package_table_item_repo(const PackageItem &item)
 {
   return item.display_values ? item.display_values->repo : item.row.repo;
 }
 
-// -----------------------------------------------------------------------------
-// Return the visible text for one package table cell.
-// -----------------------------------------------------------------------------
 std::string
 package_table_column_text(const PackageItem &item, PackageColumnKind kind)
 {
@@ -66,9 +57,6 @@ package_table_column_text(const PackageItem &item, PackageColumnKind kind)
   return {};
 }
 
-// -----------------------------------------------------------------------------
-// Compare two strings case-insensitively while keeping a stable fallback order.
-// -----------------------------------------------------------------------------
 static int
 compare_text(const std::string &lhs, const std::string &rhs)
 {
@@ -76,6 +64,7 @@ compare_text(const std::string &lhs, const std::string &rhs)
   char *rhs_folded = g_utf8_casefold(rhs.c_str(), -1);
 
   int result = g_utf8_collate(lhs_folded, rhs_folded);
+  // Compare the original text to distinguish strings that differ only in case.
   if (result == 0) {
     result = g_utf8_collate(lhs.c_str(), rhs.c_str());
   }
@@ -85,6 +74,7 @@ compare_text(const std::string &lhs, const std::string &rhs)
   return result;
 }
 
+// Borrow the stored strings to avoid copying them for each comparison during sorting.
 struct PackageTableSortEvrView {
   bool present;
   const std::string &epoch;
@@ -92,9 +82,6 @@ struct PackageTableSortEvrView {
   const std::string &release;
 };
 
-// -----------------------------------------------------------------------------
-// Read the current EVR from the displayed version or the original package row.
-// -----------------------------------------------------------------------------
 static PackageTableSortEvrView
 current_sort_evr(const PackageItem &item)
 {
@@ -107,9 +94,6 @@ current_sort_evr(const PackageItem &item)
   return { !item.row.version.empty() || !item.row.release.empty(), item.row.epoch, item.row.version, item.row.release };
 }
 
-// -----------------------------------------------------------------------------
-// Read the update EVR stored with the display values, if any.
-// -----------------------------------------------------------------------------
 static PackageTableSortEvrView
 update_sort_evr(const PackageItem &item)
 {
@@ -118,9 +102,7 @@ update_sort_evr(const PackageItem &item)
   return { evr.present, evr.epoch, evr.version, evr.release };
 }
 
-// -----------------------------------------------------------------------------
-// Compare stored package values used by Version and Update Version.
-// -----------------------------------------------------------------------------
+// Use RPM version ordering, including epoch, but leave release to its own column.
 static int
 compare_sort_epoch_version(const PackageTableSortEvrView &lhs, const PackageTableSortEvrView &rhs)
 {
@@ -134,9 +116,7 @@ compare_sort_epoch_version(const PackageTableSortEvrView &lhs, const PackageTabl
   return dnf_backend_compare_epoch_version_text(lhs.epoch, lhs.version, rhs.epoch, rhs.version);
 }
 
-// -----------------------------------------------------------------------------
-// Compare stored package values used by Release and Update Release.
-// -----------------------------------------------------------------------------
+// Sort by release alone so version and epoch do not affect the Release column order.
 static int
 compare_sort_release(const PackageTableSortEvrView &lhs, const PackageTableSortEvrView &rhs)
 {
@@ -150,9 +130,7 @@ compare_sort_release(const PackageTableSortEvrView &lhs, const PackageTableSortE
   return dnf_backend_compare_rpm_version_text(lhs.release, rhs.release);
 }
 
-// -----------------------------------------------------------------------------
-// Compare package sizes numerically and place unknown sizes before known sizes.
-// -----------------------------------------------------------------------------
+// Compare raw sizes rather than formatted text. Missing sizes sort first in ascending order.
 static int
 compare_install_size(const std::optional<std::uint64_t> &lhs, const std::optional<std::uint64_t> &rhs)
 {
@@ -172,9 +150,6 @@ compare_install_size(const std::optional<std::uint64_t> &lhs, const std::optiona
   return 0;
 }
 
-// -----------------------------------------------------------------------------
-// Compare two package items for the active package table column.
-// -----------------------------------------------------------------------------
 static int
 compare_package_items(const PackageItem &lhs, const PackageItem &rhs, PackageColumnKind kind)
 {
@@ -217,6 +192,7 @@ compare_package_items(const PackageItem &lhs, const PackageItem &rhs, PackageCol
     return result;
   }
 
+  // Use package name and NEVRA to keep a consistent order when the selected column values are equal.
   result = compare_text(lhs.row.name, rhs.row.name);
   if (result != 0) {
     return result;
@@ -225,9 +201,6 @@ compare_package_items(const PackageItem &lhs, const PackageItem &rhs, PackageCol
   return compare_text(lhs.row.nevra, rhs.row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Adapter from GTK's custom sorter callback to the package item comparator.
-// -----------------------------------------------------------------------------
 int
 package_table_column_sorter_compare(gconstpointer item1, gconstpointer item2, gpointer user_data)
 {
@@ -238,6 +211,7 @@ package_table_column_sorter_compare(gconstpointer item1, gconstpointer item2, gp
     return 0;
   }
 
+  // Column ids are offset by one when passed as callback data so zero denotes missing data.
   PackageColumnKind kind = static_cast<PackageColumnKind>(kind_value - 1);
   return compare_package_items(*lhs, *rhs, kind);
 }

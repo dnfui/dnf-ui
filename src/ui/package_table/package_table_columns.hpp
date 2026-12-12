@@ -9,9 +9,6 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Package table columns.
-// -----------------------------------------------------------------------------
 enum class PackageColumnKind {
   STATUS,
   PACKAGE,
@@ -27,6 +24,7 @@ enum class PackageColumnKind {
 
 struct PackageTableColumnDefinition {
   PackageColumnKind kind;
+  // Saved in the user configuration. Keep existing ids unchanged when renaming column titles.
   const char *id;
   const char *title;
   int fixed_width;
@@ -34,27 +32,17 @@ struct PackageTableColumnDefinition {
   bool default_visible;
 };
 
-// -----------------------------------------------------------------------------
-// Return the package table column definitions.
-// -----------------------------------------------------------------------------
 const std::vector<PackageTableColumnDefinition> &package_table_column_definitions();
-// -----------------------------------------------------------------------------
-// Return the table column definition for one persistent column id.
-// -----------------------------------------------------------------------------
+
 const PackageTableColumnDefinition *package_table_column_definition_by_id(const char *column_id);
-// -----------------------------------------------------------------------------
-// Read visible package table columns from the user config.
-// -----------------------------------------------------------------------------
+
+// Loading old visibility settings also attempts to migrate them to the current format.
 std::set<std::string> package_table_load_visible_column_ids();
-// Save visible package table columns to the user config.
-// -----------------------------------------------------------------------------
+
 bool package_table_save_visible_column_ids(const std::set<std::string> &visible);
-// -----------------------------------------------------------------------------
-// Change one visible column set without allowing the last column to be hidden.
-// -----------------------------------------------------------------------------
+
+// Reject unknown column ids and attempts to hide the last visible column, leaving the set unchanged.
 bool
 package_table_update_visible_column_ids(std::set<std::string> &visible_columns, const char *column_id, bool visible);
-// -----------------------------------------------------------------------------
-// Reset visible package table columns to the default set.
-// -----------------------------------------------------------------------------
+
 bool package_table_reset_visible_column_ids();
