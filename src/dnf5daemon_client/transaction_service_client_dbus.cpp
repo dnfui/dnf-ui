@@ -24,10 +24,7 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// D-Bus names from Fedora dnf5daemon.
-// Keep these in sync with the external API assumptions document.
-// -----------------------------------------------------------------------------
+// Keep these D-Bus declarations in sync with the API assumptions document.
 constexpr const char *kDnfDaemonName = "org.rpm.dnf.v0";
 constexpr const char *kDnfDaemonManagerPath = "/org/rpm/dnf/v0";
 constexpr const char *kDnfDaemonSessionManagerInterface = "org.rpm.dnf.v0.SessionManager";
@@ -99,14 +96,13 @@ elapsed_ms_since(gint64 started_at_us)
 struct TransactionServiceConnectionCache {
   std::mutex mutex;
   GDBusConnection *connection = nullptr;
+  // Remember which sessions allow dependency removals during resolve.
   std::set<std::string> allow_erasing_sessions;
+  // Retain the preview's required Apply mode until the session is submitted or released.
   std::map<std::string, bool> preview_offline_modes;
 };
 
-// -----------------------------------------------------------------------------
-// Return the process-local cache that keeps daemon sessions alive.
-// dnf5daemon sessions are tied to the D-Bus connection that created them.
-// -----------------------------------------------------------------------------
+// Keep the connection alive between preview and Apply because daemon sessions belong to their original connection.
 TransactionServiceConnectionCache &
 get_transaction_service_connection_cache()
 {
@@ -114,9 +110,7 @@ get_transaction_service_connection_cache()
   return cache;
 }
 
-// -----------------------------------------------------------------------------
-// Return options for daemon calls that may need user authentication.
-// -----------------------------------------------------------------------------
+// Allow authorization prompts for privileged daemon operations.
 GVariant *
 interactive_options()
 {
@@ -126,9 +120,6 @@ interactive_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return an empty options map for dnf5daemon methods.
-// -----------------------------------------------------------------------------
 GVariant *
 empty_options()
 {
@@ -137,10 +128,6 @@ empty_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one selected request contains only removals.
-// Remove-only transactions can be resolved from the installed system repository.
-// -----------------------------------------------------------------------------
 bool
 transaction_request_is_remove_only(const TransactionRequest &request)
 {
@@ -148,10 +135,7 @@ transaction_request_is_remove_only(const TransactionRequest &request)
       request.downgrade.empty() && request.reinstall.empty();
 }
 
-// -----------------------------------------------------------------------------
-// Return repository-loading options for one selected transaction.
-// Remove-only requests do not need available repository metadata.
-// -----------------------------------------------------------------------------
+// Remove-only transactions can be resolved from the installed system repository without available repo metadata.
 GVariant *
 transaction_session_options(const TransactionRequest &request)
 {
@@ -196,10 +180,7 @@ refresh_session_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return resolve options for one daemon session.
-// Remove requests need allow_erasing so dependency removals match normal DNF behavior.
-// -----------------------------------------------------------------------------
+// Allow dependency removals when the request includes explicit removals, matching normal DNF behavior.
 GVariant *
 resolve_options(const std::string &transaction_path)
 {
@@ -219,9 +200,6 @@ resolve_options(const std::string &transaction_path)
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Remember whether a daemon session needs allow_erasing during resolve.
-// -----------------------------------------------------------------------------
 void
 remember_allow_erasing_session(const std::string &transaction_path, bool allow_erasing)
 {
@@ -234,9 +212,7 @@ remember_allow_erasing_session(const std::string &transaction_path, bool allow_e
   cache.allow_erasing_sessions.insert(transaction_path);
 }
 
-// -----------------------------------------------------------------------------
-// Forget local state for a daemon session after it is closed.
-// -----------------------------------------------------------------------------
+// Discard local session options even if closing the session fails.
 void
 forget_daemon_session(const std::string &transaction_path)
 {
@@ -246,9 +222,6 @@ forget_daemon_session(const std::string &transaction_path)
   cache.preview_offline_modes.erase(transaction_path);
 }
 
-// -----------------------------------------------------------------------------
-// Return dnf5daemon method parameters for package spec methods.
-// -----------------------------------------------------------------------------
 GVariant *
 package_specs_parameters(const std::vector<std::string> &specs)
 {
@@ -264,9 +237,6 @@ package_specs_parameters(const std::vector<std::string> &specs)
   return g_variant_new("(asa{sv})", &specs_builder, &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return dnf5daemon transaction options for an interactive apply.
-// -----------------------------------------------------------------------------
 GVariant *
 apply_options_parameters(bool offline)
 {
@@ -567,9 +537,6 @@ call_daemon_base_success_method(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Call one dnf5daemon method that marks package specs for the session.
-// -----------------------------------------------------------------------------
 bool
 mark_package_specs(GDBusConnection *connection,
                    const std::string &transaction_path,
@@ -578,6 +545,7 @@ mark_package_specs(GDBusConnection *connection,
                    GCancellable *cancellable,
                    std::string &error_out)
 {
+  // An empty selection means no action here. In particular, an empty upgrade list would request Upgrade All.
   if (specs.empty()) {
     DNFUI_TRACE("dnf5daemon mark skipped method=%s specs=0 path=%s", method, transaction_path.c_str());
     return true;
@@ -609,9 +577,6 @@ mark_package_specs(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Open one dnf5daemon session with explicit options and return its object path.
-// -----------------------------------------------------------------------------
 bool
 open_daemon_session_with_options(GDBusConnection *connection,
                                  GVariant *options,
@@ -679,9 +644,6 @@ open_daemon_session_with_options(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Open one normal dnf5daemon session and return its object path.
-// -----------------------------------------------------------------------------
 bool
 open_daemon_session(GDBusConnection *connection,
                     GCancellable *cancellable,
@@ -728,9 +690,6 @@ transaction_service_client_testonly_apply_error_message(const std::string &remot
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Connect to the system D-Bus used by dnf5daemon.
-// -----------------------------------------------------------------------------
 GDBusConnection *
 transaction_service_client_connect(std::string &error_out)
 {
@@ -768,9 +727,6 @@ transaction_service_client_connect(std::string &error_out)
   return connection;
 }
 
-// -----------------------------------------------------------------------------
-// Start a dnf5daemon transaction session and mark selected package actions.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_start_transaction_request(GDBusConnection *connection,
                                                      const TransactionRequest &request,
@@ -803,6 +759,7 @@ transaction_service_client_start_transaction_request(GDBusConnection *connection
       !mark_package_specs(connection, transaction_path_out, "downgrade", request.downgrade, cancellable, error_out) ||
       !mark_package_specs(connection, transaction_path_out, "remove", request.remove, cancellable, error_out) ||
       !mark_package_specs(connection, transaction_path_out, "reinstall", request.reinstall, cancellable, error_out)) {
+    // Discard the session rather than resolving only the actions marked before the failure.
     DNFUI_TRACE("dnf5daemon selected transaction mark failed path=%s error=%s",
                 transaction_path_out.c_str(),
                 error_out.c_str());
@@ -817,9 +774,6 @@ transaction_service_client_start_transaction_request(GDBusConnection *connection
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Start a dnf5daemon upgrade-all session.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_start_upgrade_all_transaction_request(GDBusConnection *connection,
                                                                  std::string &transaction_path_out,
@@ -1414,9 +1368,6 @@ transaction_service_client_discard_offline_transaction(std::string &error_out, G
   return ok;
 }
 
-// -----------------------------------------------------------------------------
-// Close a dnf5daemon session that is no longer needed by the GUI.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_release_transaction_request(GDBusConnection *connection,
                                                        const std::string &transaction_path,
@@ -1428,6 +1379,7 @@ transaction_service_client_release_transaction_request(GDBusConnection *connecti
     return true;
   }
 
+  // Session cleanup must proceed even after the caller cancels its task.
   GError *error = nullptr;
   GVariant *reply = g_dbus_connection_call_sync(connection,
                                                 kDnfDaemonName,
@@ -1521,9 +1473,6 @@ transaction_service_client_confirm_key(GDBusConnection *connection,
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Close the cached daemon connection between tests.
-// -----------------------------------------------------------------------------
 void
 transaction_service_client_reset_for_tests()
 {
@@ -1539,10 +1488,7 @@ transaction_service_client_reset_for_tests()
   cache.preview_offline_modes.clear();
 }
 
-// -----------------------------------------------------------------------------
-// Return true when dnf5daemon still exposes one session path.
-// Tests use this to verify that release code does not leave old sessions behind.
-// -----------------------------------------------------------------------------
+// Inspect the session using the cached connection to detect leaked sessions in tests.
 bool
 transaction_service_client_session_exists_for_tests(const std::string &transaction_path)
 {
