@@ -1,9 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/dnf_state.cpp
-// Installed package cache and UI install-state helpers
-//
-// Owns backend global state used by the UI to mark exact installed packages,
-// classify visible package rows, and prevent modifying the running application package from inside the app itself.
+// Shared installed package state for UI classification and protection of the running application.
 // -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
@@ -36,9 +33,6 @@ struct InstalledStateSnapshot {
 InstalledStateSnapshot g_installed_state;
 std::mutex g_installed_mutex;
 
-// -----------------------------------------------------------------------------
-// Return true when one package spec names a protected package.
-// -----------------------------------------------------------------------------
 static bool
 package_spec_matches_protected_name(const std::string &spec, const std::set<std::string> &protected_names)
 {
@@ -59,10 +53,7 @@ package_spec_matches_protected_name(const std::string &spec, const std::set<std:
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Resolve the current GUI executable path so the app can block self-modification
-// without hard-coding the RPM package name.
-// -----------------------------------------------------------------------------
+// Identify the running executable so protection does not depend on a hard-coded package name.
 std::string
 self_protected_file_path()
 {
@@ -158,6 +149,7 @@ bool
 publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult installed,
                                   std::set<std::string> protected_names)
 {
+  // Retain previously discovered protected names even if a later rpmdb lookup finds no owner.
   std::set<std::string> next_protected_names = g_installed_state.self_protected_package_names;
   if (!protected_names.empty()) {
     next_protected_names.insert(protected_names.begin(), protected_names.end());
@@ -175,11 +167,6 @@ publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult ins
 
 namespace dnf_backend_internal {
 
-// -----------------------------------------------------------------------------
-// Collect installed package names that own the currently running GUI binary.
-// The result is stored in the installed-state snapshot and used to block
-// self-modification actions from inside the app.
-// -----------------------------------------------------------------------------
 std::set<std::string>
 collect_self_protected_package_names(libdnf5::Base &base)
 {
@@ -197,8 +184,7 @@ collect_self_protected_package_names(libdnf5::Base &base)
   }
 
 #ifdef DNFUI_BUILD_TESTS
-  // Let tests exercise self-protection with an installed package chosen by the test case.
-  // Production builds only use the running executable owner above.
+  // Let tests supply a protected name without depending on which package owns the test executable.
   const char *test_name = g_getenv("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME");
   if (test_name && *test_name) {
     protected_names.insert(test_name);
@@ -208,10 +194,7 @@ collect_self_protected_package_names(libdnf5::Base &base)
   return protected_names;
 }
 
-// -----------------------------------------------------------------------------
-// Return protected package names, refreshing from rpmdb if installed state has
-// not been published yet.
-// -----------------------------------------------------------------------------
+// Discover protected names from the rpmdb if none are cached yet.
 std::set<std::string>
 self_protected_package_name_snapshot()
 {
@@ -232,6 +215,7 @@ self_protected_package_name_snapshot()
 
   if (!protected_names.empty()) {
     std::lock_guard<std::mutex> lock(g_installed_mutex);
+    // Another worker may have discovered protected names while this lookup was running.
     if (g_installed_state.self_protected_package_names.empty()) {
       g_installed_state.self_protected_package_names = protected_names;
     } else {
@@ -293,9 +277,6 @@ refresh_installed_snapshot(bool drop_cached_base)
 using namespace dnf_backend_internal;
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Return the number of exact NEVRAs in the installed-package snapshot.
-// -----------------------------------------------------------------------------
 size_t
 dnf_backend_installed_snapshot_size_for_tests()
 {
@@ -303,9 +284,6 @@ dnf_backend_installed_snapshot_size_for_tests()
   return g_installed_state.nevras.size();
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the installed-package snapshot contains the exact NEVRA.
-// -----------------------------------------------------------------------------
 bool
 dnf_backend_installed_snapshot_contains_for_tests(const std::string &nevra)
 {
@@ -353,10 +331,6 @@ dnf_backend_get_install_state_sort_rank(PackageInstallState state)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Check one package name against the current installed snapshot.
-// The caller refreshes that snapshot before this check when fresh rpmdb state matters.
-// -----------------------------------------------------------------------------
 bool
 dnf_backend_is_self_protected_package_name(const std::string &name)
 {
@@ -373,10 +347,7 @@ dnf_backend_is_self_protected_package_name(const std::string &name)
   return protected_names.count(name) > 0;
 }
 
-// -----------------------------------------------------------------------------
-// Resolve one queued transaction spec back to the installed rpmdb so request
-// validation can reject self-modification even if the UI state is outdated or bypassed.
-// -----------------------------------------------------------------------------
+// Validate transaction specs independently of UI state so stale or bypassed controls cannot allow self-modification.
 bool
 dnf_backend_is_self_protected_transaction_spec(const std::string &spec)
 {
@@ -390,6 +361,7 @@ dnf_backend_is_self_protected_transaction_spec(const std::string &spec)
     return true;
   }
 
+  // If direct name matching fails, resolve the spec against installed packages in the rpmdb.
   auto read = BaseManager::instance().acquire_system_only_read();
   libdnf5::Base &base = *read.base;
   libdnf5::rpm::PackageQuery query(base);
@@ -416,9 +388,6 @@ dnf_backend_is_self_protected_transaction_spec(const std::string &spec)
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Clear the installed-package snapshot for tests that seed exact NEVRA state without querying the host rpmdb.
-// -----------------------------------------------------------------------------
 void
 dnf_backend_testonly_clear_installed_snapshot()
 {
@@ -426,10 +395,6 @@ dnf_backend_testonly_clear_installed_snapshot()
   g_installed_state = {};
 }
 
-// -----------------------------------------------------------------------------
-// Replace the installed-package snapshot for tests that need deterministic
-// install-state classification without depending on host package state.
-// -----------------------------------------------------------------------------
 void
 dnf_backend_testonly_replace_installed_snapshot(const std::set<std::string> &nevras)
 {
@@ -439,9 +404,6 @@ dnf_backend_testonly_replace_installed_snapshot(const std::set<std::string> &nev
   g_installed_state.self_protected_package_names.clear();
 }
 
-// -----------------------------------------------------------------------------
-// Replace the installed-package snapshot with full rows for name and architecture lookup tests.
-// -----------------------------------------------------------------------------
 void
 dnf_backend_testonly_replace_installed_snapshot_rows(const std::vector<PackageRow> &rows)
 {
@@ -454,9 +416,6 @@ dnf_backend_testonly_replace_installed_snapshot_rows(const std::vector<PackageRo
   }
 }
 
-// -----------------------------------------------------------------------------
-// Publish an installed-package snapshot through the normal publication path for tests.
-// -----------------------------------------------------------------------------
 bool
 dnf_backend_testonly_publish_installed_snapshot_rows(const std::vector<PackageRow> &rows,
                                                      const std::set<std::string> &protected_names)

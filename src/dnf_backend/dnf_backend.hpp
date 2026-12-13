@@ -312,16 +312,11 @@ int dnf_backend_compare_epoch_version_text(const std::string &left_epoch,
 // -----------------------------------------------------------------------------
 int dnf_backend_compare_rpm_version_text(const std::string &left, const std::string &right);
 
-// -----------------------------------------------------------------------------
-// Return true when a package name belongs to the running GUI package.
-// Uses the current installed snapshot. Callers refresh that snapshot when needed.
-// -----------------------------------------------------------------------------
+// Check cached protection only. Refresh installed state first if current rpmdb data is needed.
 bool dnf_backend_is_self_protected_package_name(const std::string &name);
 
-// -----------------------------------------------------------------------------
-// Return true when one transaction spec targets the running GUI package
-// and must be rejected before the transaction is previewed or applied.
-// -----------------------------------------------------------------------------
+// Check transaction specs against protected package names and the rpmdb, discovering protection if needed.
+// Use before previewing removal, downgrade or reinstall requests.
 bool dnf_backend_is_self_protected_transaction_spec(const std::string &spec);
 
 // List installed packages even without repository metadata. Candidate annotation is optional.
@@ -403,31 +398,16 @@ std::string dnf_backend_get_package_deps(const std::string &pkg_nevra,
 std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra);
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Return true when the installed-package snapshot contains the exact NEVRA.
-// -----------------------------------------------------------------------------
 bool dnf_backend_installed_snapshot_contains_for_tests(const std::string &nevra);
-// -----------------------------------------------------------------------------
-// Return the number of exact NEVRA entries in the installed snapshot.
-// -----------------------------------------------------------------------------
 size_t dnf_backend_installed_snapshot_size_for_tests();
-// -----------------------------------------------------------------------------
-// Test-only hooks for cache-state setup.
-// Production callers should refresh the installed snapshot from libdnf instead of mutating it directly.
-// -----------------------------------------------------------------------------
+// Set up deterministic installed state without reading the host rpmdb.
+// Production code must refresh from libdnf5 instead.
 void dnf_backend_testonly_clear_installed_snapshot();
-// -----------------------------------------------------------------------------
-// Replace the installed snapshot with test data.
-// -----------------------------------------------------------------------------
+// Seed exact identities only, clearing cached rows and protected names.
 void dnf_backend_testonly_replace_installed_snapshot(const std::set<std::string> &nevras);
-// -----------------------------------------------------------------------------
-// Replace the installed snapshot with full package rows for tests that need
-// name and architecture lookups.
-// -----------------------------------------------------------------------------
+// Seed exact identities and rows for name and architecture lookups, clearing protected names.
 void dnf_backend_testonly_replace_installed_snapshot_rows(const std::vector<PackageRow> &rows);
-// -----------------------------------------------------------------------------
-// Publish an installed snapshot with protected package names through the normal snapshot publication path.
-// -----------------------------------------------------------------------------
+// Exercise normal publication, including change detection and retention of protected names.
 bool dnf_backend_testonly_publish_installed_snapshot_rows(const std::vector<PackageRow> &rows,
                                                           const std::set<std::string> &protected_names);
 #endif

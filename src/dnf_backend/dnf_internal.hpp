@@ -89,9 +89,7 @@ std::vector<PackageRow> visible_rows_from_maps(std::map<std::string, PackageRow>
                                                const std::map<std::string, PackageRow> &installed_rows,
                                                bool repo_metadata_available);
 
-// -----------------------------------------------------------------------------
-// State-cache helpers owned by dnf_state.cpp and used by query refresh paths.
-// -----------------------------------------------------------------------------
+// Find the installed packages that own the running executable using the caller's Base.
 std::set<std::string> collect_self_protected_package_names(libdnf5::Base &base);
 // Release the Base lock before publishing a complete installed scan under g_installed_mutex.
 // Return true only if installed identities or protected names changed, not for metadata changes.
