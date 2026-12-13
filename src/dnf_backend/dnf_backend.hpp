@@ -348,9 +348,6 @@ std::vector<PackageRow> dnf_backend_search_package_rows_interruptible(const std:
                                                                       GCancellable *cancellable,
                                                                       BaseRepoState *repo_state_out = nullptr);
 
-// -----------------------------------------------------------------------------
-// Return formatted package details for one NEVRA.
-// -----------------------------------------------------------------------------
 struct PackageInfoField {
   std::string label;
   std::string value;
@@ -365,6 +362,9 @@ struct PackageInfoPresentation {
   std::string full_text;
 };
 
+// In installed context, describe the installed package first and show newer candidate details separately.
+// Selected-version context describes the selected NEVRA.
+// When showing an upgrade, prefer a supplied newer target over a locally discovered candidate.
 PackageInfoPresentation
 dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,

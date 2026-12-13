@@ -1,9 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/dnf_details.cpp
-// Package detail text queries
-//
-// Formats info, file lists, dependencies, and changelog entries for the GTK details pane.
-// These helpers are read-only libdnf5 queries and do not mutate the installed-package UI cache.
+// Read-only package details for the GTK details pane. These queries do not update the installed snapshot.
 // -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
@@ -26,9 +23,6 @@
 
 using namespace dnf_backend_internal;
 
-// -----------------------------------------------------------------------------
-// Format package size in a way that is easy to read in the details pane.
-// -----------------------------------------------------------------------------
 static std::string
 format_package_size(unsigned long long size_bytes)
 {
@@ -38,10 +32,7 @@ format_package_size(unsigned long long size_bytes)
   return text;
 }
 
-// -----------------------------------------------------------------------------
-// Collect installed packages whose requires match capabilities provided by the selected installed package.
-// This keeps reverse dependency reporting narrow and focused on the current system state.
-// -----------------------------------------------------------------------------
+// Report reverse dependencies only between installed packages, based on matching required and provided capabilities.
 static std::set<std::string>
 collect_installed_reverse_dependency_nevras(libdnf5::Base &base, const libdnf5::rpm::Package &pkg)
 {
@@ -65,12 +56,6 @@ collect_installed_reverse_dependency_nevras(libdnf5::Base &base, const libdnf5::
   return required_by_nevras;
 }
 
-// -----------------------------------------------------------------------------
-// Fetch and format details for one exact NEVRA.
-//
-// Upgradable packages can be opened from either the installed package row or the available update row.
-// The details pane should describe the installed package first, then add the available update version when one exists.
-// -----------------------------------------------------------------------------
 PackageInfoPresentation
 dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,
@@ -99,6 +84,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 
   const bool use_installed_context = context == PackageDetailsContext::INSTALLED_CONTEXT;
   libdnf5::rpm::PackageQuery best_candidate(query);
+  // Prefer the installed copy of the selected NEVRA when showing installed context.
   if (use_installed_context) {
     libdnf5::rpm::PackageQuery installed_q(query);
     installed_q.filter_installed();
@@ -116,6 +102,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
       installed_row = selected_row;
       installed_package = pkg;
 
+      // Keep the selected installed version for display, but compare upgrades against the newest installed version.
       libdnf5::rpm::PackageQuery installed_by_name(base);
       installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
       installed_by_name.filter_installed();
@@ -133,8 +120,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
         selected_installed_is_newest = false;
       }
     } else {
-      // Find the installed package with the same name and architecture.
-      // This gives available update rows the same installed context as Latest only mode.
+      // Use the newest installed version of the same name and architecture for available update rows.
       libdnf5::rpm::PackageQuery installed_by_name(base);
       installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
       installed_by_name.filter_installed();
@@ -153,10 +139,12 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     }
   }
 
+  // Only the newest installed version can show an upgrade. Prefer the supplied target over a local candidate.
   if (have_upgrade_baseline && selected_installed_is_newest && upgrade_row_override &&
       libdnf5::rpm::evrcmp(*upgrade_row_override, upgrade_baseline_row) > 0) {
     upgrade_row = *upgrade_row_override;
     download_size = upgrade_download_size_override;
+    // When size is missing, look up the exact target in its repository rather than substitute another version.
     if (download_size == 0 && !upgrade_row.nevra.empty() && !upgrade_row.repo.empty()) {
       libdnf5::rpm::PackageQuery upgrade_query(base);
       upgrade_query.filter_available();
@@ -168,8 +156,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     }
     have_upgrade = true;
   } else if (have_upgrade_baseline && selected_installed_is_newest) {
-    // Find the newest available package with the same name and architecture.
-    // It is an upgrade only when its EVR is newer than the installed package.
+    // Without a usable override, look for a newer local repository candidate for display.
     libdnf5::rpm::PackageQuery available_by_name(base);
     available_by_name.filter_name(upgrade_baseline_row.name, libdnf5::sack::QueryCmp::EQ);
     available_by_name.filter_available();
@@ -191,8 +178,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     }
   }
 
-  // Installed context uses installed metadata for the header when the package is installed.
-  // This keeps version, repo, install size, and install reason consistent across different lists.
+  // Use installed metadata consistently across lists, with available upgrade details shown separately.
   const bool show_installed_context = use_installed_context && installed_package.has_value();
   const PackageRow &display_row = show_installed_context ? installed_row : selected_row;
   const auto &display_package = show_installed_context ? *installed_package : pkg;
