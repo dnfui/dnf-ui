@@ -52,9 +52,6 @@ DaemonUpgradeRefreshOwner::close()
   closed = true;
 }
 
-// -----------------------------------------------------------------------------
-// Return the process-wide daemon upgrade state.
-// -----------------------------------------------------------------------------
 DaemonUpgradeState &
 DaemonUpgradeState::instance()
 {
@@ -62,9 +59,6 @@ DaemonUpgradeState::instance()
   return state;
 }
 
-// -----------------------------------------------------------------------------
-// Return the current daemon upgrade snapshot.
-// -----------------------------------------------------------------------------
 DaemonUpgradeSnapshot
 DaemonUpgradeState::snapshot() const
 {
@@ -72,9 +66,7 @@ DaemonUpgradeState::snapshot() const
   return current;
 }
 
-// -----------------------------------------------------------------------------
-// Read the upgrade status and target count under the same lock.
-// -----------------------------------------------------------------------------
+// Read both values together without copying the target map.
 DaemonUpgradeSummary
 DaemonUpgradeState::summary() const
 {
@@ -82,9 +74,6 @@ DaemonUpgradeState::summary() const
   return { .status = current.status, .target_count = current.targets_by_name_arch.size() };
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one displayed daemon target still matches the current snapshot.
-// -----------------------------------------------------------------------------
 bool
 DaemonUpgradeState::is_current_target(const DaemonUpgradeTarget &target, uint64_t generation) const
 {
@@ -102,9 +91,6 @@ DaemonUpgradeState::is_current_target(const DaemonUpgradeTarget &target, uint64_
       it->second.upgrade_spec() == target.upgrade_spec();
 }
 
-// -----------------------------------------------------------------------------
-// Mark the shared snapshot as refreshing.
-// -----------------------------------------------------------------------------
 std::optional<DaemonUpgradeRefreshId>
 DaemonUpgradeState::begin_refresh()
 {
@@ -120,9 +106,6 @@ DaemonUpgradeState::begin_refresh()
   return refresh_id;
 }
 
-// -----------------------------------------------------------------------------
-// Replace the shared snapshot with one complete daemon result.
-// -----------------------------------------------------------------------------
 DaemonUpgradePublishResult
 DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
                                     const std::vector<DaemonUpgradeTarget> &targets,
@@ -138,6 +121,7 @@ DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
       continue;
     }
 
+    // Multiple repository copies of the same version are not conflicting upgrade targets.
     if (entry->second.full_nevra == target.full_nevra) {
       continue;
     }
@@ -148,6 +132,7 @@ DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
       return DaemonUpgradePublishResult::REFRESH_NO_LONGER_ACTIVE;
     }
 
+    // IMPORTANT: Reject the entire snapshot rather than choose between conflicting versions.
     error_out = "dnf5daemon returned more than one upgrade target for " + target.upgrade_spec() + ".";
     active_refresh_id.reset();
     current.status = DaemonUpgradeSnapshotStatus::ERROR;
@@ -155,6 +140,7 @@ DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
     return DaemonUpgradePublishResult::CONFLICTING_TARGETS;
   }
 
+  // IMPORTANT: Ownership may have changed while building the target map outside the lock.
   std::lock_guard<std::mutex> lock(mutex);
   if (!active_refresh_id.has_value() || active_refresh_id.value() != refresh_id ||
       current.status != DaemonUpgradeSnapshotStatus::REFRESHING) {
@@ -168,9 +154,6 @@ DaemonUpgradeState::publish_success(DaemonUpgradeRefreshId refresh_id,
   return DaemonUpgradePublishResult::PUBLISHED;
 }
 
-// -----------------------------------------------------------------------------
-// Store a failed daemon upgrade snapshot request.
-// -----------------------------------------------------------------------------
 void
 DaemonUpgradeState::publish_failure(DaemonUpgradeRefreshId refresh_id)
 {
@@ -184,9 +167,6 @@ DaemonUpgradeState::publish_failure(DaemonUpgradeRefreshId refresh_id)
   current.targets_by_name_arch.clear();
 }
 
-// -----------------------------------------------------------------------------
-// Abandon an active daemon upgrade refresh without reporting a daemon failure.
-// -----------------------------------------------------------------------------
 bool
 DaemonUpgradeState::abandon_refresh(DaemonUpgradeRefreshId refresh_id)
 {
@@ -196,6 +176,7 @@ DaemonUpgradeState::abandon_refresh(DaemonUpgradeRefreshId refresh_id)
   }
 
   active_refresh_id.reset();
+  // Distinguish cancellation before the first successful result from invalidation of a previous snapshot.
   if (current.generation == 0) {
     current.status = DaemonUpgradeSnapshotStatus::NOT_LOADED;
   } else {
@@ -205,9 +186,6 @@ DaemonUpgradeState::abandon_refresh(DaemonUpgradeRefreshId refresh_id)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Mark the snapshot stale when package or repository state may have changed.
-// -----------------------------------------------------------------------------
 void
 DaemonUpgradeState::mark_stale()
 {
@@ -218,9 +196,6 @@ DaemonUpgradeState::mark_stale()
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Reset the shared state for unit tests.
-// -----------------------------------------------------------------------------
 void
 DaemonUpgradeState::reset_for_tests()
 {

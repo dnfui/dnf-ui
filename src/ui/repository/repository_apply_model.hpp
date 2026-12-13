@@ -14,6 +14,7 @@ struct RepositoryChangePlan {
   std::vector<std::string> enable_ids;
   std::vector<std::string> disable_ids;
   std::string error;
+  // IMPORTANT: An invalid plan may contain partial changes. Do not send them to the daemon.
   bool valid = true;
 };
 
@@ -55,5 +56,6 @@ bool repository_apply_requested_states_match(const std::vector<RepositoryInfo> &
 
 RepositoryBackendSyncResult repository_apply_backend_sync_result(BaseRepoState repo_state);
 
-// Classify the write independently of whether a later daemon read confirms the requested states.
+// Classify the reported write results, not the actual repository state.
+// A failed call may still have changed repository configuration.
 RepositoryWriteOutcome repository_apply_write_outcome(const RepositoryWriteResult &write_result);

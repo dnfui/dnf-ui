@@ -13,6 +13,7 @@ struct DaemonUpgradeTarget {
   std::string version;
   std::string release;
   std::string nevra;
+  // Full identity includes the epoch even when it is zero.
   std::string full_nevra;
   std::string repo_id;
   std::string summary;
@@ -23,6 +24,7 @@ struct DaemonUpgradeTarget {
     return name + "\n" + arch;
   }
 
+  // Ordinary upgrades select by name and architecture, not by the candidate's exact version.
   std::string upgrade_spec() const
   {
     return name + "." + arch;

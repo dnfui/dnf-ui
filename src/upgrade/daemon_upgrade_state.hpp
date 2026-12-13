@@ -24,8 +24,10 @@ enum class DaemonUpgradeSnapshotStatus {
 };
 
 struct DaemonUpgradeSnapshot {
+  // Advances only when a complete daemon result is accepted.
   uint64_t generation = 0;
   DaemonUpgradeSnapshotStatus status = DaemonUpgradeSnapshotStatus::NOT_LOADED;
+  // An empty map means no upgrades only when status is READY.
   std::map<std::string, DaemonUpgradeTarget> targets_by_name_arch;
 };
 
@@ -42,17 +44,8 @@ enum class DaemonUpgradePublishResult {
   CONFLICTING_TARGETS,
 };
 
-// The shared state holds the latest complete daemon upgrade-target result accepted by GTK.
-// It does not fetch data from dnf5daemon. Workers load targets, then GTK
-// publishes the result only after cancellation and state checks pass.
-//
-// Table rows keep their snapshot generation so later actions can reject stale rows from old daemon results.
-//
-// Refresh IDs let only the worker that started the current refresh publish or fail it.
-// Cancelled workers abandon their refresh instead of marking newer work stale.
-//
-// Own one active daemon refresh until the GTK completion publishes or rejects it.
-// Destruction abandons an unclosed refresh so a cancelled worker cannot keep the shared state locked in REFRESHING.
+// Own a refresh ID across the worker task and its GTK completion.
+// IMPORTANT: Destruction abandons an unfinished refresh so discarded results cannot leave the state REFRESHING.
 class DaemonUpgradeRefreshOwner {
   public:
   explicit DaemonUpgradeRefreshOwner(DaemonUpgradeRefreshId refresh_id = 0);
@@ -64,6 +57,8 @@ class DaemonUpgradeRefreshOwner {
   DaemonUpgradeRefreshOwner &operator=(DaemonUpgradeRefreshOwner &&other) noexcept;
 
   DaemonUpgradeRefreshId id() const;
+  // IMPORTANT: Call only after publishing, abandoning or losing ownership of the refresh.
+  // This disarms destructor cleanup. It does not change the shared snapshot.
   void close();
 
   private:
@@ -71,19 +66,26 @@ class DaemonUpgradeRefreshOwner {
   bool closed = true;
 };
 
+// Thread-safe storage for daemon upgrade targets. Workers fetch data separately and GTK publishes successful results
+// after checking cancellation and package state.
+// IMPORTANT: Only the active refresh ID may publish success, report failure or abandon a refresh.
+// Cancellation abandons that refresh rather than invalidating newer work.
 class DaemonUpgradeState {
   public:
   static DaemonUpgradeState &instance();
 
   DaemonUpgradeSnapshot snapshot() const;
   DaemonUpgradeSummary summary() const;
+  // IMPORTANT: Validate displayed targets against their generation before allowing an upgrade action.
   bool is_current_target(const DaemonUpgradeTarget &target, uint64_t generation) const;
+  // Return nullopt if another refresh owns the state. Otherwise discard the old targets until publication.
   std::optional<DaemonUpgradeRefreshId> begin_refresh();
   DaemonUpgradePublishResult publish_success(DaemonUpgradeRefreshId refresh_id,
                                              const std::vector<DaemonUpgradeTarget> &targets,
                                              std::string &error_out);
   void publish_failure(DaemonUpgradeRefreshId refresh_id);
   bool abandon_refresh(DaemonUpgradeRefreshId refresh_id);
+  // Invalidate all targets and any active refresh when installed or repository state may have changed.
   void mark_stale();
 
 #ifdef DNFUI_BUILD_TESTS
