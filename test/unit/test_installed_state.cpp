@@ -16,13 +16,6 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Installed package cache consistency tests (read-only)
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that the published installed snapshot matches a full installed scan.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package cache matches returned list")
 {
   reset_backend_globals();
@@ -36,22 +29,18 @@ TEST_CASE("Installed package cache matches returned list")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that refreshing the installed snapshot creates a non-empty snapshot.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf_backend_refresh_installed_snapshot populates installed snapshot")
 {
   reset_backend_globals();
 
+  // Publishing the initial snapshot reports a change. Reading the same installed identities again does not.
   REQUIRE(dnf_backend_refresh_installed_snapshot());
   REQUIRE_FALSE(dnf_backend_refresh_installed_snapshot());
 
   REQUIRE(dnf_backend_installed_snapshot_size_for_tests() > 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed row metadata is published without reporting an identity change.
-// -----------------------------------------------------------------------------
+// Updated metadata must reach the cached rows without signalling a change in installed package identities.
 TEST_CASE("Installed snapshot publish ignores metadata-only row changes")
 {
   reset_backend_globals();
@@ -85,9 +74,7 @@ TEST_CASE("Installed snapshot publish ignores metadata-only row changes")
   REQUIRE(resolution.installed_row.summary == "Updated summary");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed-only refresh does not require or cache repository metadata.
-// -----------------------------------------------------------------------------
+// Reading the rpmdb must work even when neither live nor cached repository metadata can be loaded.
 TEST_CASE("Installed package refresh uses a short-lived system-only Base")
 {
   reset_backend_globals();
@@ -108,9 +95,7 @@ TEST_CASE("Installed package refresh uses a short-lived system-only Base")
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that passive installed-state checks keep the warmed shared Base.
-// -----------------------------------------------------------------------------
+// Periodic installed-state checks must not discard the cached Base used by normal package queries.
 TEST_CASE("Installed package refresh can preserve the cached Base")
 {
   reset_backend_globals();
@@ -128,9 +113,7 @@ TEST_CASE("Installed package refresh can preserve the cached Base")
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon-target metadata lookup does not refresh installed state.
-// -----------------------------------------------------------------------------
+// Loading metadata for daemon upgrade targets must not publish a new installed snapshot.
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Daemon upgrade metadata lookup does not publish installed state")
 {
   reset_backend_globals();
@@ -146,6 +129,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Daemon upgrade metadata lookup does
   }
   REQUIRE(!target_nevra.empty());
 
+  // Browsing populated the snapshot. Clear it to isolate the metadata lookup below.
   reset_backend_globals();
   REQUIRE(dnf_backend_installed_snapshot_size_for_tests() == 0);
 
@@ -157,9 +141,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Daemon upgrade metadata lookup does
   REQUIRE(dnf_backend_installed_snapshot_size_for_tests() == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that upgrade listing can find an exact repository copy without replacing installed state.
-// -----------------------------------------------------------------------------
+// Refreshing reinstall availability must preserve installed identities and survive a subsequent rpmdb scan.
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Upgrade reinstall availability keeps installed identities")
 {
   reset_backend_globals();
@@ -175,6 +157,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Upgrade reinstall availability keep
   }
   REQUIRE(!installed.nevra.empty());
 
+  // Treat the fixture package as installed without modifying the real rpmdb.
   installed.repo = "@System";
   installed.repo_candidate_exact_available = false;
   reset_backend_globals();
@@ -182,6 +165,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Upgrade reinstall availability keep
 
   dnf_backend_refresh_reinstall_availability_interruptible({ installed.name }, nullptr);
 
+  // A local rpmdb refresh has no repository information and must retain the known exact match.
   dnf_backend_internal::InstalledQueryResult local_refresh;
   local_refresh.rows = { installed };
   local_refresh.nevras = { installed.nevra };
@@ -221,13 +205,11 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Upgrade reinstall availability keep
   displayed.kind = DisplayedPackageQueryKind::LIST_UPGRADEABLE;
   PendingTransactionSelectionActions actions =
       pending_transaction_actions_for_selection(update, &target, snapshot.generation, displayed, {});
+  // Reinstall must target the installed version, not the daemon's newer upgrade target.
   REQUIRE(actions.can_reinstall);
   REQUIRE(actions.installed_action_nevra == installed.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact installed rows use repo relation to distinguish states.
-// -----------------------------------------------------------------------------
 TEST_CASE("Exact installed rows distinguish local-only and repo-backed states")
 {
   reset_backend_globals();
@@ -239,6 +221,7 @@ TEST_CASE("Exact installed rows distinguish local-only and repo-backed states")
 
   dnf_backend_testonly_replace_installed_snapshot({ row.nevra });
 
+  // Unknown repository availability is not evidence that the package is local-only.
   row.repo_candidate_relation = PackageRepoCandidateRelation::UNKNOWN;
   REQUIRE(dnf_backend_resolve_installed_package(row).state == PackageInstallState::INSTALLED);
 
@@ -255,9 +238,7 @@ TEST_CASE("Exact installed rows distinguish local-only and repo-backed states")
   REQUIRE(dnf_backend_resolve_installed_package(row).state == PackageInstallState::INSTALLED_NEWER_THAN_REPO);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an older installed EVR is not treated as upgradeable when the candidate version is already installed.
-// -----------------------------------------------------------------------------
+// A newer repository candidate is not an update if that version is already installed alongside the older one.
 TEST_CASE("Older parallel installed rows do not expose already-installed updates")
 {
   reset_backend_globals();
@@ -294,9 +275,7 @@ TEST_CASE("Older parallel installed rows do not expose already-installed updates
   REQUIRE(newest_resolution.state == PackageInstallState::INSTALLED);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that only the newest installed EVR exposes a newer repository candidate.
-// -----------------------------------------------------------------------------
+// When several versions are installed, compare the update against the newest installed version.
 TEST_CASE("Only newest parallel installed row exposes repository update")
 {
   reset_backend_globals();
