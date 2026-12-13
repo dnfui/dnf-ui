@@ -22,44 +22,35 @@
 #include "ui/package_query/package_query_view.hpp"
 #include "ui/transaction/pending_transaction_state.hpp"
 
-// -----------------------------------------------------------------------------
-// Details panel and current selection state
-// -----------------------------------------------------------------------------
 struct PackageResultsWidgets {
   GtkPaned *inner_paned = nullptr;
   PackageDetailsView details;
   std::string selected_nevra;
 };
 
-// -----------------------------------------------------------------------------
-// Top-level window close state shared by the main app and widget controllers
-// -----------------------------------------------------------------------------
 struct MainWindowState {
-  // Allow the next window close after the user confirms discarding pending changes.
+  // Allow the close request issued after the user confirms discarding pending changes.
   bool allow_close_with_pending = false;
   // Prevent opening multiple quit-confirmation dialogs for the same pending state.
   bool pending_quit_dialog_open = false;
   // Keep the main window locked while repository changes are being applied.
   bool repository_apply_in_progress = false;
-  // Passive bottom-bar label used for quiet startup backend status.
+  // Report startup loading separately so it does not replace the status of the user's query.
   GtkLabel *backend_warmup_label = nullptr;
-  // Persistent top-of-window cue shown while DNF has updates ready for reboot.
+  // Keep the prepared-update notice visible independently of transient status messages.
   GtkWidget *prepared_updates_banner = nullptr;
   // Ignore status replies superseded by a newer check or a confirmed state change.
   uint64_t prepared_updates_revision = 0;
-  // Passive bottom-bar label showing how long the last package query took.
   GtkLabel *query_duration_label = nullptr;
-  // Idle source for backend warm up, zero once the callback starts.
+  // Remove the scheduled startup callback on window destruction. Zero means no callback is pending.
   guint backend_warmup_source_id = 0;
-  // Cancellable owned by the startup backend warm up task.
+  // The window retains this reference while startup loading can still be cancelled. The task has its own reference.
   GCancellable *backend_warmup_cancellable = nullptr;
-  // Set when the main window is being destroyed.
+  // The state may outlive the window. Completion callbacks must check this before accessing its widgets.
   bool destroyed = false;
 };
 
-// -----------------------------------------------------------------------------
-// Shared widget state passed between controller modules
-// -----------------------------------------------------------------------------
+// Create with shared ownership before starting background tasks. Tasks retain this state, not the GTK widgets.
 struct MainWindowUiState : std::enable_shared_from_this<MainWindowUiState> {
   PackageQueryView query;
   PackageResultsWidgets results;

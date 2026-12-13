@@ -14,9 +14,7 @@ namespace {
 constexpr const char *kTaskMainWindowUiStateHoldKey = "dnfui-task-main-window-ui-state-hold";
 constexpr const char *kSpinnerIdlePage = "idle";
 
-// -----------------------------------------------------------------------------
-// Keep the shared widget state alive while a task can still use it.
-// -----------------------------------------------------------------------------
+// Hold the C++ state until the task is freed. This does not extend the lifetime of the GTK widgets.
 static void
 hold_main_window_ui_state_for_task(GTask *task, MainWindowUiState *widgets)
 {
@@ -32,22 +30,17 @@ hold_main_window_ui_state_for_task(GTask *task, MainWindowUiState *widgets)
 
 }
 
-// -----------------------------------------------------------------------------
-// Shared cancellable helper used by background widget tasks.
-// -----------------------------------------------------------------------------
 GCancellable *
 widgets_make_task_cancellable_for(GtkWidget *w)
 {
   GCancellable *c = g_cancellable_new();
   if (w) {
+    // Disconnect automatically if the cancellable is freed before the widget.
     g_signal_connect_object(w, "destroy", G_CALLBACK(g_cancellable_cancel), c, G_CONNECT_SWAPPED);
   }
   return c;
 }
 
-// -----------------------------------------------------------------------------
-// Create a task that keeps MainWindowUiState alive until its completion callback returns.
-// -----------------------------------------------------------------------------
 GTask *
 widgets_task_new_for_main_window_ui_state(MainWindowUiState *widgets, GCancellable *c, GAsyncReadyCallback callback)
 {
@@ -56,9 +49,6 @@ widgets_task_new_for_main_window_ui_state(MainWindowUiState *widgets, GCancellab
   return task;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a task result should not update the window.
-// -----------------------------------------------------------------------------
 bool
 widgets_task_should_skip_completion(GTask *task, MainWindowUiState *widgets)
 {
@@ -70,12 +60,10 @@ widgets_task_should_skip_completion(GTask *task, MainWindowUiState *widgets)
   return c && g_cancellable_is_cancelled(c);
 }
 
-// -----------------------------------------------------------------------------
-// Create a slot that reserves space for the spinner while it is hidden.
-// -----------------------------------------------------------------------------
 GtkWidget *
 widgets_create_spinner_slot(GtkWidget **spinner)
 {
+  // Keep the spinner's space reserved so starting or stopping a task does not shift adjacent controls.
   GtkWidget *slot = gtk_stack_new();
   gtk_stack_add_named(GTK_STACK(slot), gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0), kSpinnerIdlePage);
   *spinner = gtk_spinner_new();
@@ -83,9 +71,6 @@ widgets_create_spinner_slot(GtkWidget **spinner)
   return slot;
 }
 
-// -----------------------------------------------------------------------------
-// Show the spinner for one active task.
-// -----------------------------------------------------------------------------
 void
 widgets_spinner_acquire(PackageQueryView &view)
 {
@@ -101,9 +86,6 @@ widgets_spinner_acquire(PackageQueryView &view)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Release one active task's spinner slot.
-// -----------------------------------------------------------------------------
 void
 widgets_spinner_release(PackageQueryView &view)
 {
@@ -115,6 +97,7 @@ widgets_spinner_release(PackageQueryView &view)
     --view.spinner_users;
   }
 
+  // Other tasks may still be running. Hide the spinner only after the last user releases it.
   if (view.spinner_users == 0) {
     gtk_spinner_stop(view.spinner);
     GtkWidget *slot = gtk_widget_get_parent(GTK_WIDGET(view.spinner));
