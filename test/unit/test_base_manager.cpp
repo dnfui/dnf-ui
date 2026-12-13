@@ -346,9 +346,6 @@ TEST_CASE("BaseManager system-only refresh read drops cached Base before holding
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that startup still exposes installed packages when repo loading fails.
-// -----------------------------------------------------------------------------
 TEST_CASE("BaseManager falls back to installed-package-only initialization when repo-backed startup fails")
 {
   reset_backend_globals();
@@ -356,6 +353,7 @@ TEST_CASE("BaseManager falls back to installed-package-only initialization when 
   auto &mgr = BaseManager::instance();
   mgr.reset_for_tests();
   {
+    // Force both live and cached metadata loading to fail to exercise the installed-only fallback.
     ScopedEnvVar force_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
     ScopedEnvVar force_cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
     REQUIRE_NOTHROW(dnf_backend_refresh_installed_snapshot());
@@ -364,9 +362,6 @@ TEST_CASE("BaseManager falls back to installed-package-only initialization when 
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a failed repo refresh leaves installed package queries usable.
-// -----------------------------------------------------------------------------
 TEST_CASE("BaseManager rebuild keeps the app usable when repo-backed refresh fails")
 {
   reset_backend_globals();
@@ -388,9 +383,6 @@ TEST_CASE("BaseManager rebuild keeps the app usable when repo-backed refresh fai
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Capability lookup must still work for installed packages without repository metadata.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search works with installed packages offline")
 {
   ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
@@ -410,9 +402,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search works with installe
   REQUIRE(unavailable.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Ordinary package queries must retain their metadata requirements before and after file searches.
-// -----------------------------------------------------------------------------
+// File searches use a temporary Base without changing the normal Base or its metadata configuration.
 TEST_CASE("File searches keep filelists separate from normal package queries")
 {
   TemporaryTestDirectory repo_dir;
@@ -444,6 +434,7 @@ TEST_CASE("File searches keep filelists separate from normal package queries")
   auto rows = dnf_backend_search_package_rows_interruptible(
       "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
   REQUIRE_FALSE(rows.empty());
+  // Respect the user's existing metadata configuration instead of assuming file lists are disabled.
   if (configured_types.count(libdnf5::METADATA_TYPE_FILELISTS) == 0 &&
       configured_types.count(libdnf5::METADATA_TYPE_ALL) == 0) {
     for (const auto &entry : std::filesystem::recursive_directory_iterator(cache_dir.path)) {
@@ -490,15 +481,14 @@ TEST_CASE("File searches keep filelists separate from normal package queries")
     REQUIRE(read.base.get_config().get_optional_metadata_types_option().get_value() == configured_types);
   }
 
+  // A file search must also work before any normal Base has been created.
   manager.reset_for_tests();
   rows = dnf_backend_search_package_rows_interruptible("file-2", file_options, nullptr);
   REQUIRE(rows.size() == 1);
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
 }
 
-// -----------------------------------------------------------------------------
-// File searches must reuse their own cached metadata before trying the system cache.
-// -----------------------------------------------------------------------------
+// File searches try the configured cache first because it may already contain the required file lists.
 TEST_CASE("File searches use separate configured and system metadata caches")
 {
   TemporaryTestDirectory repo_dir;
@@ -556,9 +546,6 @@ TEST_CASE("File searches use separate configured and system metadata caches")
   manager.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Normal package queries must use whichever metadata cache is available offline.
-// -----------------------------------------------------------------------------
 TEST_CASE("BaseManager uses configured and system metadata caches for offline queries")
 {
   ProviderRepositoryFixture fixture;
@@ -598,6 +585,7 @@ TEST_CASE("BaseManager uses configured and system metadata caches for offline qu
     expected_cache = fixture.system_cache_dir.path;
   }
 
+  // Discard the loaded Base so the next query must recover metadata from disk.
   manager.reset_for_tests();
   ScopedEnvVar offline("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
   REQUIRE(manager.rebuild() == BaseRepoState::CACHED_METADATA);
@@ -610,9 +598,7 @@ TEST_CASE("BaseManager uses configured and system metadata caches for offline qu
   }
 }
 
-// -----------------------------------------------------------------------------
-// A partial configured cache must not hide repositories present in the system cache.
-// -----------------------------------------------------------------------------
+// Prefer the system cache for normal queries so a partial configured cache does not hide repositories.
 TEST_CASE("BaseManager prefers the system cache when the configured cache is partial")
 {
   TemporaryTestDirectory repo_dir;
@@ -620,6 +606,7 @@ TEST_CASE("BaseManager prefers the system cache when the configured cache is par
   TemporaryTestDirectory system_cache_dir;
   const std::string repo_url = std::string("file://") + DNFUI_TEST_PROVIDER_REPO;
 
+  // Allow libdnf5 to skip missing repositories so a partial cache can appear to load successfully.
   std::ofstream repo_config(repo_dir.path / "dnfui-cache-test.repo");
   for (const char *repo_id : { "dnfui-cache-a", "dnfui-cache-b" }) {
     repo_config << '[' << repo_id << "]\nname=" << repo_id << "\nbaseurl=" << repo_url
@@ -671,9 +658,6 @@ TEST_CASE("BaseManager prefers the system cache when the configured cache is par
   manager.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Empty metadata caches must leave only the local installed package database.
-// -----------------------------------------------------------------------------
 TEST_CASE("BaseManager uses installed-only mode when metadata caches are empty")
 {
   ProviderRepositoryFixture fixture;
@@ -690,10 +674,8 @@ TEST_CASE("BaseManager uses installed-only mode when metadata caches are empty")
   REQUIRE_FALSE(query.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Cached primary metadata must survive a missing optional filelists cache.
-// File search must report missing metadata rather than returning incomplete results.
-// -----------------------------------------------------------------------------
+// Missing file lists must not prevent ordinary package and capability searches using cached metadata.
+// IMPORTANT: File searches must report missing metadata rather than return incomplete results.
 TEST_CASE("BaseManager preserves offline cached packages without cached filelists")
 {
   TemporaryTestDirectory repo_dir;
@@ -701,7 +683,7 @@ TEST_CASE("BaseManager preserves offline cached packages without cached filelist
   const std::string repo_url = std::string("file://") + DNFUI_TEST_PROVIDER_REPO;
 
   {
-    // Prime only primary metadata for the fixture repository.
+    // Populate the cache without optional file lists to simulate offline use after ordinary queries.
     libdnf5::Base base;
     base.load_config();
     base.get_config().get_plugins_option().set(false);
@@ -749,10 +731,7 @@ TEST_CASE("BaseManager preserves offline cached packages without cached filelist
   manager.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Repositories may omit optional filelists even when the caller requested them.
-// File searches must report incomplete metadata rather than a false negative.
-// -----------------------------------------------------------------------------
+// A repository may omit file lists even when explicitly requested. An empty search result would be misleading.
 TEST_CASE("File searches reject repositories that omit filelists metadata")
 {
   TemporaryTestDirectory repo_dir;
