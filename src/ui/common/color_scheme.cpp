@@ -1,24 +1,19 @@
 #include "ui/common/color_scheme.hpp"
 
-// -----------------------------------------------------------------------------
-// Apply GNOME's color preference to GTK.
-// -----------------------------------------------------------------------------
 static void
 on_color_scheme_changed(GSettings *settings, gchar *, gpointer)
 {
   gchar *scheme = g_settings_get_string(settings, "color-scheme");
-  // Named themes still use this setting to select their dark variant despite its deprecation.
-  // Changing gtk-interface-color-scheme can discard a theme's loaded resources.
+  // Named themes still use gtk-application-prefer-dark-theme to select their dark variant.
+  // Keep using it despite its deprecation because changing gtk-interface-color-scheme can discard theme resources.
   g_object_set(
       gtk_settings_get_default(), "gtk-application-prefer-dark-theme", g_strcmp0(scheme, "prefer-dark") == 0, nullptr);
   g_free(scheme);
 }
 
 #if GTK_CHECK_VERSION(4, 20, 0)
-// -----------------------------------------------------------------------------
-// Reload the named theme after GTK updates its system color preference.
 // GTK can discard theme resources while reloading color-scheme CSS.
-// -----------------------------------------------------------------------------
+// Reapply GNOME's preference after GTK updates its system color scheme.
 static void
 on_gtk_color_scheme_changed(GtkSettings *, GParamSpec *, gpointer user_data)
 {
@@ -26,9 +21,6 @@ on_gtk_color_scheme_changed(GtkSettings *, GParamSpec *, gpointer user_data)
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Follow GNOME's color preference without overriding other desktops or GTK_THEME.
-// -----------------------------------------------------------------------------
 void
 setup_color_scheme(GtkApplication *app)
 {
@@ -67,8 +59,9 @@ setup_color_scheme(GtkApplication *app)
   g_settings_schema_unref(schema);
   g_signal_connect(settings, "changed::color-scheme", G_CALLBACK(on_color_scheme_changed), nullptr);
 #if GTK_CHECK_VERSION(4, 20, 0)
-  // GTK 4.24 forwards the dark-theme setting to the color-scheme setting.
-  // Connecting the reload handler there would create a notification loop.
+  // GTK 4.24 forwards changes to the dark-theme setting to the color-scheme setting.
+  // Reapplying the dark-theme setting in response would create a notification loop.
+  // Check the runtime GTK version because it may be newer than the build headers.
   if (gtk_check_version(4, 24, 0) != nullptr) {
     g_signal_connect_object(gtk_settings_get_default(),
                             "notify::gtk-interface-color-scheme",
@@ -78,5 +71,6 @@ setup_color_scheme(GtkApplication *app)
   }
 #endif
   on_color_scheme_changed(settings, nullptr, nullptr);
+  // Keep the settings object alive until the application is freed so preference changes remain observable.
   g_object_set_data_full(G_OBJECT(app), "dnfui-color-scheme-settings", settings, g_object_unref);
 }
