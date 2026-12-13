@@ -46,9 +46,7 @@ upgrade_metadata()
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Metadata alone must not create upgrades that the daemon did not report.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Only daemon targets determine which packages appear in the upgrade list.
 TEST_CASE("Upgrade rows stay empty without daemon targets", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot;
@@ -59,9 +57,7 @@ TEST_CASE("Upgrade rows stay empty without daemon targets", "[upgrade-rows]")
   REQUIRE(rows.empty());
 }
 
-// -----------------------------------------------------------------------------
 // Missing metadata must leave a usable row with the daemon package identity.
-// -----------------------------------------------------------------------------
 TEST_CASE("Upgrade rows keep daemon targets when metadata is missing", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -85,9 +81,7 @@ TEST_CASE("Upgrade rows keep daemon targets when metadata is missing", "[upgrade
   REQUIRE(rows.front().upgrade_generation() == snapshot.generation);
 }
 
-// -----------------------------------------------------------------------------
 // Daemon summaries fill upgrade rows without a separate metadata lookup.
-// -----------------------------------------------------------------------------
 TEST_CASE("Upgrade rows use daemon summaries", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -99,9 +93,7 @@ TEST_CASE("Upgrade rows use daemon summaries", "[upgrade-rows]")
   REQUIRE(rows.front().row.summary == "Package summary from dnf5daemon");
 }
 
-// -----------------------------------------------------------------------------
 // Display metadata must not replace the daemon target used by package actions.
-// -----------------------------------------------------------------------------
 TEST_CASE("Upgrade rows add exact metadata and retain their daemon context", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -130,9 +122,7 @@ TEST_CASE("Upgrade rows add exact metadata and retain their daemon context", "[u
   REQUIRE(row.upgrade_target()->repo_id == target.repo_id);
 }
 
-// -----------------------------------------------------------------------------
-// Unrelated metadata must neither add rows nor fill a daemon target with the wrong package.
-// -----------------------------------------------------------------------------
+// Unrelated metadata must neither add rows nor supply display data for a daemon target.
 TEST_CASE("Upgrade rows ignore unrelated package metadata", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -148,9 +138,7 @@ TEST_CASE("Upgrade rows ignore unrelated package metadata", "[upgrade-rows]")
   REQUIRE(rows.front().row.summary.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Matching package names are not enough to attach metadata for another exact build.
-// -----------------------------------------------------------------------------
+// Matching package names are not enough. Metadata must match the complete NEVRA.
 TEST_CASE("Upgrade rows require metadata for the exact daemon NEVRA", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -185,9 +173,7 @@ TEST_CASE("Upgrade rows require metadata for the exact daemon NEVRA", "[upgrade-
   REQUIRE(rows.front().row.summary.empty());
 }
 
-// -----------------------------------------------------------------------------
 // The full daemon NEVRA supplies both row identity and metadata lookup when needed.
-// -----------------------------------------------------------------------------
 TEST_CASE("Upgrade rows use full NEVRA when the normal NEVRA is missing", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
@@ -220,9 +206,7 @@ TEST_CASE("Upgrade rows use full NEVRA when the normal NEVRA is missing", "[upgr
   }
 }
 
-// -----------------------------------------------------------------------------
-// Keep the first matching metadata row and own the result after the input is gone.
-// -----------------------------------------------------------------------------
+// Keep the first matching metadata row and retain its data after the input is cleared.
 TEST_CASE("Upgrade rows keep the first matching metadata row", "[upgrade-rows]")
 {
   DaemonUpgradeSnapshot snapshot = upgrade_snapshot();
