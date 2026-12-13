@@ -25,18 +25,12 @@ preview_section_contains_self_protected_package(const std::vector<TransactionPre
   });
 }
 
-// -----------------------------------------------------------------------------
-// Free data owned by one queued release task.
-// -----------------------------------------------------------------------------
 void
 release_request_task_data_free(gpointer p)
 {
   delete static_cast<std::string *>(p);
 }
 
-// -----------------------------------------------------------------------------
-// Run the blocking Release call away from the GTK thread.
-// -----------------------------------------------------------------------------
 void
 release_request_task(GTask *task, gpointer, gpointer task_data, GCancellable *)
 {
@@ -48,10 +42,7 @@ release_request_task(GTask *task, gpointer, gpointer task_data, GCancellable *)
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Return true if a resolved daemon preview would leave the running DNF UI package changed in an unsafe way.
-// Normal upgrades include the old package as replaced, so replacement is checked against the complete preview.
-// -----------------------------------------------------------------------------
+// Normal upgrades include the old package as replaced. Allow replacement only with a matching upgrade.
 bool
 transaction_preview_changes_self_protected_package(const TransactionPreview &preview)
 {
@@ -71,9 +62,6 @@ transaction_preview_changes_self_protected_package(const TransactionPreview &pre
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Reject daemon previews that would downgrade, reinstall, remove, or replace DNF UI itself.
-// -----------------------------------------------------------------------------
 bool
 verify_preview_keeps_running_app_package(const TransactionPreview &preview,
                                          std::string &error_out,
@@ -99,9 +87,7 @@ verify_preview_keeps_running_app_package(const TransactionPreview &preview,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Resolve a daemon preview while the worker can answer daemon key prompts.
-// -----------------------------------------------------------------------------
+// Use a private main context so the worker can handle key import signals while waiting for resolve.
 bool
 resolve_transaction_preview(GDBusConnection *connection,
                             const std::string &transaction_path,
@@ -137,9 +123,6 @@ resolve_transaction_preview(GDBusConnection *connection,
 } // namespace
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Test-only access to the resolved-preview self-protection check.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_testonly_verify_preview_keeps_running_app_package(const TransactionPreview &preview,
                                                                              std::string &error_out)
@@ -152,9 +135,6 @@ transaction_service_client_testonly_verify_preview_keeps_running_app_package(con
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Resolve a service-backed transaction preview and return its request path.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_preview_request(const TransactionRequest &request,
                                            TransactionPreview &preview_out,
@@ -215,9 +195,6 @@ transaction_service_client_preview_request(const TransactionRequest &request,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Resolve an upgrade-all service-backed transaction preview.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_preview_upgrade_all_request(TransactionPreview &preview_out,
                                                        std::string &transaction_path_out,
@@ -272,9 +249,6 @@ transaction_service_client_preview_upgrade_all_request(TransactionPreview &previ
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// List upgrade targets from dnf5daemon's package-list API.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_list_upgrade_targets(std::vector<DaemonUpgradeTarget> &targets_out,
                                                 std::string &error_out,
@@ -301,11 +275,6 @@ transaction_service_client_list_upgrade_targets(std::vector<DaemonUpgradeTarget>
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Apply a previously previewed transaction request through dnf5daemon.
-// The apply call waits until the daemon finishes. Progress arrives as D-Bus
-// signals while the call is running.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_apply_started_request(const std::string &transaction_path,
                                                  const std::function<void(const std::string &)> &progress_callback,
@@ -340,6 +309,7 @@ transaction_service_client_apply_started_request(const std::string &transaction_
   }
 
   bool ok = false;
+  // Dispatch progress and key import signals on the worker while waiting for the Apply reply.
   GMainContext *signal_context = g_main_context_new();
   g_main_context_push_thread_default(signal_context);
   TransactionServiceProgressForwarder progress_forwarder;
@@ -387,9 +357,6 @@ transaction_service_client_apply_started_request(const std::string &transaction_
   return ok;
 }
 
-// -----------------------------------------------------------------------------
-// Release a finished daemon session after it has been applied or discarded.
-// -----------------------------------------------------------------------------
 void
 transaction_service_client_release_request(const std::string &transaction_path)
 {
@@ -417,9 +384,6 @@ transaction_service_client_release_request(const std::string &transaction_path)
   g_object_unref(connection);
 }
 
-// -----------------------------------------------------------------------------
-// Queue request release on a worker thread so GTK cleanup does not wait on D-Bus.
-// -----------------------------------------------------------------------------
 void
 transaction_service_client_release_request_async(const std::string &transaction_path)
 {
