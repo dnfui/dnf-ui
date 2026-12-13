@@ -16,7 +16,7 @@
 // Request repository file-list metadata before the Base loads enabled repositories.
 void base_manager_enable_filelists_metadata(libdnf5::Base &base);
 
-// Hold an exclusive lock because even read-only PackageQuery operations can modify Base internals.
+// IMPORTANT: Even read-only PackageQuery operations can modify Base internals, so shared Base access is exclusive.
 class BaseGuard {
   public:
   explicit BaseGuard(std::unique_lock<std::mutex> &&l)
@@ -42,14 +42,16 @@ enum class BaseRepoState {
   INSTALLED_ONLY,
 };
 
-// Keep the guard alive for the entire query. Do not retain references to the Base after releasing it.
+// IMPORTANT: Keep the guard alive until all queries and libdnf objects referring to the Base are finished.
+// Return copied values, not objects or references tied to the Base.
 struct BaseRead {
   libdnf5::Base &base;
   BaseGuard guard;
   BaseRepoState repo_state;
 };
 
-// Own a temporary Base without replacing the cached Base. Destroy it before releasing the guard.
+// Own a temporary Base that is not stored in the shared cache.
+// IMPORTANT: The guard must outlive the Base and its queries. Do not keep another reference to the temporary Base.
 struct TemporaryBaseRead {
   std::shared_ptr<libdnf5::Base> base;
   BaseGuard guard;
@@ -80,9 +82,12 @@ class BaseOperationCancelled : public std::runtime_error {
   }
 };
 
-// Text reported by libdnf while repository metadata is being downloaded.
+// Text reported during repository downloads while the manager lock is held.
+// IMPORTANT: Callbacks must not acquire the manager lock or update GTK widgets directly.
 using BaseProgressCallback = std::function<void(const std::string &)>;
 
+// IMPORTANT: The manager mutex is not recursive. While holding a read guard, do not call methods that lock it again.
+// Release the Base guard before acquiring the installed-state mutex.
 class BaseManager {
   public:
   static BaseManager &instance();
@@ -96,33 +101,34 @@ class BaseManager {
   // Keep the cancellable alive until the call returns.
   TemporaryBaseRead acquire_filelists_read(GCancellable *cancellable);
   // Build a private Base with repository changelog metadata. Serialize construction and destruction, not queries.
-  // Release the last reference outside any BaseManager guard.
+  // IMPORTANT: Release the last reference outside any BaseManager guard. The deleter acquires the manager lock.
   std::shared_ptr<libdnf5::Base> build_changelog_base();
   // Read only the rpmdb under the manager lock without invalidating the cached Base.
   TemporaryBaseRead acquire_system_only_read();
   // Invalidate the cached Base and read the rpmdb under one lock without advancing the generation.
   TemporaryBaseRead acquire_system_only_read_after_dropping_cached_base();
   // Build a private system-only Base so history scans do not hold the manager lock.
-  // Construction and destruction are serialized. Release the last reference outside any BaseManager guard.
+  // Construction and destruction are serialized.
+  // IMPORTANT: Release the last reference outside any BaseManager guard. The deleter acquires the manager lock.
   std::shared_ptr<libdnf5::Base> build_transaction_history_base();
 
-  // Changes on rebuild, not on memory-only cache drops or lazy initialization.
+  // NOTE: The generation tracks successful rebuilds, not cache drops or lazy initialization.
   uint64_t current_generation() const
   {
     return generation.load(std::memory_order_relaxed);
   }
 
-  // Last published repository state, even if the cached Base has since been dropped.
+  // NOTE: This is the last published repository state, even if the cached Base has since been dropped.
   BaseRepoState current_repo_state() const;
 
-  // Replace the cached Base and advance the generation only on success. Keep the old Base on failure.
+  // Replace the cached Base and advance the generation only after successful loading. Keep the old Base on failure.
   // Keep the cancellable alive until the call returns.
   BaseRepoState rebuild(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
                         GCancellable *cancellable = nullptr,
                         BaseProgressCallback progress_callback = {});
   // Free cached metadata without changing the generation. The next normal query initializes the Base on demand.
   // Explicit list clearing may trim free heap memory even when no Base remains.
-  // A cancelled release leaves the cached Base intact if cancellation is observed before the drop.
+  // If cancellation is observed before the drop, leave the cached Base intact.
   // Keep the cancellable alive until the call returns.
   void drop_cached_base(GCancellable *cancellable = nullptr, bool trim_when_empty = false);
 
@@ -140,7 +146,7 @@ class BaseManager {
   BaseManager &operator=(const BaseManager &) = delete;
 
   std::shared_ptr<libdnf5::Base> build_initialized_system_only_base();
-  // The caller must hold base_mutex while initializing the cached Base.
+  // IMPORTANT: The caller must hold base_mutex while initializing the cached Base.
   void ensure_base_initialized(GCancellable *cancellable = nullptr);
 
   std::shared_ptr<libdnf5::Base> base_ptr;

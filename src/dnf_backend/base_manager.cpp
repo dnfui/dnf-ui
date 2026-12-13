@@ -1,6 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/base_manager.cpp
-// Owns the cached libdnf5 Base and serializes access, including temporary Base construction and destruction.
+// Owns the cached libdnf5 Base and controls access to it from worker threads.
 // -----------------------------------------------------------------------------
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
@@ -59,7 +59,8 @@ struct DownloadProgressState {
   int last_reported_bucket = -1;
 };
 
-// libdnf checks for cancellation through these download callbacks. Returning ABORT stops the current transfer.
+// Check cancellation when libdnf invokes a download callback. Returning ABORT stops the current transfer.
+// NOTE: Cancellation cannot interrupt libdnf while it is doing work that does not invoke these callbacks.
 class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   public:
   CancelableDownloadCallbacks(GCancellable *cancellable, BaseProgressCallback progress_callback)
@@ -107,7 +108,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
       percent = std::clamp(percent, 0, 100);
       int bucket = percent / 10;
 
-      // Report progress in ten percent steps to avoid flooding the UI with download updates.
+      // Report progress when it crosses a ten percent boundary to avoid flooding the UI.
       if (bucket > state->last_reported_bucket) {
         state->last_reported_bucket = bucket;
         progress_message =
@@ -184,7 +185,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   std::unordered_set<DownloadProgressState *> active_downloads;
 };
 
-// Remove the callbacks before returning the Base or unwinding a failed load because they borrow caller-owned state.
+// IMPORTANT: Remove the callbacks on success and failure. The Base can outlive the caller's cancellable and state.
 class DownloadCallbacksReset {
   public:
   explicit DownloadCallbacksReset(libdnf5::Base &base)
@@ -226,8 +227,8 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
   base->load_config();
   DNFUI_TRACE("BaseManager load config done");
 
-  // Local Bases only read package data. The daemon owns transaction plugin execution.
-  // Do not load updated plugin libraries into a process still using the previous libdnf5 version.
+  // IMPORTANT: Keep plugins disabled. The daemon owns transaction plugin execution.
+  // Loading updated plugin libraries into a process still using an older libdnf5 version is unsafe.
   base->get_config().get_plugins_option().set(false);
 
   if (mode == RepoLoadMode::CACHE_ONLY_METADATA || mode == RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA) {
@@ -289,7 +290,7 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
 #endif
 
   if (load_filelists_metadata && mode != RepoLoadMode::SYSTEM_ONLY) {
-    // File searches must report missing metadata rather than silently skip an enabled repository.
+    // IMPORTANT: File searches must report missing metadata rather than silently skip an enabled repository.
     libdnf5::repo::RepoQuery enabled_repos(*base);
     enabled_repos.filter_enabled(true);
     enabled_repos.filter_type(libdnf5::repo::Repo::Type::AVAILABLE);
@@ -429,7 +430,7 @@ build_base_for_mode(RepoLoadMode mode,
 }
 
 // File searches use a separate Base so ordinary queries retain their existing cached metadata.
-// Do not fall back to installed-only data because file search requires complete repository file lists.
+// Do not fall back to installed-only data because that would silently omit files from available packages.
 static BuiltBase
 build_filelists_base(GCancellable *cancellable)
 {
@@ -485,7 +486,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
     return build_base_for_mode(
         RepoLoadMode::FULL, refresh_mode, cancellable, progress_callback, load_changelog_metadata);
   } catch (const BaseOperationCancelled &) {
-    // Cancellation must end the operation rather than start another load attempt.
+    // IMPORTANT: Cancellation must end the operation rather than start another load attempt.
     DNFUI_TRACE("BaseManager live repo load stopped before fallback");
     throw;
   } catch (const std::exception &repo_error) {
@@ -496,7 +497,8 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
                   libdnf5::format(repo_error, libdnf5::FormatDetailLevel::WithDomainAndName));
     DNFUI_TRACE("BaseManager live repo load failed, trying cached metadata fallback: %s", repo_error.what());
 
-    // Prefer the system cache because the configured cache may contain only a subset of enabled repositories.
+    // NOTE: Ordinary queries prefer the system cache because the configured cache may be incomplete.
+    // File searches instead try their own cached file lists first.
     for (const RepoLoadMode mode :
          { RepoLoadMode::CACHE_ONLY_METADATA, RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA }) {
       const char *cache_source = mode == RepoLoadMode::CACHE_ONLY_METADATA ? "system" : "configured";
@@ -540,7 +542,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
   }
 }
 
-// Return unused heap pages to the system after releasing large libdnf metadata allocations on glibc.
+// Ask glibc to return unused heap pages after releasing large libdnf metadata allocations.
 static void
 trim_free_heap()
 {
@@ -563,7 +565,7 @@ TemporaryBaseRead::~TemporaryBaseRead()
   if (!base) {
     return;
   }
-  // Destroy the Base before the guard releases the manager lock.
+  // IMPORTANT: Destroy the Base here, before member destruction releases the guard.
   base.reset();
   trim_free_heap();
 }
@@ -649,7 +651,8 @@ BaseManager::acquire_system_only_read()
 TemporaryBaseRead
 BaseManager::acquire_system_only_read_after_dropping_cached_base()
 {
-  // Hold the same lock through invalidation and the rpmdb scan so no other worker can recreate the cached Base.
+  // IMPORTANT: Hold the same lock through invalidation and the rpmdb scan.
+  // Otherwise another worker could recreate the cached Base before the scan finishes.
   std::unique_lock<std::mutex> lock(base_mutex);
   base_ptr.reset();
   trim_free_heap();
@@ -717,7 +720,7 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
   base_ptr = rebuilt.base;
   repo_state = rebuilt.repo_state;
 
-  // Advance the generation only after publishing the replacement so readers can reject outdated query results.
+  // IMPORTANT: Advance the generation only after publishing the replacement so readers can reject outdated results.
   generation.fetch_add(1, std::memory_order_relaxed);
   return rebuilt.repo_state;
 }
