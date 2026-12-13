@@ -10,9 +10,7 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
 // The table reports selection and activation without starting application work.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table reports row interactions through callbacks", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -111,9 +109,7 @@ TEST_CASE("Package table reports row interactions through callbacks", "[gtk]")
   gtk_window_destroy(window);
 }
 
-// -----------------------------------------------------------------------------
 // Unmarking removes exact rows without replacing the table or losing its filter.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending table removes unmarked rows from the underlying model", "[gtk]")
 {
   if (!test_gtk_display_available()) {
