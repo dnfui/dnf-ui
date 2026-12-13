@@ -10,9 +10,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Build one daemon upgrade target for state publication tests.
-// -----------------------------------------------------------------------------
 DaemonUpgradeTarget
 make_target(const std::string &name, const std::string &arch, const std::string &version, const std::string &full_nevra)
 {
@@ -28,9 +25,7 @@ make_target(const std::string &name, const std::string &arch, const std::string 
   return target;
 }
 
-// -----------------------------------------------------------------------------
-// Reset the process-wide state before each test.
-// -----------------------------------------------------------------------------
+// Each test starts with fresh state because the production singleton persists across test cases.
 DaemonUpgradeState &
 reset_state()
 {
@@ -41,9 +36,7 @@ reset_state()
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify the default snapshot is unknown, not an empty upgrade list.
-// -----------------------------------------------------------------------------
+// An empty target map alone does not mean the system is up to date.
 TEST_CASE("daemon upgrade state starts as not loaded")
 {
   DaemonUpgradeState &state = reset_state();
@@ -54,9 +47,6 @@ TEST_CASE("daemon upgrade state starts as not loaded")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that only one daemon upgrade refresh can own the shared state.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state rejects overlapping refreshes")
 {
   DaemonUpgradeState &state = reset_state();
@@ -75,9 +65,6 @@ TEST_CASE("daemon upgrade state rejects overlapping refreshes")
   CHECK(summary.target_count == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a complete daemon result replaces the shared snapshot.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state publishes successful targets")
 {
   DaemonUpgradeState &state = reset_state();
@@ -103,9 +90,6 @@ TEST_CASE("daemon upgrade state publishes successful targets")
   CHECK(summary.target_count == 1);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that target validation accepts only the current daemon snapshot entry.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state validates current targets")
 {
   DaemonUpgradeState &state = reset_state();
@@ -122,6 +106,7 @@ TEST_CASE("daemon upgrade state validates current targets")
   DaemonUpgradeSnapshot snapshot = state.snapshot();
   REQUIRE(state.is_current_target(target, snapshot.generation));
 
+  // Matching the name and architecture is insufficient if the exact target or generation differs.
   DaemonUpgradeTarget changed_target = target;
   changed_target.full_nevra = "demo-0:3.0-1.fc44.x86_64";
   REQUIRE_FALSE(state.is_current_target(changed_target, snapshot.generation));
@@ -131,9 +116,6 @@ TEST_CASE("daemon upgrade state validates current targets")
   REQUIRE_FALSE(state.is_current_target(target, snapshot.generation));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an empty daemon result is a valid ready snapshot.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state publishes empty successful targets")
 {
   DaemonUpgradeState &state = reset_state();
@@ -150,9 +132,7 @@ TEST_CASE("daemon upgrade state publishes empty successful targets")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that failures do not look like a successful empty daemon result.
-// -----------------------------------------------------------------------------
+// A failed refresh must not be interpreted as having no available upgrades.
 TEST_CASE("daemon upgrade state publishes failure")
 {
   DaemonUpgradeState &state = reset_state();
@@ -167,9 +147,6 @@ TEST_CASE("daemon upgrade state publishes failure")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that stale state is not returned as current upgrade information.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state marks snapshots stale")
 {
   DaemonUpgradeState &state = reset_state();
@@ -193,9 +170,6 @@ TEST_CASE("daemon upgrade state marks snapshots stale")
   CHECK(summary.target_count == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact duplicate daemon targets are collapsed.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state collapses exact duplicate targets")
 {
   DaemonUpgradeState &state = reset_state();
@@ -215,9 +189,7 @@ TEST_CASE("daemon upgrade state collapses exact duplicate targets")
   REQUIRE(snapshot.targets_by_name_arch.size() == 1);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that conflicting daemon targets reject the whole result.
-// -----------------------------------------------------------------------------
+// Reject conflicting versions without choosing one locally or retaining the old snapshot.
 TEST_CASE("daemon upgrade state rejects conflicting duplicate targets")
 {
   DaemonUpgradeState &state = reset_state();
@@ -246,9 +218,6 @@ TEST_CASE("daemon upgrade state rejects conflicting duplicate targets")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that successful publication recovers from error and stale states.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state recovers after error and stale states")
 {
   DaemonUpgradeState &state = reset_state();
@@ -276,9 +245,6 @@ TEST_CASE("daemon upgrade state recovers after error and stale states")
   REQUIRE(state.snapshot().generation == 2);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that old daemon results cannot publish after refresh ownership is lost.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state rejects publication after stale")
 {
   DaemonUpgradeState &state = reset_state();
@@ -301,9 +267,6 @@ TEST_CASE("daemon upgrade state rejects publication after stale")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cancellation can abandon the refresh it owns.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state abandons active refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -318,9 +281,6 @@ TEST_CASE("daemon upgrade state abandons active refresh")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that abandoning a refresh releases ownership for the next refresh.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state allows refresh after abandon")
 {
   DaemonUpgradeState &state = reset_state();
@@ -335,9 +295,6 @@ TEST_CASE("daemon upgrade state allows refresh after abandon")
   REQUIRE(state.snapshot().status == DaemonUpgradeSnapshotStatus::REFRESHING);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that abandoning a later refresh of a ready snapshot makes it stale.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state abandons later refresh as stale")
 {
   DaemonUpgradeState &state = reset_state();
@@ -360,9 +317,6 @@ TEST_CASE("daemon upgrade state abandons later refresh as stale")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an old refresh cannot abandon a newer refresh.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state rejects old abandon during newer refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -378,9 +332,6 @@ TEST_CASE("daemon upgrade state rejects old abandon during newer refresh")
   REQUIRE(state.snapshot().status == DaemonUpgradeSnapshotStatus::REFRESHING);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an old successful result cannot replace a newer refresh.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state rejects old success during newer refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -412,9 +363,6 @@ TEST_CASE("daemon upgrade state rejects old success during newer refresh")
   REQUIRE(snapshot.targets_by_name_arch.at("demo\nx86_64").full_nevra == "demo-0:3.0-1.fc44.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an old failure cannot replace a newer refresh.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state ignores old failure during newer refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -441,9 +389,7 @@ TEST_CASE("daemon upgrade state ignores old failure during newer refresh")
   REQUIRE(snapshot.targets_by_name_arch.at("demo\nx86_64").full_nevra == "demo-0:3.0-1.fc44.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an old conflicting result reports lost ownership, not target conflict.
-// -----------------------------------------------------------------------------
+// A conflict in a discarded result must not report an error for the newer refresh.
 TEST_CASE("daemon upgrade state reports inactive old conflict during newer refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -469,9 +415,6 @@ TEST_CASE("daemon upgrade state reports inactive old conflict during newer refre
   REQUIRE(snapshot.generation == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that publishing without refresh ownership is rejected.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade state rejects publication without refresh")
 {
   DaemonUpgradeState &state = reset_state();
@@ -490,15 +433,13 @@ TEST_CASE("daemon upgrade state rejects publication without refresh")
   REQUIRE(snapshot.targets_by_name_arch.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a discarded refresh owner abandons the active daemon refresh.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade refresh owner abandons discarded results")
 {
   DaemonUpgradeState &state = reset_state();
 
   std::optional<DaemonUpgradeRefreshId> refresh_id = state.begin_refresh();
   REQUIRE(refresh_id.has_value());
+  // Simulate task data being discarded before its result is published.
   {
     DaemonUpgradeRefreshOwner owner(refresh_id.value());
   }
@@ -508,9 +449,6 @@ TEST_CASE("daemon upgrade refresh owner abandons discarded results")
   REQUIRE(state.begin_refresh().has_value());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a published refresh owner does not abandon the ready snapshot.
-// -----------------------------------------------------------------------------
 TEST_CASE("daemon upgrade refresh owner keeps accepted results")
 {
   DaemonUpgradeState &state = reset_state();
