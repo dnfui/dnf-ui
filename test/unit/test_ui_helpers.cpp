@@ -497,7 +497,7 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
   g_object_unref(panel);
 }
 
-// Dependency messages and selection changes must invalidate links to the previous package.
+// Dependency messages and selection changes must clear the previous package's requirement links.
 TEST_CASE("Package details view clears dependency links with their text", "[gtk]")
 {
   if (!test_gtk_display_available()) {
