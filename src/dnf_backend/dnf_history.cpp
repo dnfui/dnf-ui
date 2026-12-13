@@ -73,7 +73,8 @@ make_history_row(libdnf5::transaction::Transaction &transaction,
   TransactionHistoryPackageRow row;
   row.transaction_id = transaction.get_id();
   row.started_at = transaction.get_dt_start();
-  // Historical package items can keep STARTED as their item state even when the transaction completed successfully.
+  // NOTE: Historical package items can keep STARTED as their item state even when the transaction completed
+  // successfully.
   row.succeeded = succeeded;
   row.action = action;
   row.package_id = package.to_string();
@@ -250,7 +251,7 @@ history_page_from_rows(const std::vector<TransactionHistoryPackageRow> &rows,
 }
 
 // Retain the private Base, scan position and matching rows across pages of one applied filter.
-// Only backend workers access libdnf5 objects. Returned rows are plain values.
+// IMPORTANT: Only backend workers access libdnf5 objects. Returned rows are plain values.
 class TransactionHistoryQuery {
   public:
   TransactionHistoryQuery(std::shared_ptr<libdnf5::Base> query_base,
@@ -331,7 +332,8 @@ class TransactionHistoryQuery {
     // Defer reading the description unless a detail filter or matching package needs it.
     bool description_loaded = !filter.detail_text.empty();
     std::string description = description_loaded ? transaction.get_description() : "";
-    // Collect rows separately so cancellation cannot leave a partly scanned transaction in the retained rows.
+    // IMPORTANT: Collect rows separately so cancellation cannot leave a partly scanned transaction in the retained
+    // rows.
     std::vector<TransactionHistoryPackageRow> transaction_rows;
     auto packages = transaction.get_packages();
     for (auto &package : packages) {

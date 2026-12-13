@@ -71,7 +71,7 @@ InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             const std::string *pattern = nullptr,
                                             const std::set<std::string> *matching_nevras = nullptr);
 
-// Call only with a successful candidate lookup. A missing candidate becomes NONE, not UNKNOWN.
+// IMPORTANT: Call only with a successful candidate lookup. A missing candidate becomes NONE, not UNKNOWN.
 void annotate_installed_row_with_repo_candidate(PackageRow &installed_row,
                                                 const std::map<std::string, PackageRow> &available_rows);
 // Leave installed rows usable when the repository lookup fails.
@@ -91,7 +91,7 @@ std::vector<PackageRow> visible_rows_from_maps(std::map<std::string, PackageRow>
 
 // Find the installed packages that own the running executable using the caller's Base.
 std::set<std::string> collect_self_protected_package_names(libdnf5::Base &base);
-// Release the Base lock before publishing a complete installed scan under g_installed_mutex.
+// IMPORTANT: Release the Base lock before publishing a complete installed scan under g_installed_mutex.
 // Return true only if installed identities or protected names changed, not for metadata changes.
 bool publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);
 // Same locking and return contract as publish_installed_snapshot.

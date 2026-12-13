@@ -238,7 +238,7 @@ enum class PackageDetailsContext {
 std::string dnf_backend_transaction_history_action_to_string(TransactionHistoryAction action);
 
 // Create a query for one applied filter on a worker thread.
-// Release its last reference on a worker thread because destroying the private Base may block.
+// IMPORTANT: Release its last reference on a worker thread because destroying the private Base may block.
 std::shared_ptr<TransactionHistoryQuery>
 dnf_backend_create_transaction_history_query(const TransactionHistoryFilter &filter, GCancellable *cancellable);
 
@@ -333,7 +333,7 @@ std::vector<PackageRow> dnf_backend_get_browse_package_rows_interruptible(const 
 std::vector<PackageRow> dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                              GCancellable *cancellable,
                                                                              bool &metadata_missing);
-// Enrich exact daemon-selected NEVRAs without choosing or substituting upgrade targets.
+// IMPORTANT: Enrich exact daemon-selected NEVRAs without choosing or substituting upgrade targets.
 std::vector<PackageRow>
 dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                    GCancellable *cancellable);

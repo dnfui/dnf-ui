@@ -224,7 +224,8 @@ repository_view_main_widgets(const std::shared_ptr<RepositoryWindowState> &state
   return state ? state->main_widgets.lock() : nullptr;
 }
 
-// Do not change repositories while package operations or an open transaction preview depend on the current state.
+// IMPORTANT: Do not change repositories while package operations or an open transaction preview depend on the current
+// state.
 bool
 repository_view_check_apply_preconditions(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -895,7 +896,7 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
     state->needs_reload = false;
     repository_view_render_repositories(state, apply_result.repositories);
   } else if (apply_result.sync_needed && repository_view_write_was_attempted(apply_result.write_outcome)) {
-    // A write may have changed the daemon state. Do not retry changes based on the old list.
+    // IMPORTANT: A write may have changed the daemon state. Do not retry changes based on the old list.
     state->pending_enabled.clear();
     repository_view_refresh_visible_pending_css(state);
     state->needs_reload = true;
@@ -942,7 +943,7 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
   auto *task_data = new RepositoryApplyTaskData {
     state, state->load_id, std::move(enable_ids), std::move(disable_ids), {},
   };
-  // Unlike a repository load, Apply must finish once started.
+  // IMPORTANT: Unlike a repository load, Apply must finish once started.
   GTask *task = g_task_new(nullptr, nullptr, on_repository_apply_finished, nullptr);
   g_task_set_task_data(task, task_data, [](gpointer p) { delete static_cast<RepositoryApplyTaskData *>(p); });
   g_task_run_in_thread(task, on_repository_apply_task);

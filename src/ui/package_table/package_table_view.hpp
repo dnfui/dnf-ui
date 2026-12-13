@@ -50,7 +50,7 @@ struct PackageTableRow {
 };
 
 // The window supplies application behavior. A null selection means no row is selected.
-// Row arguments are valid only for the duration of the callback.
+// IMPORTANT: Row arguments are valid only for the duration of the callback.
 struct PackageTableCallbacks {
   std::function<void(const PackageTableRow *)> selection_changed;
   std::function<void(const PackageTableRow &)> row_activated;
@@ -63,7 +63,7 @@ struct PackageTableStatusContext {
   const std::vector<PendingAction> &pending_actions;
 };
 
-// Keep this view and its referenced state alive at a stable address until the widgets are destroyed.
+// IMPORTANT: Keep this view and its referenced state alive at a stable address until the widgets are destroyed.
 struct PackageTableView {
   PackageTableView(const DisplayedPackageQueryState &displayed_query, const std::vector<PendingAction> &pending_actions)
       : status { displayed_query, pending_actions }

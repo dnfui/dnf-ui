@@ -42,7 +42,7 @@ release_request_task(GTask *task, gpointer, gpointer task_data, GCancellable *)
   g_task_return_boolean(task, TRUE);
 }
 
-// Normal upgrades include the old package as replaced. Allow replacement only with a matching upgrade.
+// IMPORTANT: Normal upgrades include the old package as replaced. Allow replacement only with a matching upgrade.
 bool
 transaction_preview_changes_self_protected_package(const TransactionPreview &preview)
 {
@@ -321,7 +321,7 @@ transaction_service_client_apply_started_request(const std::string &transaction_
 
   do {
     DNFUI_TRACE("Transaction service client start path=%s", transaction_path.c_str());
-    // Listen before calling Apply so early service messages are not missed.
+    // IMPORTANT: Listen before calling Apply so early service messages are not missed.
     progress_subscription_id =
         transaction_service_client_subscribe_progress(connection, transaction_path, &progress_forwarder);
 

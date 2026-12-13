@@ -11,7 +11,7 @@ typedef struct _GCancellable GCancellable;
 struct MainWindowUiState;
 struct TransactionKeyImportRequest;
 
-// Call from a worker thread because the function waits for a response from the GTK main thread.
+// IMPORTANT: Call from a worker thread because the function waits for a response from the GTK main thread.
 // Reject an unanswered request on cancellation and close the dialog on the GTK thread.
 // Closing without approval also rejects the key. The first recorded answer is final.
 bool transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,

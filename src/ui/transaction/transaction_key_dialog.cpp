@@ -87,7 +87,7 @@ complete_key_import_state(const KeyImportDialogStatePtr &state, bool accepted)
   }
 
   std::unique_lock<std::mutex> lock(state->mutex);
-  // Keep the first answer. Cancellation or dialog destruction must not overwrite an answer already recorded.
+  // IMPORTANT: Keep the first answer. Cancellation or dialog destruction must not overwrite an answer already recorded.
   if (state->done) {
     return false;
   }
@@ -317,7 +317,8 @@ transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
   bool accepted = state->accepted;
   lock.unlock();
 
-  // Disconnect without holding the mutex. A running cancellation callback may need it before disconnect returns.
+  // IMPORTANT: Disconnect without holding the mutex. A running cancellation callback may need it before disconnect
+  // returns.
   if (cancellable && cancel_handler_id > 0) {
     g_cancellable_disconnect(cancellable, cancel_handler_id);
   }

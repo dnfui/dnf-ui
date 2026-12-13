@@ -163,7 +163,7 @@ on_resource_monitor_copy_clicked(GtkButton *button, gpointer user_data)
   g_string_free(snapshot, TRUE);
 }
 
-// Remove the timer before releasing its callback data or the widgets it accesses.
+// IMPORTANT: Remove the timer before releasing its callback data or the widgets it accesses.
 static void
 on_resource_monitor_destroy(GtkWidget *, gpointer user_data)
 {

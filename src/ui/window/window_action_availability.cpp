@@ -31,7 +31,8 @@ window_package_list_stop_button(MainWindowUiState *widgets, PackageListRequestKi
   }
 }
 
-// Recalculate availability from all current operations so one task finishing cannot undo another's restrictions.
+// IMPORTANT: Recalculate availability from all current operations so one task finishing cannot undo another's
+// restrictions.
 void
 window_apply_action_availability(MainWindowUiState *widgets, bool repository_busy, bool repository_stopping)
 {

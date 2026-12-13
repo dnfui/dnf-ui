@@ -25,7 +25,7 @@ upgrade_transaction_spec(const PackageRow &row)
   return row.name + "." + row.arch;
 }
 
-// Escape the last dot so DNF5 cannot mistake the end of the package name for an architecture suffix.
+// NOTE: Escape the last dot so DNF5 cannot mistake the end of the package name for an architecture suffix.
 std::string
 upgrade_name_spec(std::string name)
 {
@@ -262,8 +262,8 @@ pending_transaction_action_rows_for_resolved_selection(const PackageRow &selecte
       rows.has_install_row = DaemonUpgradeState::instance().is_current_target(*upgrade_target, upgrade_generation);
       rows.install_row.nevra = upgrade_target->nevra.empty() ? selected.nevra : upgrade_target->nevra;
       rows.upgrade_spec = upgrade_target->upgrade_spec();
-      // DNF5 needs an unqualified name to upgrade across architectures.
-      // Keep the architecture for ordinary upgrades to avoid selecting other multilib packages.
+      // NOTE: DNF5 needs an unqualified name to upgrade across architectures.
+      // IMPORTANT: Keep the architecture for ordinary upgrades to avoid selecting other multilib packages.
       if (!installed_resolution.has_installed_row && installed_resolution.has_installed_name) {
         rows.upgrade_name = upgrade_target->name;
         rows.upgrade_spec = upgrade_name_spec(rows.upgrade_name);

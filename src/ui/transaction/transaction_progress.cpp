@@ -223,7 +223,8 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
                        return;
                      }
 
-                     // Queued updates can outlive the window. Clear widget pointers before releasing its reference.
+                     // IMPORTANT: Queued updates can outlive the window. Clear widget pointers before releasing its
+                     // reference.
                      progress->window = nullptr;
                      progress->stage_label = nullptr;
                      progress->buffer = nullptr;

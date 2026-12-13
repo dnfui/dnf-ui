@@ -33,7 +33,7 @@ struct ActivePackageListRequest {
   // Identifies the button that currently shows Stop.
   PackageListRequestKind kind = PackageListRequestKind::NONE;
 
-  // A completion from an older request must not reset the controls of a newer one.
+  // IMPORTANT: A completion from an older request must not reset the controls of a newer one.
   bool matches(uint64_t request_id, PackageListRequestKind request_kind) const
   {
     return id == request_id && kind == request_kind;
@@ -163,7 +163,7 @@ struct PackageQueryState {
     clear_base_release_pending = true;
   }
 
-  // Defer metadata release until the list and detail workers have finished.
+  // IMPORTANT: Defer metadata release until the list and detail workers have finished.
   // Otherwise, a cancelled worker could load metadata again after Clear.
   // Keep our cancellable reference so a new query can cancel a release that has already been scheduled.
   // The caller must take its own reference for the release task.

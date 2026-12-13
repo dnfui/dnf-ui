@@ -24,7 +24,7 @@ enum class PackageColumnKind {
 
 struct PackageTableColumnDefinition {
   PackageColumnKind kind;
-  // Saved in the user configuration. Keep existing ids unchanged when renaming column titles.
+  // IMPORTANT: Saved in the user configuration. Keep existing ids unchanged when renaming column titles.
   const char *id;
   const char *title;
   int fixed_width;

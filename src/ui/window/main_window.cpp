@@ -877,7 +877,7 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
                    G_CALLBACK(+[](GtkWidget *, gpointer data) {
                      auto *held_widgets = static_cast<std::shared_ptr<MainWindowUiState> *>(data);
                      MainWindowUiState *widgets = held_widgets->get();
-                     // Mark the window destroyed before cancellation to prevent late updates to its widgets.
+                     // IMPORTANT: Mark the window destroyed before cancellation to prevent late updates to its widgets.
                      widgets->window_state.destroyed = true;
                      if (widgets->window_state.backend_warmup_source_id != 0) {
                        g_source_remove(widgets->window_state.backend_warmup_source_id);

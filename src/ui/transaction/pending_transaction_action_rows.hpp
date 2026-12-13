@@ -127,7 +127,7 @@ bool pending_transaction_mark_unique_upgrade_action(std::vector<PendingAction> &
                                                     bool projects_upgrade_actions);
 
 // The returned pointer refers to an element of actions, or is null if no action matches.
-// Do not retain it when modifying the vector.
+// IMPORTANT: Do not retain it when modifying the vector.
 const PendingAction *pending_transaction_find_action(const std::vector<PendingAction> &actions,
                                                      const std::string &nevra);
 

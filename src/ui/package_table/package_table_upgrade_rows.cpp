@@ -36,7 +36,7 @@ package_table_rows_from_daemon_targets(const DaemonUpgradeSnapshot &snapshot,
 
   std::vector<PackageTableRow> rows;
   rows.reserve(snapshot.targets_by_name_arch.size());
-  // Only daemon targets determine which packages appear in List Upgradable.
+  // IMPORTANT: Only daemon targets determine which packages appear in List Upgradable.
   // Missing metadata must not hide an upgrade, and metadata for a different version must not be used.
   for (const auto &[key, target] : snapshot.targets_by_name_arch) {
     const std::string &nevra = target.nevra.empty() ? target.full_nevra : target.nevra;

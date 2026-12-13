@@ -62,7 +62,7 @@ fi
 
 echo "*** Docker GDB server container started: $CONTAINER_NAME ***"
 
-# VS Code validates the remote program path as soon as the pre-launch task
+# NOTE: VS Code validates the remote program path as soon as the pre-launch task
 # returns. Wait until the container has built the app and gdbserver is ready.
 waited=0
 while [ "$waited" -lt "$GDB_WAIT_TIMEOUT" ]; do

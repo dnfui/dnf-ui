@@ -34,5 +34,6 @@ void package_details_clear_selected_package_state(PackageDetailsRequestState &re
 // Use after replacing the package list without restoring a selection. Old details no longer belong to the list.
 void package_details_reset_details_view(PackageDetailsRequestState &requests, PackageDetailsView &view);
 
-// Cancellation does not mean the workers have stopped using backend metadata. Keep counting them until completion.
+// IMPORTANT: Cancellation does not mean the workers have stopped using backend metadata.
+// Keep counting them until completion.
 void package_details_cancel_active_load(PackageDetailsRequestState &requests);

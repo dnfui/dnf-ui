@@ -476,7 +476,7 @@ on_requirement_released(GtkGestureClick *, gint n_press, gdouble x, gdouble y, g
     return;
   }
 
-  // The search callback may replace the displayed dependencies, invalidating the link.
+  // IMPORTANT: The search callback may replace the displayed dependencies, invalidating the link.
   std::string requirement = link->requirement;
   details->requirement_activated(requirement);
 }

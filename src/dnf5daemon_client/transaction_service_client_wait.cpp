@@ -191,7 +191,7 @@ key_import_answer_from_callback(TransactionServiceProgressForwarder *forwarder,
   return true;
 }
 
-// Approval must respect cancellation, but send a rejection even if the task has been cancelled.
+// IMPORTANT: Approval must respect cancellation, but send a rejection even if the task has been cancelled.
 GCancellable *
 key_import_confirmation_cancellable(TransactionServiceProgressForwarder *forwarder, bool confirmed)
 {

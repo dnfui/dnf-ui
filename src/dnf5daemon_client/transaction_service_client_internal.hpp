@@ -94,7 +94,7 @@ bool transaction_service_client_discard_offline_request(GDBusConnection *connect
                                                         std::string &error_out,
                                                         GCancellable *cancellable);
 
-// The caller must omit the cancellable for rejection so the daemon receives the answer after cancellation.
+// IMPORTANT: The caller must omit the cancellable for rejection so the daemon receives the answer after cancellation.
 bool transaction_service_client_confirm_key(GDBusConnection *connection,
                                             const std::string &transaction_path,
                                             const std::string &key_id,
@@ -108,7 +108,7 @@ bool transaction_service_client_list_daemon_upgrade_targets(GDBusConnection *con
                                                             std::string &error_out);
 
 // Subscribe on the worker's thread-default main context before resolve or Apply.
-// Unsubscribe before destroying the progress forwarder. Signals are filtered by session argument.
+// IMPORTANT: Unsubscribe before destroying the progress forwarder. Signals are filtered by session argument.
 guint transaction_service_client_subscribe_progress(GDBusConnection *connection,
                                                     const std::string &transaction_path,
                                                     TransactionServiceProgressForwarder *progress_forwarder);

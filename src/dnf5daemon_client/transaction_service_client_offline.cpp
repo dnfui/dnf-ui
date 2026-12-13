@@ -191,7 +191,7 @@ transaction_service_client_has_prepared_offline_updates_request(GDBusConnection 
   return true;
 }
 
-// Cancelling a scheduled reboot leaves stored changes behind. Use cleanup instead.
+// NOTE: Cancelling a scheduled reboot leaves stored changes behind. Use cleanup instead.
 bool
 transaction_service_client_discard_offline_request(GDBusConnection *connection,
                                                    const std::string &session_path,
@@ -205,7 +205,7 @@ transaction_service_client_discard_offline_request(GDBusConnection *connection,
     return false;
   }
 
-  // Empty daemon status can also mean unreadable stored data. Always request cleanup.
+  // IMPORTANT: Empty daemon status can also mean unreadable stored data. Always request cleanup.
   GError *error = nullptr;
   GVariant *reply = g_dbus_connection_call_sync(connection,
                                                 kDnfDaemonName,
@@ -235,13 +235,13 @@ transaction_service_client_discard_offline_request(GDBusConnection *connection,
     return false;
   }
 
-  // Verify that both stored data and boot triggers are gone before reporting success.
+  // IMPORTANT: Verify that both stored data and boot triggers are gone before reporting success.
   dnfui_offline::OfflineTransactionStatus status;
   if (!dnfui_offline::get_offline_status(connection, session_path, status, error_out, cancellable)) {
     return false;
   }
   if (status.has_transaction()) {
-    // DNF cleanup does not remove a boot trigger owned by another update tool.
+    // NOTE: DNF cleanup does not remove a boot trigger owned by another update tool.
     if (status.boot_trigger_present && !status.scheduled && status.state.empty()) {
       error_out = _("Another application still has an update scheduled for reboot. Use that application to manage it.");
     } else {

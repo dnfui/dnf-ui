@@ -46,7 +46,7 @@ struct MainWindowState {
   guint backend_warmup_source_id = 0;
   // The window retains this reference while startup loading can still be cancelled. The task has its own reference.
   GCancellable *backend_warmup_cancellable = nullptr;
-  // The state may outlive the window. Completion callbacks must check this before accessing its widgets.
+  // IMPORTANT: The state may outlive the window. Completion callbacks must check this before accessing its widgets.
   bool destroyed = false;
 };
 

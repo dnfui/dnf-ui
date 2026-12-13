@@ -12,7 +12,7 @@ csv_formula_marker(char c)
   return c == '=' || c == '+' || c == '-' || c == '@';
 }
 
-// Package metadata may contain text that spreadsheets interpret as formulas, even after leading whitespace.
+// IMPORTANT: Package metadata may contain text that spreadsheets interpret as formulas, even after leading whitespace.
 // Prefix such fields with an apostrophe to reduce the risk of formula execution.
 std::string
 csv_protect_formula(const std::string &text)

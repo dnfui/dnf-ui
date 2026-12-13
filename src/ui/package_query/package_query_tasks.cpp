@@ -136,7 +136,7 @@ struct QueryBackendBaseDropGuard {
 
   ~QueryBackendBaseDropGuard()
   {
-    // Cancellation must not send a worker back to wait for the backend lock just to release metadata.
+    // IMPORTANT: Cancellation must not send a worker back to wait for the backend lock just to release metadata.
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return;
     }
@@ -359,7 +359,7 @@ on_list_upgradeable_task(GTask *task, gpointer, gpointer task_data, GCancellable
         td->packages = dnf_backend_get_available_package_metadata_by_nevras_interruptible(target_nevras, cancellable);
       }
     } catch (const std::exception &) {
-      // Missing repository metadata must not hide an upgrade reported by dnf5daemon.
+      // IMPORTANT: Missing repository metadata must not hide an upgrade reported by dnf5daemon.
       td->packages.clear();
     }
 
@@ -553,7 +553,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   if (loaded && td) {
     const bool installed_only = td->repo_state == BaseRepoState::INSTALLED_ONLY;
     const bool cached_metadata = td->repo_state == BaseRepoState::CACHED_METADATA;
-    // Do not cache incomplete installed-only results as a substitute for a repository search.
+    // IMPORTANT: Do not cache incomplete installed-only results as a substitute for a repository search.
     if (!td->cache_key.empty() && !installed_only) {
       package_query_cache_store(td->cache_key, td->generation, td->cache_epoch, td->packages, cached_metadata);
     }

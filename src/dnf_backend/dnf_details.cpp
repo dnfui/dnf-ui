@@ -139,7 +139,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     }
   }
 
-  // Only the newest installed version can show an upgrade. Prefer the supplied target over a local candidate.
+  // NOTE: Only the newest installed version can show an upgrade. Prefer the supplied target over a local candidate.
   if (have_upgrade_baseline && selected_installed_is_newest && upgrade_row_override &&
       libdnf5::rpm::evrcmp(*upgrade_row_override, upgrade_baseline_row) > 0) {
     upgrade_row = *upgrade_row_override;
@@ -451,7 +451,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
   std::ostringstream out;
 
-  // GTK text buffer offsets count Unicode characters, not UTF-8 bytes.
+  // NOTE: GTK text buffer offsets count Unicode characters, not UTF-8 bytes.
   auto write_heading = [&](const char *title) {
     if (heading_offsets) {
       auto text = out.view();
@@ -553,7 +553,7 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
     }
   }
 
-  // Release the shared Base lock before building a temporary Base with repository changelog metadata.
+  // IMPORTANT: Release the shared Base lock before building a temporary Base with repository changelog metadata.
   auto changelog_base = BaseManager::instance().build_changelog_base();
   libdnf5::rpm::PackageQuery available_changelog(*changelog_base);
 

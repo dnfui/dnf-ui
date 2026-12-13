@@ -35,7 +35,7 @@ struct TransactionApplyProgress {
 using TransactionApplyProgressCallback = std::function<void(const TransactionApplyProgress &)>;
 
 // Call on a worker thread. The key import callback runs on that worker.
-// On success, the caller owns the prepared session identified by transaction_path_out and must release it.
+// IMPORTANT: On success, the caller owns the prepared session identified by transaction_path_out and must release it.
 bool transaction_service_client_preview_request(const TransactionRequest &request,
                                                 TransactionPreview &preview_out,
                                                 std::string &transaction_path_out,
@@ -68,7 +68,8 @@ bool transaction_service_client_has_prepared_offline_updates(bool &prepared_out,
 bool transaction_service_client_discard_offline_transaction(std::string &error_out,
                                                             GCancellable *cancellable = nullptr);
 
-// Apply the prepared session once, using the mode approved in its preview. The caller must release the session.
+// IMPORTANT: Apply the prepared session once, using the mode approved in its preview. The caller must release the
+// session.
 // Wait for the daemon reply on a worker thread, where progress and key import callbacks also run.
 // transaction_started_out reports whether the daemon signalled that the live RPM transaction began.
 // Offline Apply prepares changes for reboot without running the RPM transaction.

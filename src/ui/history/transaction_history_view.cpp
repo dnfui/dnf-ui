@@ -109,7 +109,7 @@ on_history_release_query_task(GTask *task, gpointer, gpointer, GCancellable *)
   g_task_return_boolean(task, TRUE);
 }
 
-// Release queries on a worker because destroying their private Base can wait for the BaseManager lock.
+// IMPORTANT: Release queries on a worker because destroying their private Base can wait for the BaseManager lock.
 void
 history_release_query_on_worker(std::shared_ptr<TransactionHistoryQuery> query)
 {
@@ -319,7 +319,7 @@ history_current_filters(const std::shared_ptr<TransactionHistoryWindowState> &st
   filters.backend.detail_text =
       history_trim_filter_text(state->text_entry ? gtk_editable_get_text(GTK_EDITABLE(state->text_entry)) : "");
   filters.backend.actions = history_selected_actions(state);
-  // All checked means no action restriction. None checked must match no actions, not all actions.
+  // NOTE: All checked means no action restriction. None checked must match no actions, not all actions.
   filters.backend.action_filter_enabled = filters.backend.actions.size() != kHistoryActionFilterValues.size();
   filters.backend.result =
       history_result_filter_from_index(state->result_dropdown ? gtk_drop_down_get_selected(state->result_dropdown) : 0);
@@ -649,7 +649,7 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
   std::shared_ptr<TransactionHistoryWindowState> state = task_user_data ? task_user_data->state : nullptr;
   uint64_t load_id = task_user_data ? task_user_data->load_id : 0;
 
-  // A cancelled load can finish after a newer request or after the window closes.
+  // IMPORTANT: A cancelled load can finish after a newer request or after the window closes.
   if (!state || state->destroyed || load_id != state->load_id) {
     return;
   }

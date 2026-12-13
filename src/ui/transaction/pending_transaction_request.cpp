@@ -99,7 +99,7 @@ pending_transaction_build_request(const std::vector<PendingAction> &actions,
 {
   request = {};
 
-  // Build separately so an invalid pending action cannot leave a partial request in the output.
+  // IMPORTANT: Build separately so an invalid pending action cannot leave a partial request in the output.
   TransactionRequest built_request;
   if (!build_pending_transaction_specs(actions, built_request, error_out)) {
     return false;
@@ -121,7 +121,8 @@ pending_transaction_validate_request(const TransactionRequest &request, std::str
 
   PendingRequestBaseDropGuard base_drop_guard;
 
-  // Check again before preview rather than relying on button state or package data from when the action was marked.
+  // IMPORTANT: Check again before preview rather than relying on button state or package data from when the action was
+  // marked.
   try {
     for (const auto &spec : request.downgrade) {
       if (dnf_backend_is_self_protected_transaction_spec(spec)) {

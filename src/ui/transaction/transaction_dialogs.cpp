@@ -322,7 +322,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                    G_CALLBACK(+[](GtkWidget *widget, gpointer) {
                      SummaryDialogApplyData *data = static_cast<SummaryDialogApplyData *>(
                          g_object_get_data(G_OBJECT(widget), "summary-dialog-apply-data"));
-                     // Release only the confirmation lock. Apply may already hold its own window lock.
+                     // IMPORTANT: Release only the confirmation lock. Apply may already hold its own window lock.
                      if (data && data->widgets) {
                        set_confirmation_dialog_open(data->widgets.get(), false);
                      }
@@ -343,7 +343,8 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                      if (!data || data->apply_requested) {
                        return;
                      }
-                     // Record approval before invoking Apply so dialog destruction cannot cancel the request.
+                     // IMPORTANT: Record approval before invoking Apply so dialog destruction cannot cancel the
+                     // request.
                      data->apply_requested = true;
                      GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
                      if (data->widgets && !data->widgets->window_state.destroyed && data->on_apply) {

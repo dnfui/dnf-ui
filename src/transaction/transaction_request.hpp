@@ -38,7 +38,7 @@ struct TransactionRequest {
       return false;
     }
 
-    // Upgrade all is a separate request type and must not include selected packages.
+    // IMPORTANT: Upgrade all is a separate request type and must not include selected packages.
     if (upgrade_all &&
         (!install.empty() || !upgrade.empty() || !downgrade.empty() || !remove.empty() || !reinstall.empty())) {
       error_out = _("Upgrade all cannot be combined with other package actions.");

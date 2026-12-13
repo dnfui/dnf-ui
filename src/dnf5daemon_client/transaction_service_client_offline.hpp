@@ -11,7 +11,7 @@
 namespace dnfui_offline {
 
 // A scheduled transaction has not yet changed installed packages.
-// Unscheduled or incomplete stored transactions must also block new package changes.
+// IMPORTANT: Unscheduled or incomplete stored transactions must also block new package changes.
 struct OfflineTransactionStatus {
   bool scheduled = false;
   bool boot_trigger_present = false;

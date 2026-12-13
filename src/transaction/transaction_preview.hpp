@@ -20,7 +20,7 @@ struct TransactionPreviewPackage {
   }
 };
 
-// The user must see the complete resolved transaction before confirming it.
+// IMPORTANT: The user must see the complete resolved transaction before confirming it.
 // If the backend cannot represent every action, it must reject the preview rather than return a partial one.
 struct TransactionPreview {
   // Human-readable warnings returned with a successful daemon resolve.

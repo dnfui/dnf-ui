@@ -121,7 +121,7 @@ open_repository_session(GDBusConnection *connection,
   }
 
   GError *error = nullptr;
-  // Wait for the session path even if cancellation is requested, so the session can be closed.
+  // IMPORTANT: Wait for the session path even if cancellation is requested, so the session can be closed.
   GVariant *reply = g_dbus_connection_call_sync(connection,
                                                 kDnfDaemonName,
                                                 kDnfDaemonManagerPath,
@@ -299,7 +299,8 @@ repository_from_daemon_object(GVariant *object, RepositoryInfo &repository_out, 
   return true;
 }
 
-// Reject the entire list if a row is invalid or an ID is duplicated, so writes cannot rely on incomplete state.
+// IMPORTANT: Reject the entire list if a row is invalid or an ID is duplicated, so writes cannot rely on incomplete
+// state.
 bool
 parse_repository_list(GVariant *repositories, std::vector<RepositoryInfo> &repositories_out, std::string &error_out)
 {
@@ -437,7 +438,7 @@ repository_service_client_apply_changes(const std::vector<std::string> &enable_i
     return result;
   }
 
-  // Enable and disable are separate calls. An enable can succeed even if a later disable fails.
+  // NOTE: Enable and disable are separate calls. An enable can succeed even if a later disable fails.
   if (!enable_ids.empty()) {
     result.enable_attempted = true;
     result.enable_succeeded = call_repository_write_method(

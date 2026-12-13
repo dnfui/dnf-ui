@@ -81,7 +81,7 @@ repository_apply_run(const std::vector<std::string> &desired_enable_ids,
 
   RepositoryWriteResult write_result = dependencies.apply_changes(plan.enable_ids, plan.disable_ids);
   result.write_outcome = repository_apply_write_outcome(write_result);
-  // Even a failed write may have changed repository state.
+  // NOTE: Even a failed write may have changed repository state.
   result.sync_needed = result.write_outcome != RepositoryWriteOutcome::NOT_ATTEMPTED;
   if (!write_result.error.empty()) {
     result.error = write_result.error;
@@ -93,7 +93,7 @@ repository_apply_run(const std::vector<std::string> &desired_enable_ids,
   if (result.sync_needed) {
     rebuild_backend(result, dependencies);
 
-    // Read the final daemon state even if the local package data rebuild failed.
+    // IMPORTANT: Read the final daemon state even if the local package data rebuild failed.
     std::vector<RepositoryInfo> repositories;
     std::string list_error;
     if (dependencies.list_repositories(repositories, list_error)) {

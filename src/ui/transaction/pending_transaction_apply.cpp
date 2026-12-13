@@ -112,7 +112,7 @@ pending_transaction_cancel_service_preview(MainWindowUiState *widgets)
   }
 }
 
-// A live Apply can change installed packages even when the daemon reports failure.
+// IMPORTANT: A live Apply can change installed packages even when the daemon reports failure.
 static void
 mark_package_state_uncertain_after_apply(MainWindowUiState *widgets)
 {
@@ -537,7 +537,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
                    "Use Package > Discard Prepared Updates before retrying. If that fails, use "
                    "'dnf5 offline status' and 'dnf5 offline clean' for manual recovery.");
       transaction_progress_finish(td->progress_window, false, details);
-      // Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
+      // NOTE: Offline preparation does not run an RPM transaction, so preserve marks and installed package state.
       pending_transaction_invalidate_service_preview(widgets);
       pending_transaction_refresh_pending_view(widgets);
       window_update_action_availability(widgets);
@@ -553,7 +553,7 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     transaction_progress_finish(td ? td->progress_window : nullptr, false, details);
     mark_package_state_uncertain_after_apply(widgets);
     pending_transaction_invalidate_service_preview(widgets);
-    // A missing transaction-started signal does not prove that RPM left the system unchanged.
+    // IMPORTANT: A missing transaction-started signal does not prove that RPM left the system unchanged.
     widgets->transaction_state.failed_apply_refresh_state = FailedApplyRefreshState::REBUILDING;
     // Keep the spinner visible throughout recovery, including any subsequent package query.
     widgets_spinner_acquire(widgets->query);
@@ -617,7 +617,8 @@ start_apply_transaction(MainWindowUiState *widgets)
   ApplyTaskData *td = new ApplyTaskData;
   td->widgets = widgets;
   td->offline = widgets->transaction_state.preview_requires_offline;
-  // Transfer ownership of the session to the Apply task so invalidating a preview cannot release it during Apply.
+  // IMPORTANT: Transfer ownership of the session to the Apply task so invalidating a preview cannot release it during
+  // Apply.
   td->transaction_path = std::move(widgets->transaction_state.preview_transaction_path);
   widgets->transaction_state.preview_transaction_path.clear();
   size_t pending_count = widgets->transaction_state.preview_upgrade_all ? 0 : widgets->transaction_state.actions.size();
@@ -712,7 +713,7 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  // Keep the resolved daemon session for confirmation instead of preparing a different transaction on Apply.
+  // IMPORTANT: Keep the resolved daemon session for confirmation instead of preparing a different transaction on Apply.
   widgets->transaction_state.preview_transaction_path = std::move(td->transaction_path);
   td->transaction_path.clear();
   widgets->transaction_state.preview_upgrade_all = td->request.upgrade_all;

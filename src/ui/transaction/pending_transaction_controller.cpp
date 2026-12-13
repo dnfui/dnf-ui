@@ -32,7 +32,7 @@ self_protected_transaction_message(const PackageRow &pkg)
 static void
 pending_transaction_marks_changed(MainWindowUiState *widgets)
 {
-  // A prepared preview no longer represents the user's request once the marks change.
+  // IMPORTANT: A prepared preview no longer represents the user's request once the marks change.
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_view(widgets);
 
@@ -279,7 +279,7 @@ pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
     ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
     return false;
   }
-  // Bulk actions must use the complete filtered result, not a partially filtered list.
+  // IMPORTANT: Bulk actions must use the complete filtered result, not a partially filtered list.
   if (package_table_quick_filter_is_pending(&widgets->table)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for package filtering to finish."), "blue");
     return false;

@@ -160,7 +160,7 @@ on_export_dialog_response(GObject *source, GAsyncResult *result, gpointer user_d
   if (data->application) {
     g_application_hold(data->application);
   }
-  // The save callback deletes data because GIO needs the CSV buffer until the write completes.
+  // IMPORTANT: The save callback deletes data because GIO needs the CSV buffer until the write completes.
   g_file_replace_contents_async(file,
                                 data->csv.c_str(),
                                 data->csv.size(),

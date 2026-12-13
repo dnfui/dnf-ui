@@ -36,7 +36,7 @@ bool repository_service_client_list(std::vector<RepositoryInfo> &repositories_ou
                                     GCancellable *cancellable = nullptr);
 
 // Run on a worker thread without cancellation. Disable is attempted only if enable succeeds or is unnecessary.
-// Read the repositories in a new session to verify the final state.
+// IMPORTANT: Read the repositories in a new session to verify the final state.
 RepositoryWriteResult repository_service_client_apply_changes(const std::vector<std::string> &enable_ids,
                                                               const std::vector<std::string> &disable_ids);
 

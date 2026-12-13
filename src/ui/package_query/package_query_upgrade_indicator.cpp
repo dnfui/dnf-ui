@@ -132,7 +132,7 @@ on_upgrade_indicator_refresh_task(GTask *task, gpointer, gpointer task_data, GCa
       throw std::runtime_error(error.empty() ? _("Unable to check for package upgrades from dnf5daemon.") : error);
     }
 
-    // Discard the daemon result if installed state changed while the upgrade query was running.
+    // IMPORTANT: Discard the daemon result if installed state changed while the upgrade query was running.
     if (dnf_backend_refresh_installed_snapshot_preserving_cached_base()) {
       DaemonUpgradeState::instance().abandon_refresh(refresh_owner.id());
       refresh_owner.close();

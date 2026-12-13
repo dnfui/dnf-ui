@@ -96,7 +96,7 @@ package_query_cache_clear()
   g_search_cache.provider_entries.clear();
   g_search_cache.file_entries.clear();
   g_search_cache.use_counter = 0;
-  // A search started before this clear must not put its results back into the cache.
+  // IMPORTANT: A search started before this clear must not put its results back into the cache.
   g_search_cache.epoch++;
 }
 
@@ -121,7 +121,7 @@ package_query_cache_lookup(const std::string &key,
     return false;
   }
 
-  // Releasing loaded backend metadata saves memory but does not invalidate these independently owned rows.
+  // NOTE: Releasing loaded backend metadata saves memory but does not invalidate these independently owned rows.
   if (it->second.generation != generation || it->second.cache_epoch != cache_epoch) {
     entries.erase(it);
     return false;

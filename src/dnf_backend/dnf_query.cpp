@@ -123,7 +123,7 @@ collect_matching_nevras(libdnf5::Base &base,
                         GCancellable *cancellable,
                         DnfBackendSearchMode mode)
 {
-  // File searches must report incomplete metadata rather than missing matches.
+  // IMPORTANT: File searches must report incomplete metadata rather than missing matches.
   if (mode == DnfBackendSearchMode::FILES) {
     libdnf5::repo::RepoQuery repositories(base);
     repositories.filter_enabled(true);
@@ -272,7 +272,8 @@ add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQ
   rows.row_index_by_nevra.emplace(rows.rows[row_index].nevra, row_index);
 }
 
-// Determine the newest available version before filtering so an older match cannot become the upgrade target.
+// IMPORTANT: Determine the newest available version before filtering so an older match cannot become the upgrade
+// target.
 static std::map<std::string, std::string>
 collect_newest_available_nevras_by_name_arch(libdnf5::Base &base, GCancellable *cancellable)
 {
@@ -399,7 +400,8 @@ collect_repo_nevras_for_package_names(libdnf5::Base &base,
 
   libdnf5::rpm::PackageQuery query(base);
   query.filter_name(names, libdnf5::sack::QueryCmp::EQ);
-  // Reinstall needs a repository copy of the installed NEVRA. libdnf's available filter removes installed packages.
+  // NOTE: Reinstall needs a repository copy of the installed NEVRA. libdnf's available filter removes installed
+  // packages.
   query.filter_repo_id("@System", libdnf5::sack::QueryCmp::NEQ);
 
   for (auto pkg : query) {
@@ -501,7 +503,7 @@ annotate_installed_result_with_exact_available_nevras_best_effort(libdnf5::Base 
 static void
 annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const PackageRow *candidate)
 {
-  // NONE means a successful candidate lookup found no match, unlike UNKNOWN when no lookup was completed.
+  // NOTE: NONE means a successful candidate lookup found no match, unlike UNKNOWN when no lookup was completed.
   if (!candidate) {
     installed_row.repo_candidate_relation = PackageRepoCandidateRelation::NONE;
     installed_row.repo_candidate.reset();
@@ -732,7 +734,7 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
   return rows;
 }
 
-// Publish only complete, uncancelled installed scans.
+// IMPORTANT: Publish only complete, uncancelled installed scans.
 // Release the Base read lock before publishing, which acquires g_installed_mutex.
 // Never hold both locks at the same time.
 static std::vector<PackageRow>
@@ -948,7 +950,7 @@ dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::stri
   return rows;
 }
 
-// The daemon determines upgrade targets. Only enrich those exact identities with repository metadata.
+// IMPORTANT: The daemon determines upgrade targets. Only enrich those exact identities with repository metadata.
 std::vector<PackageRow>
 dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                    GCancellable *cancellable)

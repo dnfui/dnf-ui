@@ -149,12 +149,12 @@ bool
 publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult installed,
                                   std::set<std::string> protected_names)
 {
-  // Retain previously discovered protected names even if a later rpmdb lookup finds no owner.
+  // IMPORTANT: Retain previously discovered protected names even if a later rpmdb lookup finds no owner.
   std::set<std::string> next_protected_names = g_installed_state.self_protected_package_names;
   if (!protected_names.empty()) {
     next_protected_names.insert(protected_names.begin(), protected_names.end());
   }
-  // Metadata-only changes update the cache without reporting an installed identity or protection change.
+  // NOTE: Metadata-only changes update the cache without reporting an installed identity or protection change.
   const bool changed = g_installed_state.nevras != installed.nevras ||
       g_installed_state.self_protected_package_names != next_protected_names;
   g_installed_state.nevras.swap(installed.nevras);
@@ -347,7 +347,8 @@ dnf_backend_is_self_protected_package_name(const std::string &name)
   return protected_names.count(name) > 0;
 }
 
-// Validate transaction specs independently of UI state so stale or bypassed controls cannot allow self-modification.
+// IMPORTANT: Validate transaction specs independently of UI state so stale or bypassed controls cannot allow
+// self-modification.
 bool
 dnf_backend_is_self_protected_transaction_spec(const std::string &spec)
 {

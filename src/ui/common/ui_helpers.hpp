@@ -23,7 +23,7 @@ GtkWidget *
 ui_helpers_create_icon_button(const char *icon_name, const char *label, const char *alternate_label = nullptr);
 GtkWidget *
 ui_helpers_create_icon_button_with_fallback(const char *icon_name, const char *fallback_icon_name, const char *label);
-// Create the icon and label if needed. Do not replace the button's child externally after using this helper.
+// IMPORTANT: Create the icon and label if needed. Do not replace the button's child externally after using this helper.
 void ui_helpers_set_icon_button(GtkButton *button, const char *icon_name, const char *label);
 void ui_helpers_set_icon_button_with_fallback(GtkButton *button,
                                               const char *icon_name,

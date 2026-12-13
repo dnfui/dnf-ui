@@ -74,7 +74,7 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
   // Let mktime determine daylight saving time for the requested local date.
   local.tm_isdst = -1;
 
-  // mktime normalizes invalid dates, so check that the resulting date still matches the input.
+  // NOTE: mktime normalizes invalid dates, so check that the resulting date still matches the input.
   std::time_t parsed = std::mktime(&local);
   if (parsed == static_cast<std::time_t>(-1) || local.tm_year != year - 1900 || local.tm_mon != month - 1 ||
       local.tm_mday != day) {

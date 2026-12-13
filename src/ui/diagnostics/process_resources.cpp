@@ -29,7 +29,7 @@ parse_kilobytes(std::string_view line, std::string_view field, std::uint64_t &by
   if (!value.eof()) {
     return false;
   }
-  // Linux reports these procfs fields in units of 1024 bytes despite the kB suffix.
+  // NOTE: Linux reports these procfs fields in units of 1024 bytes despite the kB suffix.
   bytes = kib * 1024;
 
   return true;

@@ -45,7 +45,7 @@ struct PackageDetailsView {
   GtkTextBuffer *changelog_buffer = nullptr;
 };
 
-// Keep view at a stable address until the panel and its connected callbacks are destroyed.
+// IMPORTANT: Keep view at a stable address until the panel and its connected callbacks are destroyed.
 GtkWidget *package_details_view_create(PackageDetailsView &view);
 
 void package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info);

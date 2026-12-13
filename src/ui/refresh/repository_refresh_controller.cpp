@@ -160,7 +160,7 @@ repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     dnfui_log(DnfuiLogLevel::ERROR, std::string("Post-transaction package data reload failed: ") + e.what());
-    // The old Base may no longer match the installed packages after the transaction.
+    // IMPORTANT: The old Base may no longer match the installed packages after the transaction.
     BaseManager::instance().drop_cached_base();
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
@@ -312,7 +312,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
       window_update_action_availability(widgets);
       ui_helpers_set_status(widgets->query.status_label, _("Stopping repository refresh..."), "gray");
     } else {
-      // Wait for task completion to clear the running flag, even after cancellation.
+      // IMPORTANT: Wait for task completion to clear the running flag, even after cancellation.
       DNFUI_TRACE("Repository refresh stop requested again");
       ui_helpers_set_status(widgets->query.status_label, _("Repository refresh is stopping."), "gray");
     }

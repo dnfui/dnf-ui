@@ -66,7 +66,7 @@ preview_keeps_required_daemon_server_package(const TransactionPreview &preview, 
   return true;
 }
 
-// RPM scriptlets can restart the daemon while it is applying changes. Prepare these transactions for reboot.
+// IMPORTANT: RPM scriptlets can restart the daemon while it is applying changes. Prepare these transactions for reboot.
 // Inspect all resolved actions, including dependency changes, rather than only the requested packages.
 bool
 preview_requires_offline(const TransactionPreview &preview)
@@ -99,7 +99,8 @@ struct TransactionServiceConnectionCache {
   std::map<std::string, bool> preview_offline_modes;
 };
 
-// Keep the connection alive between preview and Apply because daemon sessions belong to their original connection.
+// IMPORTANT: Keep the connection alive between preview and Apply because daemon sessions belong to their original
+// connection.
 TransactionServiceConnectionCache &
 get_transaction_service_connection_cache()
 {
@@ -319,7 +320,7 @@ daemon_apply_error_message(GError *error)
              "then prepare the preview again.");
   }
 
-  // An unsuccessful Apply reply does not guarantee that no packages changed. Keep daemon details for diagnosis.
+  // NOTE: An unsuccessful Apply reply does not guarantee that no packages changed. Keep daemon details for diagnosis.
   std::string message = _("The approved transaction did not complete. Refresh package data and prepare the preview "
                           "again before retrying.");
 
@@ -500,7 +501,7 @@ mark_package_specs(GDBusConnection *connection,
                    GCancellable *cancellable,
                    std::string &error_out)
 {
-  // An empty selection means no action here. In particular, an empty upgrade list would request Upgrade All.
+  // IMPORTANT: An empty selection means no action here. In particular, an empty upgrade list would request Upgrade All.
   if (specs.empty()) {
     DNFUI_TRACE("dnf5daemon mark skipped method=%s specs=0 path=%s", method, transaction_path.c_str());
     return true;
@@ -714,7 +715,7 @@ transaction_service_client_start_transaction_request(GDBusConnection *connection
       !mark_package_specs(connection, transaction_path_out, "downgrade", request.downgrade, cancellable, error_out) ||
       !mark_package_specs(connection, transaction_path_out, "remove", request.remove, cancellable, error_out) ||
       !mark_package_specs(connection, transaction_path_out, "reinstall", request.reinstall, cancellable, error_out)) {
-    // Discard the session rather than resolving only the actions marked before the failure.
+    // IMPORTANT: Discard the session rather than resolving only the actions marked before the failure.
     DNFUI_TRACE("dnf5daemon selected transaction mark failed path=%s error=%s",
                 transaction_path_out.c_str(),
                 error_out.c_str());
@@ -803,7 +804,7 @@ transaction_service_client_refresh_repositories(std::string &error_out, GCancell
     return false;
   }
 
-  // Expire the cache before resetting the Base and loading repositories again.
+  // IMPORTANT: Expire the cache before resetting the Base and loading repositories again.
   // Check cancellation between each step to avoid starting more work after Stop.
   bool ok = true;
   if (refresh_cancelled(cancellable, error_out)) {
@@ -983,7 +984,7 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
       &state);
 
   // Dispatch key import signals while waiting for the reply, even after requesting cancellation.
-  // The completion callback must finish before its local wait state goes out of scope.
+  // IMPORTANT: The completion callback must finish before its local wait state goes out of scope.
   bool cancel_requested = false;
   while (!state.done) {
     g_main_context_iteration(context, TRUE);
@@ -1145,10 +1146,11 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
       error_out = _("The apply mode does not match a prepared preview. Prepare the transaction preview again.");
       return false;
     }
-    // Remove permission to submit this session before attempting Apply. Never retry after an uncertain reply.
+    // IMPORTANT: Remove permission to submit this session before attempting Apply. Never retry after an uncertain
+    // reply.
     cache.preview_offline_modes.erase(prepared);
   }
-  // Stored offline state may have changed since preview. Check again before submitting the transaction.
+  // IMPORTANT: Stored offline state may have changed since preview. Check again before submitting the transaction.
   if (!dnfui_offline::verify_no_offline_transaction(connection, transaction_path, error_out, cancellable)) {
     return false;
   }
@@ -1206,7 +1208,7 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
 
   // Keep dispatching progress and key import signals until the completion callback has finished.
   // If key confirmation fails, cancel the call so its error can be reported.
-  // Cancelling the call stops waiting for the daemon reply, not necessarily the daemon transaction.
+  // NOTE: Cancelling the call stops waiting for the daemon reply, not necessarily the daemon transaction.
   bool cancel_requested = false;
   while (!state.done) {
     g_main_context_iteration(context, TRUE);
@@ -1249,7 +1251,7 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
     return false;
   }
 
-  // A successful reply alone does not establish that the offline transaction is ready for reboot.
+  // IMPORTANT: A successful reply alone does not establish that the offline transaction is ready for reboot.
   if (offline) {
     dnfui_offline::OfflineTransactionStatus status;
     if (!dnfui_offline::get_offline_status(connection, transaction_path, status, error_out, cancellable)) {
@@ -1325,7 +1327,7 @@ transaction_service_client_release_transaction_request(GDBusConnection *connecti
     return true;
   }
 
-  // Session cleanup must proceed even after the caller cancels its task.
+  // IMPORTANT: Session cleanup must proceed even after the caller cancels its task.
   GError *error = nullptr;
   GVariant *reply = g_dbus_connection_call_sync(connection,
                                                 kDnfDaemonName,
