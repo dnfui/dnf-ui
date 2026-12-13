@@ -13,9 +13,6 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-// -----------------------------------------------------------------------------
-// Remove leading and trailing whitespace from a procfs field.
-// -----------------------------------------------------------------------------
 static std::string_view
 trim_field(std::string_view value)
 {
@@ -28,9 +25,6 @@ trim_field(std::string_view value)
   return value.substr(start, end - start + 1);
 }
 
-// -----------------------------------------------------------------------------
-// Prefer the CPU model name, falling back to ARM processor descriptions.
-// -----------------------------------------------------------------------------
 std::string
 system_info_parse_cpu_model(const std::string &cpuinfo)
 {
@@ -54,6 +48,8 @@ system_info_parse_cpu_model(const std::string &cpuinfo)
     if (key == "model name") {
       return std::string(value);
     }
+    // Some ARM systems provide Processor or Hardware instead of model name.
+    // Do not confuse the lowercase processor field with a model description. It holds a CPU index.
     if (key == "Processor" && processor.empty()) {
       processor = value;
     } else if (key == "Hardware" && hardware.empty()) {
@@ -64,9 +60,6 @@ system_info_parse_cpu_model(const std::string &cpuinfo)
   return !processor.empty() ? processor : hardware;
 }
 
-// -----------------------------------------------------------------------------
-// Read static system details once when the monitor opens.
-// -----------------------------------------------------------------------------
 SystemInfo
 system_info_read()
 {
@@ -80,6 +73,7 @@ system_info_read()
 
   struct sysinfo memory { };
   if (sysinfo(&memory) == 0) {
+    // sysinfo reports memory in units of mem_unit bytes, not necessarily individual bytes.
     result.total_ram_bytes = static_cast<std::uint64_t>(memory.totalram) * memory.mem_unit;
   }
 

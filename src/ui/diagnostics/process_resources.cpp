@@ -29,18 +29,16 @@ parse_kilobytes(std::string_view line, std::string_view field, std::uint64_t &by
   if (!value.eof()) {
     return false;
   }
+  // Linux reports these procfs fields in units of 1024 bytes despite the kB suffix.
   bytes = kib * 1024;
 
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Parse the procfs status fields used by the monitor.
-// Leave the output untouched if a required field is missing or malformed.
-// -----------------------------------------------------------------------------
 bool
 process_resources_parse_memory_status(const std::string &status, ProcessMemorySample &out)
 {
+  // Collect a complete sample before replacing the caller's previous reading.
   ProcessMemorySample sample;
   bool have_resident = false;
   bool have_peak = false;
@@ -87,9 +85,6 @@ process_resources_parse_memory_status(const std::string &status, ProcessMemorySa
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Read the current process's resident memory measurements.
-// -----------------------------------------------------------------------------
 bool
 process_resources_read_memory(ProcessMemorySample &out)
 {
@@ -103,12 +98,10 @@ process_resources_read_memory(ProcessMemorySample &out)
   return !status.bad() && process_resources_parse_memory_status(contents.str(), out);
 }
 
-// -----------------------------------------------------------------------------
-// Sample total CPU time across every thread in this process.
-// -----------------------------------------------------------------------------
 bool
 process_resources_read_cpu(ProcessCpuSample &out)
 {
+  // The process clock counts CPU time across all threads, not just the calling thread.
   timespec cpu_time {};
   if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu_time) != 0) {
     return false;
@@ -121,9 +114,6 @@ process_resources_read_cpu(ProcessCpuSample &out)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Return CPU usage as a fraction of all logical processor capacity.
-// -----------------------------------------------------------------------------
 double
 process_resources_cpu_fraction(const ProcessCpuSample &previous,
                                const ProcessCpuSample &current,
@@ -134,6 +124,7 @@ process_resources_cpu_fraction(const ProcessCpuSample &previous,
     return 0.0;
   }
 
+  // Compare CPU time with elapsed monotonic time so changes to the system clock do not affect the reading.
   const double elapsed_nanoseconds =
       static_cast<double>(current.monotonic_microseconds - previous.monotonic_microseconds) * 1000.0;
   const double used_nanoseconds = static_cast<double>(current.cpu_nanoseconds - previous.cpu_nanoseconds);

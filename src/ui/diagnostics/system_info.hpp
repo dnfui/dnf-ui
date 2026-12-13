@@ -17,5 +17,7 @@ struct SystemInfo {
   std::uint64_t pid = 0;
 };
 
+// Prefer model name, then Processor, then Hardware. Return an empty string if none is present.
 std::string system_info_parse_cpu_model(const std::string &cpuinfo);
+// Read a snapshot when the monitor opens. Leave unavailable fields empty or zero.
 SystemInfo system_info_read();
