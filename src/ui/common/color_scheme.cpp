@@ -13,8 +13,8 @@ on_color_scheme_changed(GSettings *settings, gchar *, gpointer)
 }
 
 #if GTK_CHECK_VERSION(4, 20, 0)
-// GTK can discard theme resources while reloading color-scheme CSS.
-// Reapply GNOME's preference after GTK updates its system color scheme.
+// HACK: Reapply GNOME's preference after GTK updates its system color scheme.
+// This works around GTK discarding theme resources while reloading color-scheme CSS.
 static void
 on_gtk_color_scheme_changed(GtkSettings *, GParamSpec *, gpointer user_data)
 {

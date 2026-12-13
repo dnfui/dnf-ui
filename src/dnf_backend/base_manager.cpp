@@ -152,7 +152,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   }
 
   private:
-  // Several callbacks may observe Stop before loading ends. Log cancellation only once.
+  // DEBUG: Several callbacks may observe Stop before loading ends. Log cancellation only once.
   void trace_cancel_once(const char *callback_name)
   {
     if (!g_cancellable_is_cancelled(cancellable)) {
