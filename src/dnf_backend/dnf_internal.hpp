@@ -1,10 +1,7 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/dnf_internal.hpp
-// Internal libdnf5 backend implementation helpers
-//
-// The public backend contract lives in the backend facade header. This header is
-// shared by backend implementation units and backend tests so the app-facing API
-// can stay small while query, details, and state-cache code remain in separate files.
+// Shared helpers for backend implementations and tests.
+// UI code must use dnf_backend.hpp instead.
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -30,8 +27,8 @@ std::set<std::string> collect_matching_nevras(libdnf5::Base &base,
                                               GCancellable *cancellable,
                                               DnfBackendSearchMode mode);
 
-// Installed package scan result published into the shared UI cache only after a full uncancelled scan.
-// Keeping rows, exact NEVRAs, and name and architecture lookup together avoids partial cache updates.
+// Keep rows, exact NEVRAs and name and architecture lookups together for publication as one installed snapshot.
+// IMPORTANT: Publish only after a complete, uncancelled installed scan.
 struct InstalledQueryResult {
   std::vector<PackageRow> rows;
   std::set<std::string> nevras;
@@ -98,7 +95,7 @@ bool publish_installed_snapshot(InstalledQueryResult installed, std::set<std::st
 // Preserve previous reinstall availability only for the same installed NEVRA.
 bool publish_local_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);
 
-// Release the Base lock before updating reinstall availability. Keep installed identities unchanged.
+// IMPORTANT: Release the Base lock before updating reinstall availability. Keep installed identities unchanged.
 void update_installed_reinstall_availability(const std::set<std::string> &package_names,
                                              const std::set<std::string> &available_nevras);
 

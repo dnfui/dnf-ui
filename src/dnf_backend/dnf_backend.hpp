@@ -1,12 +1,7 @@
 // src/dnf_backend/dnf_backend.hpp
-// Public libdnf5 backend facade
-//
-// This header is the app-facing package-data contract for the libdnf5 integration.
-// It keeps libdnf5 package types out of the GTK controller layer by exposing value models.
-// The implementation owns rpmdb and repo queries, EVR comparison, installed-state answers, and package details.
-//
-// UI callers use BaseManager separately when they need backend lifecycle coordination.
-// Helpers under the internal backend header are private implementation details for backend files.
+// Public package-data API for the UI.
+// Return plain values rather than libdnf5 objects so the UI does not depend on libdnf5 package types.
+// Use BaseManager separately for backend lifecycle operations.
 #pragma once
 
 #include <cstddef>
@@ -23,20 +18,12 @@
 
 enum class BaseRepoState;
 
-// -----------------------------------------------------------------------------
-// libdnf5 backend helpers
-// -----------------------------------------------------------------------------
-// Structured package metadata used by the GTK presentation layer.
-// Keeps the full NEVRA for internal selection and transactions while exposing
-// friendlier fields for list and column-based views. The repo candidate relation
-// describes how the installed row compares to the newest visible repo-backed
-// candidate for the same name and architecture tuple:
-//   UNKNOWN: repo relation was not checked or could not be resolved
-//   NONE: no visible repo candidate exists for that name and architecture tuple
-//   SAME: installed and visible repo candidate resolve to the same EVR
-//   NEWER: the visible repo candidate is newer than the installed row
-//   OLDER: the installed row is newer than the visible repo candidate
-// -----------------------------------------------------------------------------
+// Compare an installed row with the newest visible repository candidate of the same name and architecture.
+// UNKNOWN: no successful candidate lookup for this row.
+// NONE: a successful lookup found no visible candidate.
+// SAME: the installed and candidate EVRs are equal.
+// NEWER: the repository candidate is newer than the installed package.
+// OLDER: the repository candidate is older than the installed package.
 enum class PackageRepoCandidateRelation {
   UNKNOWN,
   NONE,
@@ -45,12 +32,7 @@ enum class PackageRepoCandidateRelation {
   OLDER,
 };
 
-// -----------------------------------------------------------------------------
-// Backend-owned install reason for installed packages.
-// This keeps package origin visible to the UI without exposing libdnf5
-// enums directly through the presentation model. Available-only rows keep
-// UNKNOWN because the install reason is meaningful only for installed packages.
-// -----------------------------------------------------------------------------
+// Backend-owned install reason. Available-only packages have UNKNOWN because they are not installed.
 enum class PackageInstallReason {
   UNKNOWN,
   DEPENDENCY,
@@ -61,17 +43,18 @@ enum class PackageInstallReason {
   EXTERNAL,
 };
 
+// Repository candidate associated with an installed package, separate from the installed package's own identity.
 struct PackageRepoCandidate {
-  // These fields are set only when an installed row has a visible repository candidate.
   std::string nevra {};
   std::string epoch {};
   std::string version {};
   std::string release {};
   std::string repo {};
-  // True when the installed row candidate is also the newest available repo row.
+  // True if this candidate is also the newest available version, regardless of search filters.
   bool is_newest_available = false;
 };
 
+// Keep the full NEVRA for selection and transactions, and separate fields for display and comparison.
 struct PackageRow {
   std::string nevra;
   std::string name;
@@ -84,12 +67,13 @@ struct PackageRow {
   std::optional<std::uint64_t> install_size;
   PackageInstallReason install_reason = PackageInstallReason::UNKNOWN;
   PackageRepoCandidateRelation repo_candidate_relation = PackageRepoCandidateRelation::UNKNOWN;
+  // Share immutable candidate metadata between copies of the package row.
   std::shared_ptr<const PackageRepoCandidate> repo_candidate {};
-  // True when the exact installed NEVRA represented by this row is available from an enabled repository.
+  // Exact installed NEVRA is available from an enabled repository, allowing Reinstall to be offered.
   bool repo_candidate_exact_available = false;
-  // True only for the newest available repo row for this package name and architecture.
+  // Newest available version of this name and architecture, independent of the search filter.
   bool is_newest_available = false;
-  // True for packages matching DNF's installonly configuration.
+  // Follows DNF's installonly configuration, allowing parallel installation of distinct versions.
   bool installonly = false;
 
   void set_repo_candidate(PackageRepoCandidate candidate)
@@ -97,7 +81,7 @@ struct PackageRow {
     repo_candidate = std::make_shared<const PackageRepoCandidate>(std::move(candidate));
   }
 
-  // libdnf EVR comparison adapter.
+  // Getters used by libdnf5's EVR comparison without converting the row back into a package object.
   const std::string &get_epoch() const
   {
     return epoch;
@@ -110,17 +94,12 @@ struct PackageRow {
   {
     return release;
   }
-  // -----------------------------------------------------------------------------
-  // Return the package identity key used for name and architecture lookups.
-  // -----------------------------------------------------------------------------
   std::string name_arch_key() const
   {
     return name + "\n" + arch;
   }
 
-  // -----------------------------------------------------------------------------
-  // Return the user-visible version and release string.
-  // -----------------------------------------------------------------------------
+  // Omit epoch from the display text. Full package identity remains in nevra.
   std::string display_version() const
   {
     if (version.empty()) {
@@ -133,12 +112,8 @@ struct PackageRow {
   }
 };
 
-// -----------------------------------------------------------------------------
-// Backend-owned install state so the UI can reason about package actions
-// without depending on libdnf5 headers or EVR comparison details.
-// These values are presentation-oriented and may depend on repo relation
-// being known for the visible row.
-// -----------------------------------------------------------------------------
+// Describe the installed and repository versions for display. This is not a resolved transaction.
+// The result can depend on whether the repository candidate relation is known.
 enum class PackageInstallState {
   AVAILABLE,
   UPGRADEABLE,
@@ -151,9 +126,9 @@ enum class PackageInstallState {
 struct InstalledPackageResolution {
   PackageInstallState state = PackageInstallState::AVAILABLE;
   bool exact_installed = false;
-  // Newest installed row for the same package name and architecture, if one exists.
   bool has_installed_row = false;
   bool self_protected = false;
+  // Newest installed row of the same name and architecture. Valid when has_installed_row is true.
   PackageRow installed_row;
   // True when any architecture of this package name is installed.
   bool has_installed_name = false;
@@ -263,20 +238,13 @@ dnf_backend_transaction_history_page_for_tests(const std::vector<TransactionHist
                                                size_t max_package_rows);
 #endif
 
-// -----------------------------------------------------------------------------
-// Search modes used by backend package queries.
-// -----------------------------------------------------------------------------
 enum class DnfBackendSearchMode { PACKAGES, PROVIDES, FILES };
 
-// -----------------------------------------------------------------------------
-// Search flags used by backend search queries.
-// Each search request carries its own options so worker tasks do not depend on
-// mutable global checkbox state.
-// -----------------------------------------------------------------------------
+// Capture options for each search so workers do not depend on changes to the UI controls.
 struct DnfBackendSearchOptions {
   bool search_in_description = false;
   bool exact_match = false;
-  // Keep the current one-row-per-package view unless the caller asks for exact versions.
+  // Keep one row per name and architecture by default. Otherwise keep distinct exact NEVRAs.
   bool latest_only = true;
   DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
 };
@@ -289,34 +257,28 @@ bool dnf_backend_refresh_installed_snapshot();
 bool dnf_backend_refresh_installed_snapshot_preserving_cached_base();
 
 // Resolve all installed-state values from the same locked snapshot.
+// IMPORTANT: Do not call while holding a Base read guard.
 InstalledPackageResolution dnf_backend_resolve_installed_package(const PackageRow &row);
 
 // Lower ranks sort first, keeping installed rows ahead of repository-only rows.
 int dnf_backend_get_install_state_sort_rank(PackageInstallState state);
 
-// -----------------------------------------------------------------------------
-// Convert one backend-owned install reason to user-facing text.
-// -----------------------------------------------------------------------------
 std::string dnf_backend_install_reason_to_string(PackageInstallReason reason);
 
-// -----------------------------------------------------------------------------
-// Compare two RPM epoch and version groups using the same rules as DNF.
-// -----------------------------------------------------------------------------
+// Compare epoch and version using RPM ordering, excluding release.
 int dnf_backend_compare_epoch_version_text(const std::string &left_epoch,
                                            const std::string &left_version,
                                            const std::string &right_epoch,
                                            const std::string &right_version);
 
-// -----------------------------------------------------------------------------
-// Compare two RPM version strings using the same segment rules as DNF.
-// -----------------------------------------------------------------------------
+// Compare strings using RPM version ordering, without interpreting epoch or release as separate fields.
 int dnf_backend_compare_rpm_version_text(const std::string &left, const std::string &right);
 
 // Check cached protection only. Refresh installed state first if current rpmdb data is needed.
 bool dnf_backend_is_self_protected_package_name(const std::string &name);
 
 // Check transaction specs against protected package names and the rpmdb, discovering protection if needed.
-// Use before previewing removal, downgrade or reinstall requests.
+// IMPORTANT: Use before previewing removal, downgrade or reinstall requests.
 bool dnf_backend_is_self_protected_transaction_spec(const std::string &spec);
 
 // List installed packages even without repository metadata. Candidate annotation is optional.
@@ -399,7 +361,7 @@ std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra);
 bool dnf_backend_installed_snapshot_contains_for_tests(const std::string &nevra);
 size_t dnf_backend_installed_snapshot_size_for_tests();
 // Set up deterministic installed state without reading the host rpmdb.
-// Production code must refresh from libdnf5 instead.
+// IMPORTANT: Production code must refresh from libdnf5 instead.
 void dnf_backend_testonly_clear_installed_snapshot();
 // Seed exact identities only, clearing cached rows and protected names.
 void dnf_backend_testonly_replace_installed_snapshot(const std::set<std::string> &nevras);
