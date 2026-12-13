@@ -14,9 +14,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Return true when search results include one package name.
-// -----------------------------------------------------------------------------
 bool
 contains_package_name(const std::vector<PackageRow> &rows, const std::string &name)
 {
@@ -29,9 +26,6 @@ contains_package_name(const std::vector<PackageRow> &rows, const std::string &na
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return the first search row for a package name.
-// -----------------------------------------------------------------------------
 const PackageRow *
 find_package_name(const std::vector<PackageRow> &rows, const std::string &name)
 {
@@ -46,9 +40,6 @@ find_package_name(const std::vector<PackageRow> &rows, const std::string &name)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify that contains search can find a common repository package.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search contains mode returns results for common package")
 {
   reset_backend_globals();
@@ -58,9 +49,7 @@ TEST_CASE("Search contains mode returns results for common package")
   REQUIRE(!results.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that search casing does not change installed package state.
-// -----------------------------------------------------------------------------
+// Case-insensitive matching must also apply to repository candidate annotation.
 TEST_CASE("Search contains mode is case-insensitive for installed package annotation")
 {
   reset_backend_globals();
@@ -79,9 +68,6 @@ TEST_CASE("Search contains mode is case-insensitive for installed package annota
   REQUIRE(upper_bash->repo_candidate_relation == lower_bash->repo_candidate_relation);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact search does not fall back to substring matching.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search exact mode does not match partial substring")
 {
   reset_backend_globals();
@@ -91,9 +77,6 @@ TEST_CASE("Search exact mode does not match partial substring")
   REQUIRE(exact.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that normal search accepts shell-style wildcard terms.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search wildcard mode returns matching package names")
 {
   reset_backend_globals();
@@ -103,9 +86,6 @@ TEST_CASE("Search wildcard mode returns matching package names")
   REQUIRE(contains_package_name(results, "bash"));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact search treats wildcard characters as literal text.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search exact mode treats wildcard characters literally")
 {
   reset_backend_globals();
@@ -115,9 +95,6 @@ TEST_CASE("Search exact mode treats wildcard characters literally")
   REQUIRE(results.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that enabling description search does not drop name-only matches.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search description mode expands or equals name-only results")
 {
   reset_backend_globals();
@@ -133,9 +110,7 @@ TEST_CASE("Search description mode expands or equals name-only results")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that description search includes package summaries shown in the table.
-// -----------------------------------------------------------------------------
+// Description search must include summaries, not just the longer package descriptions.
 TEST_CASE("Search description mode includes package summaries")
 {
   reset_backend_globals();
@@ -154,9 +129,6 @@ TEST_CASE("Search description mode includes package summaries")
   REQUIRE(contains_package_name(desc_search, "bash"));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an impossible package name produces an empty result.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search returns empty for impossible package name")
 {
   reset_backend_globals();
@@ -167,9 +139,6 @@ TEST_CASE("Search returns empty for impossible package name")
   REQUIRE(results.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Find file owners by installed package file paths, not package names.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "File search resolves an installed executable path")
 {
   reset_backend_globals();
@@ -179,9 +148,6 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "File search resolves an installed e
   REQUIRE(contains_package_name(results, "bash"));
 }
 
-// -----------------------------------------------------------------------------
-// Find an RPM capability supplied by a package.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search resolves a package capability")
 {
   reset_backend_globals();
@@ -191,9 +157,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search resolves a package 
   REQUIRE(contains_package_name(results, "dnfui-filelists-fixture"));
 }
 
-// -----------------------------------------------------------------------------
-// Versioned requirements must find packages whose provides satisfy them.
-// -----------------------------------------------------------------------------
+// Matching a capability name alone is not sufficient when the requirement specifies a version.
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search resolves a versioned requirement")
 {
   reset_backend_globals();
@@ -206,9 +170,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search resolves a versione
   REQUIRE_FALSE(contains_package_name(unsatisfied, "dnfui-filelists-fixture"));
 }
 
-// -----------------------------------------------------------------------------
-// Provides search must not return packages that only own a file.
-// -----------------------------------------------------------------------------
+// File ownership alone does not make a filename an RPM capability.
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search does not match file ownership")
 {
   reset_backend_globals();
@@ -218,9 +180,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search does not match file
   REQUIRE_FALSE(contains_package_name(results, "dnfui-filelists-fixture"));
 }
 
-// -----------------------------------------------------------------------------
-// Unknown providers must not fall back to package-text search.
-// -----------------------------------------------------------------------------
+// Capability searches must not fall back to package name or description matches.
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search returns no matches for an unknown capability")
 {
   reset_backend_globals();
@@ -231,10 +191,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search returns no matches 
   REQUIRE(results.empty());
 }
 
-// -----------------------------------------------------------------------------
-// A package absent from the installed rpmdb must still be found when its file
-// appears only in repository filelists metadata (not primary metadata).
-// -----------------------------------------------------------------------------
+// Find files recorded only in repository filelists, without relying on primary metadata or the rpmdb.
 TEST_CASE("File search resolves a repository-only file from filelists metadata")
 {
   libdnf5::Base base;
@@ -249,6 +206,7 @@ TEST_CASE("File search resolves a repository-only file from filelists metadata")
   repo->get_config().get_baseurl_option().set(std::vector<std::string> { baseurl });
   repo_sack->load_repos(libdnf5::repo::Repo::Type::AVAILABLE);
 
+  // An enabled repository without packages cannot contribute file matches and need not have filelists.
   auto empty_repo = repo_sack->create_repo("dnfui-empty-filelists-test");
   empty_repo->get_config().get_enabled_option().set(true);
 
@@ -256,7 +214,7 @@ TEST_CASE("File search resolves a repository-only file from filelists metadata")
       base, "/usr/share/dnfui-review/file-2", nullptr, DnfBackendSearchMode::FILES);
   REQUIRE(matches.size() == 1);
 
-  // Bare file names and filename globs must also find repository-only files.
+  // Match complete filenames without requiring their directories. Substrings alone must not match.
   REQUIRE(dnf_backend_internal::collect_matching_nevras(base, "file-2", nullptr, DnfBackendSearchMode::FILES) ==
           matches);
   REQUIRE(dnf_backend_internal::collect_matching_nevras(base, "file-*", nullptr, DnfBackendSearchMode::FILES) ==
