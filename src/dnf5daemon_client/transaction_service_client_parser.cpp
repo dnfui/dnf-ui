@@ -15,9 +15,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Convert one string to lower case for daemon enum matching.
-// -----------------------------------------------------------------------------
 std::string
 ascii_lower(std::string value)
 {
@@ -26,9 +23,6 @@ ascii_lower(std::string value)
   return value;
 }
 
-// -----------------------------------------------------------------------------
-// Read one string field from a daemon object map.
-// -----------------------------------------------------------------------------
 std::string
 map_lookup_string(GVariant *map, const char *key)
 {
@@ -39,9 +33,7 @@ map_lookup_string(GVariant *map, const char *key)
   return "";
 }
 
-// -----------------------------------------------------------------------------
-// Read one signed size field from a daemon object map.
-// -----------------------------------------------------------------------------
+// Accept signed and unsigned 32-bit and 64-bit sizes. Missing or unsupported fields count as zero.
 long long
 map_lookup_int64(GVariant *map, const char *key)
 {
@@ -72,10 +64,7 @@ map_lookup_int64(GVariant *map, const char *key)
   return 0;
 }
 
-// -----------------------------------------------------------------------------
-// Build the package item used by preview display and safety checks.
-// A daemon package item must contain enough fields to identify one package.
-// -----------------------------------------------------------------------------
+// Require package identity fields for both preview display and package protection checks.
 bool
 package_from_daemon_object(GVariant *object, TransactionPreviewPackage &package_out, std::string &error_out)
 {
@@ -107,9 +96,6 @@ package_from_daemon_object(GVariant *object, TransactionPreviewPackage &package_
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Build one upgrade target returned by dnf5daemon's package-list API.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_upgrade_target_from_daemon_object(GVariant *object,
                                                              DaemonUpgradeTarget &target_out,
@@ -135,6 +121,7 @@ transaction_service_client_upgrade_target_from_daemon_object(GVariant *object,
     return false;
   }
 
+  // Reconstruct missing labels from the identity fields. Full NEVRA includes even a zero epoch.
   const std::string normalized_epoch = target.epoch.empty() ? "0" : target.epoch;
 
   if (target.nevra.empty()) {
@@ -157,10 +144,6 @@ transaction_service_client_upgrade_target_from_daemon_object(GVariant *object,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Add one daemon transaction item to the preview model.
-// Unknown actions fail the whole preview so the dialog never hides work.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_append_daemon_preview_item(TransactionPreview &preview,
                                                       const std::string &object_type,
@@ -182,6 +165,7 @@ transaction_service_client_append_daemon_preview_item(TransactionPreview &previe
     return false;
   }
 
+  // Skipped packages are warnings, not actions that will change packages or disk usage.
   if (lower_object_type == "skipped") {
     const std::string reason_skipped = map_lookup_string(attributes, "reason_skipped");
     std::string warning;
@@ -221,6 +205,7 @@ transaction_service_client_append_daemon_preview_item(TransactionPreview &previe
     preview.disk_space_delta += install_size;
     return true;
   }
+  // Treat reinstalling the same package version as having no net disk space change.
   if (lower_action == "reinstall") {
     preview.reinstall.push_back(package);
     return true;
@@ -230,6 +215,7 @@ transaction_service_client_append_daemon_preview_item(TransactionPreview &previe
     preview.disk_space_delta -= install_size;
     return true;
   }
+  // Account for the old package's size separately from the incoming package.
   if (lower_action == "replaced") {
     preview.replaced.push_back(package);
     preview.disk_space_delta -= install_size;
@@ -241,9 +227,6 @@ transaction_service_client_append_daemon_preview_item(TransactionPreview &previe
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Test-only hook for daemon preview parser coverage.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_testonly_build_preview_from_item(const std::string &object_type,
                                                             const std::string &action,
@@ -284,9 +267,6 @@ transaction_service_client_testonly_build_preview_from_item(const std::string &o
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Test-only hook for daemon upgrade target parser coverage.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_testonly_build_upgrade_target_from_fields(const std::string &name,
                                                                      const std::string &epoch,
