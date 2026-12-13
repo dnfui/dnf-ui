@@ -370,31 +370,29 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,
                                           const PackageRow *upgrade_row_override = nullptr,
                                           unsigned long long upgrade_download_size_override = 0);
-// -----------------------------------------------------------------------------
-// Return the installed file list for one NEVRA.
-// The optional paths are set only when an installed file list is available.
-// -----------------------------------------------------------------------------
+// Prefer the exact installed NEVRA. In installed context, fall back to the newest installed version
+// of the same name and architecture.
+// Limit the formatted list to max_files_for_display entries and include a notice if truncated. Zero means no limit.
+// Optional paths contain the full list when available, or nullopt when no installed file list is available.
 std::string dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
                                                     PackageDetailsContext context,
                                                     size_t max_files_for_display = 1500,
                                                     std::optional<std::vector<std::string>> *file_paths = nullptr);
-// -----------------------------------------------------------------------------
-// Return formatted dependency details for one NEVRA.
-// -----------------------------------------------------------------------------
-// Character offsets use zero based indexing in the formatted text.
+// Zero-based Unicode character offsets into the formatted text, with end exclusive.
 struct PackageRequirementLink {
   int start = 0;
   int end = 0;
   std::string requirement;
 };
 
+// Prefer exact installed dependencies. In installed context, use the newest installed version
+// of the same name and architecture if needed.
+// Optional requirement links and heading offsets refer to characters in the returned text.
 std::string dnf_backend_get_package_deps(const std::string &pkg_nevra,
                                          PackageDetailsContext context,
                                          std::vector<PackageRequirementLink> *requirement_links = nullptr,
                                          std::vector<int> *heading_offsets = nullptr);
-// -----------------------------------------------------------------------------
-// Return formatted changelog entries for one NEVRA.
-// -----------------------------------------------------------------------------
+// Read the changelog for the exact NEVRA, preferring local installed metadata.
 std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra);
 
 #ifdef DNFUI_BUILD_TESTS

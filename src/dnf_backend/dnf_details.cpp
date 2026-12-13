@@ -251,14 +251,6 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   return { display_row.name, display_summary, std::move(fields), display_description, full_text };
 }
 
-// -----------------------------------------------------------------------------
-// Return newline-separated file paths for the installed package behind one selected NEVRA.
-// Available update rows use the currently installed package with the same name and architecture.
-//
-// Large file lists can overwhelm GTK clipboard transfer.
-// Callers can pass a positive max_files_for_display to append a truncation notice after that many visible entries.
-// Passing 0 returns the full list.
-// -----------------------------------------------------------------------------
 std::string
 dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
                                         PackageDetailsContext context,
@@ -282,7 +274,7 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
 
   std::string installed_nevra;
 
-  // If the selected NEVRA is already installed, use it directly.
+  // Keep the exact installed version even when a newer version is installed alongside it.
   libdnf5::rpm::PackageQuery exact_installed(query);
   exact_installed.filter_installed();
 
@@ -295,14 +287,11 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
     selected_query.filter_latest_evr();
     auto selected_pkg = *selected_query.begin();
 
-    // Available update packages do not own the installed file list.
-    // Look up the installed package with the same name and architecture instead.
+    // In installed context, show the file list of the newest installed version of the same name and architecture.
     libdnf5::rpm::PackageQuery installed_by_name(base);
     installed_by_name.filter_name(selected_pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
     installed_by_name.filter_installed();
 
-    // Match the selected package architecture and keep the newest installed package
-    // if more than one installed row exists.
     PackageRow installed_row;
     bool have_installed_row = false;
 
@@ -325,12 +314,10 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
     return _("File list available only for installed packages.");
   }
 
-  // Load the resolved installed package before reading its recorded file list.
   libdnf5::rpm::PackageQuery installed_files_query(base);
   installed_files_query.filter_nevra(installed_nevra);
   installed_files_query.filter_installed();
 
-  // If the installed package cannot be found here, use the same message as for packages without an installed file list.
   if (installed_files_query.empty()) {
     DNFUI_TRACE("Backend file list installed package not found nevra=%s installed_nevra=%s",
                 pkg_nevra.c_str(),
@@ -345,6 +332,7 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
   std::ostringstream files;
   size_t file_count = 0;
   size_t displayed_count = 0;
+  // Limit formatted text when requested to avoid excessive clipboard transfers.
   const bool should_truncate = max_files_for_display > 0;
 
   for (const auto &f : paths) {
@@ -355,6 +343,7 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
     }
   }
 
+  // The individual paths remain complete even when the formatted text is truncated.
   if (file_paths) {
     *file_paths = std::move(paths);
   }
@@ -381,13 +370,6 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Retrieve dependency information for the installed package behind one selected
-// NEVRA and format it for the package details Dependencies tab.
-//
-// If the selected NEVRA is an available update, use the currently installed
-// package with the same name and architecture.
-// -----------------------------------------------------------------------------
 std::string
 dnf_backend_get_package_deps(const std::string &pkg_nevra,
                              PackageDetailsContext context,
@@ -414,7 +396,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
   std::string dependency_nevra;
   bool dependency_nevra_is_installed = false;
 
-  // If the selected NEVRA is already installed, use it directly.
+  // Preserve dependencies of an exact installed version regardless of other installed versions.
   libdnf5::rpm::PackageQuery exact_installed(query);
   exact_installed.filter_installed();
   if (!exact_installed.empty()) {
@@ -429,14 +411,12 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
     dependency_nevra = selected_pkg.get_nevra();
 
     if (context == PackageDetailsContext::INSTALLED_CONTEXT) {
-      // Available update packages do not describe the current system state.
-      // Look up the installed package with the same name and architecture instead.
+      // Installed context describes the current system, not the available update's dependencies.
       libdnf5::rpm::PackageQuery installed_by_name(base);
       installed_by_name.filter_name(selected_pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
       installed_by_name.filter_installed();
 
-      // Match the selected package architecture and keep the newest installed
-      // package if more than one installed row exists.
+      // Use the newest installed version of the same name and architecture.
       PackageRow installed_row;
       bool have_installed_row = false;
       for (auto installed_pkg : installed_by_name) {
@@ -471,6 +451,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
   std::ostringstream out;
 
+  // GTK text buffer offsets count Unicode characters, not UTF-8 bytes.
   auto write_heading = [&](const char *title) {
     if (heading_offsets) {
       auto text = out.view();
@@ -491,7 +472,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
       if (links) {
         int start = offset + 2;
         int end = start + static_cast<int>(g_utf8_strlen(text.c_str(), -1));
-        // RPM satisfies rpmlib requirements internally.
+        // RPM satisfies rpmlib requirements internally, so they need no package search link.
         std::string name = i.get_name();
         if (!name.starts_with("rpmlib(")) {
           links->push_back({ start, end, text });
@@ -522,9 +503,6 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Format changelog entries for display in the details pane.
-// -----------------------------------------------------------------------------
 static std::string
 format_changelog_entries(libdnf5::rpm::Package pkg)
 {
@@ -552,11 +530,6 @@ format_changelog_entries(libdnf5::rpm::Package pkg)
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Retrieve and format changelog entries for one exact NEVRA.
-// Installed package metadata is used first because rpmdb changelog metadata is local.
-// Available packages use a temporary Base with repository changelog metadata.
-// -----------------------------------------------------------------------------
 std::string
 dnf_backend_get_package_changelog(const std::string &pkg_nevra)
 {
@@ -569,7 +542,7 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
       return _("No changelog available.");
     }
 
-    // If the selected NEVRA is already installed, use it directly.
+    // Prefer the local rpmdb changelog for an exact installed match.
     libdnf5::rpm::PackageQuery exact_installed(query);
     exact_installed.filter_installed();
 
@@ -580,6 +553,7 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
     }
   }
 
+  // Release the shared Base lock before building a temporary Base with repository changelog metadata.
   auto changelog_base = BaseManager::instance().build_changelog_base();
   libdnf5::rpm::PackageQuery available_changelog(*changelog_base);
 
