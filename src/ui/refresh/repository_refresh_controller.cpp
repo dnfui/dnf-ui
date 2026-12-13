@@ -47,28 +47,18 @@ struct RepositoryRefreshPhaseLabelUpdate {
 
 }
 
-// -----------------------------------------------------------------------------
-// Return true from task start until completion, on the GTK thread.
-// -----------------------------------------------------------------------------
 bool
 repository_refresh_is_running()
 {
   return repository_refresh.running;
 }
 
-// -----------------------------------------------------------------------------
-// Return true after Stop was requested, on the GTK thread.
-// -----------------------------------------------------------------------------
 bool
 repository_refresh_is_stopping()
 {
   return g_cancellable_is_cancelled(repository_refresh.operation_cancellable);
 }
 
-// -----------------------------------------------------------------------------
-// Ask an active repository refresh to stop.
-// Used by Stop and by main window cleanup.
-// -----------------------------------------------------------------------------
 void
 repository_refresh_cancel_active()
 {
@@ -77,9 +67,6 @@ repository_refresh_cancel_active()
   }
 }
 
-// -----------------------------------------------------------------------------
-// Free data owned by one repository refresh task.
-// -----------------------------------------------------------------------------
 static void
 repository_refresh_task_data_free(gpointer p)
 {
@@ -97,10 +84,7 @@ repository_refresh_task_data_free(gpointer p)
   delete data;
 }
 
-// -----------------------------------------------------------------------------
-// Show one refresh phase in the lower-right status area.
-// Worker threads must queue GTK updates on the main thread.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread to display a phase reported by the worker.
 static gboolean
 repository_refresh_phase_label_update_on_main(gpointer user_data)
 {
@@ -117,10 +101,7 @@ repository_refresh_phase_label_update_on_main(gpointer user_data)
   return G_SOURCE_REMOVE;
 }
 
-// -----------------------------------------------------------------------------
-// Queue one refresh phase for the lower-right status area.
-// Keep the label alive because the worker may finish before GTK shows the text.
-// -----------------------------------------------------------------------------
+// Queue GTK updates from the worker and keep the label alive until each update is delivered.
 static void
 queue_repository_refresh_phase_label(GtkLabel *label, const std::string &message)
 {
@@ -134,9 +115,6 @@ queue_repository_refresh_phase_label(GtkLabel *label, const std::string &message
   g_main_context_invoke(nullptr, repository_refresh_phase_label_update_on_main, update);
 }
 
-// -----------------------------------------------------------------------------
-// Release state owned by the current repository refresh operation.
-// -----------------------------------------------------------------------------
 static void
 repository_refresh_finish_operation(MainWindowUiState *widgets)
 {
@@ -151,9 +129,6 @@ repository_refresh_finish_operation(MainWindowUiState *widgets)
   repository_refresh.running = false;
 }
 
-// -----------------------------------------------------------------------------
-// Return the Refresh Repositories button to its normal label.
-// -----------------------------------------------------------------------------
 static void
 repository_refresh_set_button_idle(MainWindowUiState *widgets)
 {
@@ -164,9 +139,6 @@ repository_refresh_set_button_idle(MainWindowUiState *widgets)
   ui_helpers_set_icon_button(widgets->query.refresh_button, "view-refresh-symbolic", _("Refresh Repositories"));
 }
 
-// -----------------------------------------------------------------------------
-// Make the Refresh Repositories button show Stop while refresh is running.
-// -----------------------------------------------------------------------------
 static void
 repository_refresh_set_button_stop(MainWindowUiState *widgets)
 {
@@ -178,9 +150,6 @@ repository_refresh_set_button_stop(MainWindowUiState *widgets)
       widgets->query.refresh_button, "process-stop-symbolic", "media-playback-stop-symbolic", _("Stop"));
 }
 
-// -----------------------------------------------------------------------------
-// Refresh repositories on a worker thread so the window stays responsive.
-// -----------------------------------------------------------------------------
 void
 repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable *)
 {
@@ -191,15 +160,13 @@ repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     dnfui_log(DnfuiLogLevel::ERROR, std::string("Post-transaction package data reload failed: ") + e.what());
+    // The old Base may no longer match the installed packages after the transaction.
     BaseManager::instance().drop_cached_base();
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
 }
 
-// -----------------------------------------------------------------------------
-// Force repository metadata refresh on a worker thread.
-// Used only when the user clicks Refresh Repositories.
-// -----------------------------------------------------------------------------
+// Manual refresh runs on a worker thread and refreshes the daemon before rebuilding the local Base.
 static void
 repository_refresh_on_force_rebuild_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -240,9 +207,7 @@ repository_refresh_on_force_rebuild_task(GTask *task, gpointer, gpointer task_da
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish user-triggered repository refresh and release its spinner slot.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread. Release the operation state even if the window is no longer available.
 static void
 repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -262,8 +227,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   repository_refresh_finish_operation(widgets);
   window_update_action_availability(widgets);
   DaemonUpgradeState::instance().mark_stale();
-  // The repository refresh result supersedes older count requests.
-  // Only live metadata below starts a new count.
+  // Discard older pending upgrade count requests. Only a live refresh starts a new count.
   widgets->query_state.upgrade_indicator_refresh_pending = false;
   package_query_refresh_upgrade_indicator(widgets);
 
@@ -278,8 +242,7 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   if (state != -1) {
     const BaseRepoState refresh_state = static_cast<BaseRepoState>(state);
     DNFUI_TRACE("Repository refresh completion done state=%d", static_cast<int>(refresh_state));
-    // Search caches are bound to the old Base generation and must be dropped
-    // before the user can query against freshly refreshed repositories.
+    // Discard search results tied to the previous Base generation.
     package_query_clear_search_cache();
     bool cleared_upgradeable_table = package_query_clear_displayed_upgradeable_table(widgets);
     if (refresh_state == BaseRepoState::LIVE_METADATA) {
@@ -314,10 +277,6 @@ repository_refresh_on_force_rebuild_task_finished(GObject *, GAsyncResult *res, 
   package_query_show_duration_label(widgets, _("Refresh Repositories"), refresh_data ? refresh_data->started_at_us : 0);
 }
 
-// -----------------------------------------------------------------------------
-// Handle the Refresh Repositories button.
-// Starts a Base rebuild through the repository refresh controller.
-// -----------------------------------------------------------------------------
 void
 repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -326,29 +285,25 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Rebuild and query workers both serialize on the shared Base.
-  // Keep refresh out of the way when a normal package query is already running.
+  // Queries and rebuilds share the same Base lock. Do not start a refresh while a query is running.
   if (package_query_has_active_package_list_request(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
     return;
   }
 
-  // Preview preparation also uses the backend.
-  // It should finish before repository rebuild changes the cached Base generation.
+  // Let preview preparation finish before rebuilding the Base it uses.
   if (pending_transaction_preview_is_busy(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, pending_transaction_preview_busy_message(), "blue");
     return;
   }
 
-  // Apply can change installed package state through dnf5daemon.
-  // Do not rebuild repository metadata while that transaction is active.
+  // Apply may change installed packages while the Base is being rebuilt.
   if (pending_transaction_apply_is_busy(widgets)) {
     ui_helpers_set_status(widgets->query.status_label, pending_transaction_apply_busy_message(), "blue");
     return;
   }
 
-  // Only the first click may start a refresh task.
-  // While it is running, the button asks the daemon and Base rebuild to stop.
+  // While a refresh is running, the button requests cancellation instead of starting another task.
   if (repository_refresh.running) {
     if (repository_refresh.operation_cancellable && !repository_refresh_is_stopping()) {
       DNFUI_TRACE("Repository refresh stop requested from button");
@@ -357,8 +312,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
       window_update_action_availability(widgets);
       ui_helpers_set_status(widgets->query.status_label, _("Stopping repository refresh..."), "gray");
     } else {
-      // The user already pressed Stop.
-      // Reject new refreshes until the background repo load clears the running flag.
+      // Wait for task completion to clear the running flag, even after cancellation.
       DNFUI_TRACE("Repository refresh stop requested again");
       ui_helpers_set_status(widgets->query.status_label, _("Repository refresh is stopping."), "gray");
     }
@@ -366,8 +320,7 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   }
   repository_refresh.running = true;
 
-  // Once a rebuild starts, stop serving cached search results so the UI does
-  // not reuse rows from repository state that is changing.
+  // Stop serving cached results from repository state that is about to change.
   package_query_clear_search_cache();
   DaemonUpgradeState::instance().mark_stale();
   package_query_refresh_upgrade_indicator(widgets);
@@ -377,13 +330,13 @@ repository_refresh_on_button_clicked(GtkButton *, gpointer user_data)
   ui_helpers_set_status(widgets->query.status_label, _("Refreshing repositories..."), "blue");
   widgets_spinner_acquire(widgets->query);
   repository_refresh_set_button_stop(widgets);
-  // Keep the query and preview controls aligned with the backend rebuild state
-  // so the user cannot queue work that only waits behind the refresh.
+  // Disable conflicting query and preview controls so work does not queue behind the rebuild.
   window_update_action_availability(widgets);
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   GTask *task =
       widgets_task_new_for_main_window_ui_state(widgets, c, repository_refresh_on_force_rebuild_task_finished);
+  // The task cancellable follows widget lifetime. The separate operation cancellable handles Stop and shutdown.
   repository_refresh.operation_cancellable = g_cancellable_new();
   auto *refresh_data = new RepositoryRefreshTaskData;
   refresh_data->operation_cancellable = G_CANCELLABLE(g_object_ref(repository_refresh.operation_cancellable));
