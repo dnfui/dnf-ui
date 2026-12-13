@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 set -e
 
 # Stop the Docker GDB container if it is still running.

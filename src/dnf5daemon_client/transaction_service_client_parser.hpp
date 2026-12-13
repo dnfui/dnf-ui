@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_parser.hpp
+// SPDX-License-Identifier: MIT
 // Private parsers for dnf5daemon transaction and package-list items.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gio/gio.h>

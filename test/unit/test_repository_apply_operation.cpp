@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_repository_apply_operation.cpp
+// SPDX-License-Identifier: MIT
 // Repository Apply workflow tests without GTK or system changes
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "ui/repository/repository_apply_operation.hpp"

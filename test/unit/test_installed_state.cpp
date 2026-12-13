@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_installed_state.cpp
+// SPDX-License-Identifier: MIT
 // Installed snapshot, resolution and repository annotation tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/base_manager.hpp"

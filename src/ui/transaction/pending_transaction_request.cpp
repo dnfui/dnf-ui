@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// pending_transaction_request.cpp
+// SPDX-License-Identifier: MIT
 // Pending transaction request helpers
 // Keeps transaction request construction and validation separate from GTK pending action callbacks.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_request.hpp"
 
 #include "dnf_backend/base_manager.hpp"

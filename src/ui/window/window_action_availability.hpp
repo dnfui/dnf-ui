@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/window_action_availability.hpp
+// SPDX-License-Identifier: MIT
 // Main window action availability
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

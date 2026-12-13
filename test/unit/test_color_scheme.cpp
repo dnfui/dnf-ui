@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "ui/common/color_scheme.hpp"
 
 #include <catch2/catch_test_macros.hpp>

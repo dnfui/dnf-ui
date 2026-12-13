@@ -1,4 +1,4 @@
-// src/ui/window/main_menu.hpp
+// SPDX-License-Identifier: MIT
 // Main window menu bar
 //
 // Owns the top menu bar and window-scoped actions for secondary UI commands.

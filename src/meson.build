@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 backend_sources = files(
   'dnf_backend/base_manager.cpp',
   'dnf_backend/dnf_common.cpp',

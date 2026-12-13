@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_status.hpp
+// SPDX-License-Identifier: MIT
 // Package table status rendering helpers
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <catch2/catch_test_macros.hpp>
 
 #include "ui/package_table/package_table_export_csv.hpp"

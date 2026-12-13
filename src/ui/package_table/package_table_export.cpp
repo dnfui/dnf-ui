@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_export.cpp
+// SPDX-License-Identifier: MIT
 // Package table export helpers
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_export.hpp"
 
 #include "i18n.hpp"

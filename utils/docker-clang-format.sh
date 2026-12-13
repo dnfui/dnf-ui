@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: MIT
 #
 # Run a fixed clang-format version in a container.
 # Requires a .clang-format-docker.conf configuration file with:

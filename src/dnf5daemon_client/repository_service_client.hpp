@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/dnf5daemon_client/repository_service_client.hpp
+// SPDX-License-Identifier: MIT
 // GUI client helpers for dnf5daemon repository configuration
 // Exposes a small plain-value API for listing and changing configured repositories.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

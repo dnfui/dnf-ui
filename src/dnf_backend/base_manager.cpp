@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/base_manager.cpp
+// SPDX-License-Identifier: MIT
 // Owns the cached libdnf5 Base and controls access to it from worker threads.
-// -----------------------------------------------------------------------------
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test/unit/test_daemon_upgrade_state.cpp
+// SPDX-License-Identifier: MIT
 // Shared daemon upgrade state tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "upgrade/daemon_upgrade_state.hpp"

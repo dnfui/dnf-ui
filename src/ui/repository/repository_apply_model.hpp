@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/repository/repository_apply_model.hpp
+// SPDX-License-Identifier: MIT
 // Repository apply planning helpers
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf5daemon_client/repository_service_client.hpp"

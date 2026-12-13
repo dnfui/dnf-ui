@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/repository/repository_apply_model.cpp
+// SPDX-License-Identifier: MIT
 // Repository apply planning helpers
-// -----------------------------------------------------------------------------
 #include "ui/repository/repository_apply_model.hpp"
 
 #include "i18n.hpp"

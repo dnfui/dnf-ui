@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// package_table_model.cpp
+// SPDX-License-Identifier: MIT
 // Package row storage for the GTK package table.
 // GTK list models require GObjects. Each object owns its package data independently of the backend metadata.
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_view_internal.hpp"
 
 #include "ui/package_table/package_table_status.hpp"

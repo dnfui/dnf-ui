@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_state.cpp
+// SPDX-License-Identifier: MIT
 // Reset and cancel details requests independently of the main window
-// -----------------------------------------------------------------------------
 #include "ui/details/package_details_state.hpp"
 
 #include "i18n.hpp"

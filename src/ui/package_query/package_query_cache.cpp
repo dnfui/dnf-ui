@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_query/package_query_cache.cpp
+// SPDX-License-Identifier: MIT
 // Package query result cache
-// -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_cache.hpp"
 
 #include <cstddef>

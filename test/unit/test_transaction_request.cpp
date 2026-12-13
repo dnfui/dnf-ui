@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// test/unit/test_transaction_request.cpp
+// SPDX-License-Identifier: MIT
 // Shared transaction request contract tests
 // Exercises transaction request validation before D-Bus or libdnf work begins.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "transaction/transaction_request.hpp"

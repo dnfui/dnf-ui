@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// process_resources.hpp
+// SPDX-License-Identifier: MIT
 // Read-only resource measurements for the DNF UI process.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <glib.h>

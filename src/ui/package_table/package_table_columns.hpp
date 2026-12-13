@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// package_table_columns.hpp
+// SPDX-License-Identifier: MIT
 // Package table column metadata and saved visibility settings.
 // These declarations are shared only by the package table and menu code.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <set>

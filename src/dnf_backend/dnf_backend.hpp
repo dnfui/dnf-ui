@@ -1,4 +1,4 @@
-// src/dnf_backend/dnf_backend.hpp
+// SPDX-License-Identifier: MIT
 // Public package-data API for the UI.
 // Return plain values rather than libdnf5 objects so the UI does not depend on libdnf5 package types.
 // Use BaseManager separately for backend lifecycle operations.

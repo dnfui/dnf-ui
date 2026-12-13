@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Build and reinstall the app as a native Fedora RPM test.
 # This uses the project RPM Make target.
 set -euo pipefail

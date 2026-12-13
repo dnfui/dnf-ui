@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/upgrade/daemon_upgrade_target.hpp
+// SPDX-License-Identifier: MIT
 // Package target reported by dnf5daemon's upgrade list
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

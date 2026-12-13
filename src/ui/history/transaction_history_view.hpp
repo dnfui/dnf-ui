@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/history/transaction_history_view.hpp
+// SPDX-License-Identifier: MIT
 // Read-only transaction history window
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

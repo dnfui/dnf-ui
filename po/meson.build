@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 i18n = import('i18n')
 
 i18n.gettext(

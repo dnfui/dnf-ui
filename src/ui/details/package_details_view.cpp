@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_view.cpp
+// SPDX-License-Identifier: MIT
 // Package details panel construction and local GTK behavior
-// -----------------------------------------------------------------------------
 #include "ui/details/package_details_view.hpp"
 
 #include "i18n.hpp"

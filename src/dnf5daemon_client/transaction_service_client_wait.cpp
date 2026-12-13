@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_wait.cpp
+// SPDX-License-Identifier: MIT
 // Wait and progress signal handling for the GUI-side transaction client.
 // Receives progress from DNF5 dnf5daemon and forwards a small set of useful
 // messages to the existing transaction progress window.
-// -----------------------------------------------------------------------------
 #include "transaction_service_client_internal.hpp"
 
 #include "debug_trace.hpp"

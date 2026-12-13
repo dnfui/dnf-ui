@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// failed_apply_refresh_state.hpp
+// SPDX-License-Identifier: MIT
 // State transitions for refreshing package data after a failed live Apply.
-// -----------------------------------------------------------------------------
 #pragma once
 
 // IMPORTANT: Recovery keeps transaction actions disabled until the rebuild and any outstanding package queries have

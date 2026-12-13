@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/app.cpp
+// SPDX-License-Identifier: MIT
 // Owns GTK application startup, the main window and periodic installed-state checks.
-// -----------------------------------------------------------------------------
 #include "app.hpp"
 
 #include "dnf_backend/base_manager.hpp"

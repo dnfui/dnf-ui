@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client.cpp
+// SPDX-License-Identifier: MIT
 // GUI-side D-Bus client for dnf5daemon transactions.
 // Owns the public preview, apply, and release flow used by the GTK frontend.
 // Raw D-Bus calls and signal waiting live in the private client helper files.
-// -----------------------------------------------------------------------------
 #include "transaction_service_client.hpp"
 
 #include "debug_trace.hpp"

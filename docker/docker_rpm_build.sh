@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 set -e
 
 # Docker wrapper for SRPM and RPM builds from the tracked working tree.

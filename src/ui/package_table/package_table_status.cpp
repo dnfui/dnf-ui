@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_status.cpp
+// SPDX-License-Identifier: MIT
 // Package table status rendering helpers
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_status.hpp"
 
 #include "i18n.hpp"

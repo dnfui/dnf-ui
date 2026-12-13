@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_export_csv.hpp
+// SPDX-License-Identifier: MIT
 // Package table CSV formatting
 //
 // Converts already formatted package table values into CSV text.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

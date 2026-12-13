@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_controller.hpp
+// SPDX-License-Identifier: MIT
 // Package details controller entry points
 //
 // Coordinates background queries and passes their results to the details view.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

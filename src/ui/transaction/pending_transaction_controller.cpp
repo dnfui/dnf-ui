@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_controller.cpp
+// SPDX-License-Identifier: MIT
 // Pending package action button controller
 //
 // Handles the install, remove, reinstall, and clear buttons.
 // Preview and apply handling lives in pending_transaction_apply.cpp
-// -----------------------------------------------------------------------------
 #include "ui/common/widgets.hpp"
 
 #include "dnf_backend/dnf_backend.hpp"

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_widget_tasks.cpp
+// SPDX-License-Identifier: MIT
 // Shared UI task lifetime and cancellation tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_gtk_utils.hpp"

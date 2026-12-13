@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 project(
   'dnf-ui',
   'cpp',

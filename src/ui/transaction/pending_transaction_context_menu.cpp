@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_context_menu.cpp
+// SPDX-License-Identifier: MIT
 // Package transaction context menu helpers
 // Keeps right-click package actions separate from package table construction.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_context_menu.hpp"
 
 #include "i18n.hpp"

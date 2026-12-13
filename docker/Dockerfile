@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 FROM fedora:latest
 
 # Install dependencies:

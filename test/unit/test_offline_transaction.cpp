@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Offline transaction safety tests
 // A private daemon fixture records calls without changing installed packages.

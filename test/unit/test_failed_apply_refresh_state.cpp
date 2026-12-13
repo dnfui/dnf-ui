@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Failed Apply refresh state tests
 // Covers rebuild and query completion in either order.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Package query cache tests
 // Covers cache keys, generation checks, and cache invalidation.

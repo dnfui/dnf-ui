@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// test_dnf5daemon_client.cpp
+// SPDX-License-Identifier: MIT
 // dnf5daemon transaction client tests
 // Exercises the same preview client path used by the GTK frontend.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "test_utils.hpp"

@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// package_query_controller_internal.hpp
+// SPDX-License-Identifier: MIT
 // Shared helpers for package query controller files
 //
 // Shared declarations for the query controls, worker callbacks and controller.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

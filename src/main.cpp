@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/main.cpp
+// SPDX-License-Identifier: MIT
 // Graphical user interface for DNF
 // Inspired by Synaptic
-// -----------------------------------------------------------------------------
 #include "app.hpp"
 
 int

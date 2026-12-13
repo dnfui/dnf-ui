@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// package_table_upgrade_rows.hpp
+// SPDX-License-Identifier: MIT
 // Package table rows built from daemon upgrade targets
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "ui/package_table/package_table_view.hpp"

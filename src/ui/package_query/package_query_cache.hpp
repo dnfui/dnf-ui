@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_query/package_query_cache.hpp
+// SPDX-License-Identifier: MIT
 // Package query result cache
 //
 // Stores copies of search results independently of the backend's loaded repository metadata.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

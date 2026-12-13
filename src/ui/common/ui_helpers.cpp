@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/common/ui_helpers.cpp
+// SPDX-License-Identifier: MIT
 // Shared UI helpers
 // Creates icon buttons, updates status text, and formats common labels.
-// -----------------------------------------------------------------------------
 #include "ui/common/ui_helpers.hpp"
 
 #include "i18n.hpp"

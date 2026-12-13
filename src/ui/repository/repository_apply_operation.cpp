@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// repository_apply_operation.cpp
+// SPDX-License-Identifier: MIT
 // Repository Apply workflow independent of GTK
-// -----------------------------------------------------------------------------
 #include "ui/repository/repository_apply_operation.hpp"
 
 #include "i18n.hpp"

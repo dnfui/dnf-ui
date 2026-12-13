@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_action_rows.cpp
+// SPDX-License-Identifier: MIT
 // Pending transaction action row resolver
 //
 // Use the installed package snapshot instead of running libdnf queries here.
 // GTK calls these functions when updating buttons and opening context menus.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 
 #include "ui/package_query/package_query_state.hpp"

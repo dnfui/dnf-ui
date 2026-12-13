@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// pending_transaction_apply.cpp
+// SPDX-License-Identifier: MIT
 // Pending transaction preview and apply helpers
 //
 // Keeps service preview, service apply, and post-transaction refresh code separate from package action button handlers.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_apply.hpp"
 #include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/failed_apply_refresh_state.hpp"

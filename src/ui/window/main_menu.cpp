@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/main_menu.cpp
+// SPDX-License-Identifier: MIT
 // Main window menu bar
 // Keeps secondary application actions in the top menu instead of crowding the main package workflow toolbar.
-// -----------------------------------------------------------------------------
 #include "ui/window/main_menu.hpp"
 #include "ui/window/dnf_command_reference.hpp"
 

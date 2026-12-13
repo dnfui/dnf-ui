@@ -1,11 +1,9 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_action_rows.hpp
+// SPDX-License-Identifier: MIT
 // Pending transaction action row resolver
 //
 // A row can represent both an installed package and its available update.
 // Keep both identities so an upgrade marks the available version but remove and reinstall target the installed one.
 // The upgrade request uses a package spec instead of the available version's NEVRA.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

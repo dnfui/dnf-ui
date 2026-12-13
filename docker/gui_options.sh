@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 
 # Shared GUI options for normal runs and GDB. The caller provides color_print
 # and passes the resulting argument arrays to the container runtime.

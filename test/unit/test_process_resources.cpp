@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "ui/diagnostics/process_resources.hpp"
 
 #include <catch2/catch_approx.hpp>

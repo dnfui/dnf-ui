@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_export_csv.cpp
+// SPDX-License-Identifier: MIT
 // Package table CSV formatting
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_export_csv.hpp"
 
 namespace {

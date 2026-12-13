@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_table/package_table_export.hpp
+// SPDX-License-Identifier: MIT
 // Package table export helpers
 //
 // Exports the rows currently shown in the package table without re-running a backend query.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

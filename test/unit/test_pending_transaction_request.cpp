@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Pending transaction request tests
 // Covers conversion from marked UI actions to the transaction request model.

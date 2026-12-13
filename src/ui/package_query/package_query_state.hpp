@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_query/package_query_state.hpp
+// SPDX-License-Identifier: MIT
 // Package query state model
 //
 // Keeps the non-widget state for search, package listing, cancellation, and reload handling.
 // Widget pointers stay in the top-level widget state.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

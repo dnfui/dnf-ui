@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_common.cpp
+// SPDX-License-Identifier: MIT
 // Shared libdnf5 conversions, independent of the query, details and state implementations.
-// -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
 #include "i18n.hpp"

@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// package_table_sort.cpp
+// SPDX-License-Identifier: MIT
 // Sorting and cell text helpers for the package table.
 // Use the stored display values for both rendering and sorting so comparisons match what the user sees.
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_view_internal.hpp"
 
 static const std::optional<std::uint64_t> &

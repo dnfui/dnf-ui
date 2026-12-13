@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_ui_helpers.cpp
+// SPDX-License-Identifier: MIT
 // Shared UI helper tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 

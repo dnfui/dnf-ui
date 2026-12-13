@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Transaction progress window helpers
 // The progress state can outlive its GTK window while the daemon worker or queued callbacks still use it.

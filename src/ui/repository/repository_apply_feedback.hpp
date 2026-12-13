@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// repository_apply_feedback.hpp
+// SPDX-License-Identifier: MIT
 // Repository Apply status messages
-// -----------------------------------------------------------------------------
 #pragma once
 
 struct RepositoryApplyResult;

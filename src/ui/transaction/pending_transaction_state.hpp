@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_state.hpp
+// SPDX-License-Identifier: MIT
 // Pending transaction state model
 //
 // Keeps marked package actions and pending transaction widgets separate from the top-level widget state.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// package_table_view_internal.hpp
+// SPDX-License-Identifier: MIT
 // Private helpers for the package table view.
 // These declarations are shared only by the package table source files.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

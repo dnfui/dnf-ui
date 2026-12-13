@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_query/package_query_view.cpp
+// SPDX-License-Identifier: MIT
 // Build the search controls and manage the search history.
-// -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_view.hpp"
 
 #include "i18n.hpp"

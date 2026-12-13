@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// process_resources.cpp
+// SPDX-License-Identifier: MIT
 // Read process memory from procfs and CPU time from the process clock.
-// -----------------------------------------------------------------------------
 #include "ui/diagnostics/process_resources.hpp"
 
 #include <algorithm>

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 set -e
 
 # Build the app in the container, start dnf5daemon, and run gdbserver.

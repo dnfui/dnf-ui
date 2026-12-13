@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_key_dialog.hpp
+// SPDX-License-Identifier: MIT
 // Repository signing-key confirmation used during preview and apply
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

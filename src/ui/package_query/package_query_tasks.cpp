@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// package_query_tasks.cpp
+// SPDX-License-Identifier: MIT
 // Background workers for package query controller
 //
 // Workers load package data. Only the completion callbacks update the GTK widgets.
 // Task data owns the results until they are moved into the table or discarded.
-// -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller_internal.hpp"
 
 #include "dnf_backend/base_manager.hpp"

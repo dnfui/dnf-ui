@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/upgrade/daemon_upgrade_state.hpp
+// SPDX-License-Identifier: MIT
 // Shared daemon upgrade snapshot state
 // Stores the latest complete upgrade-target result reported by dnf5daemon.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "upgrade/daemon_upgrade_target.hpp"

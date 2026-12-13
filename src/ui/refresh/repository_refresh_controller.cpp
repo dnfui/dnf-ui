@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/refresh/repository_refresh_controller.cpp
+// SPDX-License-Identifier: MIT
 // Repository refresh controller
 //
 // Keeps manual repository refresh and post-transaction repository rebuild work
 // separate from shared widget task helpers.
-// -----------------------------------------------------------------------------
 #include "ui/refresh/repository_refresh_controller.hpp"
 #include "ui/window/window_action_availability.hpp"
 

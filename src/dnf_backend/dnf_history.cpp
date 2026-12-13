@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_history.cpp
+// SPDX-License-Identifier: MIT
 // Read-only transaction history queries
-// -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_backend.hpp"
 
 #include "dnf_backend/base_manager.hpp"

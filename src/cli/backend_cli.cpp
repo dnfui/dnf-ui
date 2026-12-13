@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/cli/backend_cli.cpp
+// SPDX-License-Identifier: MIT
 // Developer probe for the same package queries and daemon clients used by the GUI.
 // IMPORTANT: Repository enable and disable commands change real configuration. Package transactions are preview only.
-// -----------------------------------------------------------------------------
 #include "dnf5daemon_client/transaction_service_client.hpp"
 #include "dnf5daemon_client/repository_service_client.hpp"
 #include "dnf_backend/dnf_backend.hpp"

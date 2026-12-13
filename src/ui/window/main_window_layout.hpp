@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/main_window_layout.hpp
+// SPDX-License-Identifier: MIT
 // Main window layout handles
 //
 // Stores the handles needed only during main window setup.
 // Widgets used by controllers are stored directly in MainWindowUiState.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

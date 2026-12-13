@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// resource_monitor.cpp
+// SPDX-License-Identifier: MIT
 // A separate, low-overhead window for monitoring DNF UI's own resources.
-// -----------------------------------------------------------------------------
 #include "ui/diagnostics/resource_monitor.hpp"
 
 #include "i18n.hpp"

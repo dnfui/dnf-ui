@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/transaction_progress.cpp
+// SPDX-License-Identifier: MIT
 // Transaction progress window helpers
 // Keeps the live apply progress window separate from transaction dialogs.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/transaction_progress.hpp"
 
 #include "dnf5daemon_client/transaction_service_client.hpp"

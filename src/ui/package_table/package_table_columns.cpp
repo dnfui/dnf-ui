@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// package_table_columns.cpp
+// SPDX-License-Identifier: MIT
 // Package table column metadata and saved visibility settings.
-// -----------------------------------------------------------------------------
 #include "ui/package_table/package_table_columns.hpp"
 
 #include "config.hpp"

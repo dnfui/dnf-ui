@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 Name:           dnf-ui
 Version:        0.11.1
 Release:        1%{?dist}

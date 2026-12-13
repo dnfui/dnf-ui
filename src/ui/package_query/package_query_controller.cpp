@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// package_query_controller.cpp
+// SPDX-License-Identifier: MIT
 // Public package query controller callbacks
 //
 // Worker threads and their completion callbacks live in package_query_tasks.cpp.
-// -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
 
 #include "dnf_backend/base_manager.hpp"

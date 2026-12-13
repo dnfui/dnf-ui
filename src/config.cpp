@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/config.cpp
+// SPDX-License-Identifier: MIT
 // Store persistent UI settings as key=value pairs in dnfui.conf in the user configuration directory.
-// -----------------------------------------------------------------------------
 #include "config.hpp"
 #include <algorithm>
 #include <filesystem>

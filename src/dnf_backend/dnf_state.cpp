@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_state.cpp
+// SPDX-License-Identifier: MIT
 // Shared installed package state for UI classification and protection of the running application.
-// -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
 #include "dnf_backend/base_manager.hpp"

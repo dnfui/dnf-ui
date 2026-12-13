@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 
 CONTAINER_RUNTIME="${CONTAINER_RUNTIME:-docker}"
 

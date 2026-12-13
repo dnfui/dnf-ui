@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// system_info.cpp
+// SPDX-License-Identifier: MIT
 // Read static operating system, memory, and processor information.
-// -----------------------------------------------------------------------------
 #include "ui/diagnostics/system_info.hpp"
 
 #include <glib.h>

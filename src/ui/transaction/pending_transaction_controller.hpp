@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_controller.hpp
+// SPDX-License-Identifier: MIT
 // Public pending transaction controller entry points
 //
 // Declares the GTK callbacks used by the main window for pending transactions.
 // The implementations are split by concern in the matching source files.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

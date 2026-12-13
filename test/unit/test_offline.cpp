@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// test/unit/test_offline.cpp
+// SPDX-License-Identifier: MIT
 // Offline behavior tests
 // Covers cached repo search without network.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/base_manager.hpp"

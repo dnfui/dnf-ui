@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/transaction/pending_action.hpp
+// SPDX-License-Identifier: MIT
 // Shared pending package action
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

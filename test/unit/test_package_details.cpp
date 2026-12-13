@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_package_details.cpp
+// SPDX-License-Identifier: MIT
 // Package information, dependencies, and file-list tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/dnf_backend.hpp"

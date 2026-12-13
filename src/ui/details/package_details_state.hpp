@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_state.hpp
+// SPDX-License-Identifier: MIT
 // Request state owned by the package details controller
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gio/gio.h>

@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/dnf5daemon_client/repository_service_client.cpp
+// SPDX-License-Identifier: MIT
 // D-Bus client for dnf5daemon repository configuration
 // Lists and changes repository enabled state without exposing D-Bus types to the UI.
-// -----------------------------------------------------------------------------
 #include "dnf5daemon_client/repository_service_client.hpp"
 
 #include "i18n.hpp"

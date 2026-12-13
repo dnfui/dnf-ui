@@ -1,11 +1,9 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_query.cpp
+// SPDX-License-Identifier: MIT
 // Package row query and merge helpers
 //
 // Owns browse, search, installed-list, and exact-NEVRA row lookups. The query
 // layer reads libdnf5 package data under a caller-local Base read lock and only
 // publishes installed-package cache state after a complete uncancelled scan.
-// -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
 #include "dnf_backend/base_manager.hpp"

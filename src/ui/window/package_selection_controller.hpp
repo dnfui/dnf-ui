@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/package_selection_controller.hpp
+// SPDX-License-Identifier: MIT
 // Coordinate package selection changes between the details and transaction views.
-// -----------------------------------------------------------------------------
 #pragma once
 
 struct MainWindowUiState;

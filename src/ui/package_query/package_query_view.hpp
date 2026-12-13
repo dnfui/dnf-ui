@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/package_query/package_query_view.hpp
+// SPDX-License-Identifier: MIT
 // Package query controls and search history.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

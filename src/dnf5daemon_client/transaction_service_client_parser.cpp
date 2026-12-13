@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_parser.cpp
+// SPDX-License-Identifier: MIT
 // Parse dnf5daemon transaction and package-list items.
-// -----------------------------------------------------------------------------
 #include "transaction_service_client_parser.hpp"
 
 #include "i18n.hpp"

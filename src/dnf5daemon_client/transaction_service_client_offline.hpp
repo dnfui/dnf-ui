@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_offline.hpp
+// SPDX-License-Identifier: MIT
 // Internal offline status and preflight helpers for the daemon client
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gio/gio.h>

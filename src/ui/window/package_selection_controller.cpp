@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/package_selection_controller.cpp
+// SPDX-License-Identifier: MIT
 // Coordinate the details panel and transaction buttons for the selected package.
-// -----------------------------------------------------------------------------
 #include "ui/window/package_selection_controller.hpp"
 #include "ui/window/window_action_availability.hpp"
 

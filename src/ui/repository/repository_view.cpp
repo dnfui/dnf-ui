@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/repository/repository_view.cpp
+// SPDX-License-Identifier: MIT
 // Repository list window
-// -----------------------------------------------------------------------------
 #include "ui/repository/repository_view.hpp"
 
 #include "dnf_backend/base_manager.hpp"

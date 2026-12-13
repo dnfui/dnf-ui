@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/common/widgets.hpp
+// SPDX-License-Identifier: MIT
 // Shared GTK widget state
 //
 // Groups pointers to the main window controls so split controller modules can
 // cooperate without owning each other's widgets.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <cstdint>

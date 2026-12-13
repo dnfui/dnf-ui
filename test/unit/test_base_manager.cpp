@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_base_manager.cpp
+// SPDX-License-Identifier: MIT
 // BaseManager lifecycle and repository loading tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 

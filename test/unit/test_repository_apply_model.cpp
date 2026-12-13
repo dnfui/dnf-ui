@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// test_repository_apply_model.cpp
+// SPDX-License-Identifier: MIT
 // Repository apply model tests
 // Exercises repository change planning, write results, verification, and backend state classification.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "ui/repository/repository_apply_model.hpp"

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_history_filters.cpp
+// SPDX-License-Identifier: MIT
 // Text and local-date validation for transaction history filters
-// -----------------------------------------------------------------------------
 #include "ui/history/transaction_history_filters.hpp"
 
 #include "i18n.hpp"

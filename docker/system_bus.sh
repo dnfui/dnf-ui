@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 
 # IMPORTANT: Only stop the system bus if this script started it.
 STARTED_SYSTEM_BUS_PID=""

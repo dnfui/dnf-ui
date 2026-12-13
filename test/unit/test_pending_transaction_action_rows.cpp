@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Pending transaction action row resolver tests
 // Covers the package IDs used by pending install, upgrade, remove, and reinstall actions.

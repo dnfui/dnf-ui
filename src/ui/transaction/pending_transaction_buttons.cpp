@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/transaction/pending_transaction_buttons.cpp
+// SPDX-License-Identifier: MIT
 // Render the selected package transaction buttons.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_view.hpp"
 
 #include "i18n.hpp"

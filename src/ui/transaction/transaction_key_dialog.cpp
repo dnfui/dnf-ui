@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_key_dialog.cpp
+// SPDX-License-Identifier: MIT
 // Repository signing-key confirmation and cancellation
-// -----------------------------------------------------------------------------
 #include "ui/transaction/transaction_key_dialog.hpp"
 
 #include "dnf5daemon_client/transaction_service_client.hpp"

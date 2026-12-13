@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // -----------------------------------------------------------------------------
 // Config file tests
 // Covers saved key value pairs and fallback behavior for invalid saved values.

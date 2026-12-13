@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// package_query_controls.cpp
+// SPDX-License-Identifier: MIT
 // Package query request state and shared UI completion helpers
-// -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller.hpp"
 #include "ui/package_query/package_query_controller_internal.hpp"
 #include "ui/window/window_action_availability.hpp"

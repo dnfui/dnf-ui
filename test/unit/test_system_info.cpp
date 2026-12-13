@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "ui/diagnostics/system_info.hpp"
 
 #include <catch2/catch_test_macros.hpp>

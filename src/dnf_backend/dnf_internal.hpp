@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_internal.hpp
+// SPDX-License-Identifier: MIT
 // Shared helpers for backend implementations and tests.
 // UI code must use dnf_backend.hpp instead.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"

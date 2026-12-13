@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/dnf_backend/dnf_details.cpp
+// SPDX-License-Identifier: MIT
 // Read-only package details for the GTK details pane. These queries do not update the installed snapshot.
-// -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
 #include "dnf_backend/base_manager.hpp"

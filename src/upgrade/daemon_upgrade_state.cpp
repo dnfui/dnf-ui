@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/upgrade/daemon_upgrade_state.cpp
+// SPDX-License-Identifier: MIT
 // Shared daemon upgrade snapshot state
-// -----------------------------------------------------------------------------
 #include "upgrade/daemon_upgrade_state.hpp"
 
 DaemonUpgradeRefreshOwner::DaemonUpgradeRefreshOwner(DaemonUpgradeRefreshId refresh_id)

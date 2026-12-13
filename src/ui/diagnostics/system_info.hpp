@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// system_info.hpp
+// SPDX-License-Identifier: MIT
 // Read-only system details for diagnostic snapshots.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <cstdint>

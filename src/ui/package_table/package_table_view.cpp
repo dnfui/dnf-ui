@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// package_table_view.cpp
+// SPDX-License-Identifier: MIT
 // Package table view
 // Builds the GTK4 ColumnView and reports user interactions to the window.
-// -----------------------------------------------------------------------------
 #include "ui/common/ui_helpers.hpp"
 
 #include "i18n.hpp"

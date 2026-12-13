@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// failed_apply_refresh_state.cpp
+// SPDX-License-Identifier: MIT
 // State transitions for refreshing package data after a failed live Apply.
-// -----------------------------------------------------------------------------
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
 FailedApplyRefreshAction

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_repository_apply_feedback.cpp
+// SPDX-License-Identifier: MIT
 // Repository Apply status messages without GTK windows or daemon calls
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "i18n.hpp"

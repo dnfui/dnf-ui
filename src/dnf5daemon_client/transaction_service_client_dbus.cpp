@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_dbus.cpp
+// SPDX-License-Identifier: MIT
 // Raw D-Bus calls used by the GUI-side transaction client.
 // Talks to DNF5 dnf5daemon while keeping the GTK-facing transaction API small.
-// -----------------------------------------------------------------------------
 #include "transaction_service_client_internal.hpp"
 #include "transaction_service_client_offline.hpp"
 #include "transaction_service_client_parser.hpp"

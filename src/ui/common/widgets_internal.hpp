@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/common/widgets_internal.hpp
+// SPDX-License-Identifier: MIT
 // Internal shared widget helpers
 //
 // Provides task lifetime and spinner helpers used by UI controllers.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

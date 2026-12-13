@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_controller.cpp
+// SPDX-License-Identifier: MIT
 // Package details panel controller
 // Handles background loading and presentation of the package details tabs.
-// -----------------------------------------------------------------------------
 #include "ui/details/package_details_controller.hpp"
 
 #include "dnf_backend/base_manager.hpp"

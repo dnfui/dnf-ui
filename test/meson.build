@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Fedora ships Catch2 v3 as the catch-devel package, which provides
 # pkgconfig(catch2-with-main).
 catch2_dep = dependency('catch2-with-main')

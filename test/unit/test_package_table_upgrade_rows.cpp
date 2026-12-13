@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_package_table_upgrade_rows.cpp
+// SPDX-License-Identifier: MIT
 // Daemon upgrade row construction tests without GTK or backend queries
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "ui/package_table/package_table_upgrade_rows.hpp"

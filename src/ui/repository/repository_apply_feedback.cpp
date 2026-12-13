@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// repository_apply_feedback.cpp
+// SPDX-License-Identifier: MIT
 // Repository Apply feedback independent of GTK widgets
-// -----------------------------------------------------------------------------
 #include "ui/repository/repository_apply_feedback.hpp"
 
 #include "i18n.hpp"

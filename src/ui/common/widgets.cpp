@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/common/widgets.cpp
+// SPDX-License-Identifier: MIT
 // Shared widget task helpers
 //
 // Keeps small GTK task lifetime and spinner helpers shared by controller files.
 // Repository refresh workflow lives in repository_refresh_controller.cpp.
-// -----------------------------------------------------------------------------
 #include "ui/common/widgets.hpp"
 
 #include "ui/common/widgets_internal.hpp"

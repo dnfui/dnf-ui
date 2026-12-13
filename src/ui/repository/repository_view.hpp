@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/repository/repository_view.hpp
+// SPDX-License-Identifier: MIT
 // Repository list window
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

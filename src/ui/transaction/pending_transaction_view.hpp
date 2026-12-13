@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// pending_transaction_view.hpp
+// SPDX-License-Identifier: MIT
 // Pending transaction view helpers
 //
 // Owns the small UI helpers for the Pending view and transaction action labels.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "ui/transaction/pending_transaction_state.hpp"

@@ -1,4 +1,4 @@
-// src/ui/window/main_window.hpp
+// SPDX-License-Identifier: MIT
 // Main application window
 //
 // Owns construction and wiring of the primary GTK window.

@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// src/ui/common/ui_helpers.hpp
+// SPDX-License-Identifier: MIT
 // Shared UI helper functions
 //
 // Provides small helpers for common labels, status messages, and action buttons.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <string>

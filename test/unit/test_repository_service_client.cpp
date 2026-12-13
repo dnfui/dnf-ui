@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// test_repository_service_client.cpp
+// SPDX-License-Identifier: MIT
 // dnf5daemon repository client tests
 // Exercises strict repository-list parsing and opt-in daemon repository changes.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf5daemon_client/repository_service_client.hpp"

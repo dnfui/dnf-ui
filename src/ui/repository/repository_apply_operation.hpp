@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// repository_apply_operation.hpp
+// SPDX-License-Identifier: MIT
 // Repository Apply workflow independent of GTK
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "ui/repository/repository_apply_model.hpp"

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/history/transaction_history_view.cpp
+// SPDX-License-Identifier: MIT
 // Read-only transaction history window
-// -----------------------------------------------------------------------------
 #include "ui/history/transaction_history_view.hpp"
 
 #include "dnf_backend/dnf_backend.hpp"

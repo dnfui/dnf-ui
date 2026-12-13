@@ -1,9 +1,7 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_internal.hpp
+// SPDX-License-Identifier: MIT
 // Private helpers for the GUI-side transaction client.
 // This is not a public API.
 // It keeps raw D-Bus calls and wait handling out of the high-level preview and apply flow.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gio/gio.h>

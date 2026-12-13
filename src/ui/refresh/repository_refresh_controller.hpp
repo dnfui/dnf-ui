@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/refresh/repository_refresh_controller.hpp
+// SPDX-License-Identifier: MIT
 // Repository refresh controller
 //
 // Owns the Refresh Repositories button workflow and repository rebuild tasks.
 // Generic task and spinner helpers stay in widgets_internal.hpp.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

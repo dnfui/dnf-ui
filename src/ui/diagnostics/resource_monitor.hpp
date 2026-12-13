@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// resource_monitor.hpp
+// SPDX-License-Identifier: MIT
 // Optional read-only resource monitoring window.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <gtk/gtk.h>

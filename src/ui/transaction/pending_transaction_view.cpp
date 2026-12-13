@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// pending_transaction_view.cpp
+// SPDX-License-Identifier: MIT
 // Pending transaction view helpers
-// -----------------------------------------------------------------------------
 #include "ui/transaction/pending_transaction_view.hpp"
 
 #include "ui/common/widgets.hpp"

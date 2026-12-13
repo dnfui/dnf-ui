@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/transaction/transaction_request.hpp
+// SPDX-License-Identifier: MIT
 // Contains only the requested package actions. The daemon resolves dependencies when building the preview.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "i18n.hpp"

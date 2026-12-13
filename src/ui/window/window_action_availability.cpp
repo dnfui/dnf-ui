@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/window_action_availability.cpp
+// SPDX-License-Identifier: MIT
 // Apply the current operation and selection state to main window controls.
-// -----------------------------------------------------------------------------
 #include "ui/window/window_action_availability.hpp"
 
 #include "ui/common/widgets.hpp"

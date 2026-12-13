@@ -1,8 +1,6 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/main_window.cpp
+// SPDX-License-Identifier: MIT
 // Main application window
 // Builds the primary GTK window, creates shared widget state, and wires callbacks.
-// -----------------------------------------------------------------------------
 #include "ui/window/main_window.hpp"
 
 #include "config.hpp"

@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/transaction/transaction_preview.hpp
+// SPDX-License-Identifier: MIT
 // Resolved package actions shown before Apply.
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include <set>

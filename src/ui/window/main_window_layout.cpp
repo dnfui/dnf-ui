@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// src/ui/window/main_window_layout.cpp
+// SPDX-License-Identifier: MIT
 // Main window layout
 //
 // Builds the GTK widget tree for the main window.
 // Application signal wiring stays in main_window.cpp.
-// -----------------------------------------------------------------------------
 #include "ui/window/main_window_layout.hpp"
 
 #include "config.hpp"

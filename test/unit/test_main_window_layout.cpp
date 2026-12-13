@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// test_main_window_layout.cpp
+// SPDX-License-Identifier: MIT
 // Main window layout tests
-// -----------------------------------------------------------------------------
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

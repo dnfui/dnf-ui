@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// transaction_service_client_offline.cpp
+// SPDX-License-Identifier: MIT
 // DNF offline status, preflight checks, and cleanup through dnf5daemon
-// -----------------------------------------------------------------------------
 #include "transaction_service_client_offline.hpp"
 #include "transaction_service_client_internal.hpp"
 

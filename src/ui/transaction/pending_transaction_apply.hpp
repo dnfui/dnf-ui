@@ -1,10 +1,8 @@
-// -----------------------------------------------------------------------------
-// pending_transaction_apply.hpp
+// SPDX-License-Identifier: MIT
 // Pending transaction preview and apply helpers
 //
 // Owns the UI side of preparing a service preview, applying it, and refreshing
 // package state after the service finishes.
-// -----------------------------------------------------------------------------
 #pragma once
 
 struct MainWindowUiState;

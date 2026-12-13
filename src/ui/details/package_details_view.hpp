@@ -1,7 +1,5 @@
-// -----------------------------------------------------------------------------
-// src/ui/details/package_details_view.hpp
+// SPDX-License-Identifier: MIT
 // Package details widgets
-// -----------------------------------------------------------------------------
 #pragma once
 
 #include "dnf_backend/dnf_backend.hpp"
