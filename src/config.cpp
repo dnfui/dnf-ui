@@ -1,12 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/config.cpp
-// Config helpers for saving and restoring user settings
-// Handles persistent UI state such as window size and pane divider positions.
-// The configuration is stored as key=value pairs in:
-//   dnfui.conf in the user config directory
-//
-// The current key value file covers persistent UI settings.
-// If settings become more structured later, GKeyFile is the likely next format.
+// Store persistent UI settings as key=value pairs in dnfui.conf in the user configuration directory.
 // -----------------------------------------------------------------------------
 #include "config.hpp"
 #include <algorithm>
@@ -22,13 +16,11 @@ constexpr int DEFAULT_WINDOW_HEIGHT = 820;
 constexpr int MIN_WINDOW_WIDTH = 600;
 constexpr int MIN_WINDOW_HEIGHT = 400;
 
-// -----------------------------------------------------------------------------
-// Return the user config file path.
-// -----------------------------------------------------------------------------
 std::filesystem::path
 config_file_path()
 {
 #ifdef DNFUI_BUILD_TESTS
+  // Keep test settings separate from the user's configuration.
   if (const char *test_config_dir = g_getenv("DNFUI_TEST_CONFIG_DIR")) {
     return std::filesystem::path(test_config_dir) / "dnfui.conf";
   }
@@ -42,9 +34,6 @@ config_file_path()
   return std::filesystem::path(config_dir) / "dnfui.conf";
 }
 
-// -----------------------------------------------------------------------------
-// Parse one integer config value when it exists.
-// -----------------------------------------------------------------------------
 bool
 config_try_parse_int(const std::map<std::string, std::string> &config, const char *key, int &value_out)
 {
@@ -56,6 +45,7 @@ config_try_parse_int(const std::map<std::string, std::string> &config, const cha
   try {
     size_t parsed_chars = 0;
     int parsed = std::stoi(it->second, &parsed_chars);
+    // Reject partial numbers such as 123abc rather than silently accepting the numeric prefix.
     if (parsed_chars != it->second.size()) {
       return false;
     }
@@ -68,9 +58,6 @@ config_try_parse_int(const std::map<std::string, std::string> &config, const cha
 }
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Load config values from disk.
-// -----------------------------------------------------------------------------
 std::map<std::string, std::string>
 config_load_map()
 {
@@ -102,9 +89,6 @@ config_load_map()
   return config;
 }
 
-// -----------------------------------------------------------------------------
-// Save config values to disk.
-// -----------------------------------------------------------------------------
 bool
 config_save_map(const std::map<std::string, std::string> &config)
 {
@@ -119,6 +103,7 @@ config_save_map(const std::map<std::string, std::string> &config)
     return false;
   }
 
+  // IMPORTANT: Write to a temporary file in the same directory and replace the old file only after a successful write.
   std::filesystem::path tmp_path = path;
   tmp_path += ".tmp";
 
@@ -151,9 +136,6 @@ config_save_map(const std::map<std::string, std::string> &config)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Load the saved divider position.
-// -----------------------------------------------------------------------------
 int
 config_load_paned_position()
 {
@@ -166,9 +148,6 @@ config_load_paned_position()
   return DEFAULT_PANED_POSITION;
 }
 
-// -----------------------------------------------------------------------------
-// Save the current divider position.
-// -----------------------------------------------------------------------------
 void
 config_save_paned_position(GtkPaned *paned)
 {
@@ -177,9 +156,6 @@ config_save_paned_position(GtkPaned *paned)
   config_save_map(config);
 }
 
-// -----------------------------------------------------------------------------
-// Load the saved window size.
-// -----------------------------------------------------------------------------
 void
 config_load_window_geometry(GtkWindow *window)
 {
@@ -200,9 +176,6 @@ config_load_window_geometry(GtkWindow *window)
   gtk_window_set_default_size(window, w, h);
 }
 
-// -----------------------------------------------------------------------------
-// Save the current window size.
-// -----------------------------------------------------------------------------
 void
 config_save_window_geometry(GtkWindow *window)
 {
@@ -210,8 +183,7 @@ config_save_window_geometry(GtkWindow *window)
   int w = 0;
   int h = 0;
 
-  // In GTK4 the default size tracks user-driven resize changes and preserves
-  // the last non-maximized size, which makes it the right value to persist.
+  // NOTE: GTK4's default size tracks user resizing and preserves the last non-maximized size.
   gtk_window_get_default_size(window, &w, &h);
   if (w <= 0 || h <= 0) {
     return;

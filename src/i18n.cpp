@@ -6,10 +6,7 @@
 #include <cstdarg>
 #include <clocale>
 
-// -----------------------------------------------------------------------------
-// Format a runtime-selected gettext string.
-// Public callers should use dnfui_i18n_format() so literal call sites stay compiler checked.
-// -----------------------------------------------------------------------------
+// Format text selected by gettext at runtime. Use the checked public formatter for ordinary calls.
 static std::string
 dnfui_i18n_format_unchecked(const char *format, ...)
 {
@@ -27,9 +24,6 @@ dnfui_i18n_format_unchecked(const char *format, ...)
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Initialize gettext for DNF UI.
-// -----------------------------------------------------------------------------
 void
 dnfui_i18n_init(void)
 {
@@ -39,9 +33,6 @@ dnfui_i18n_init(void)
   textdomain(GETTEXT_PACKAGE);
 }
 
-// -----------------------------------------------------------------------------
-// Format translated text that contains printf placeholders.
-// -----------------------------------------------------------------------------
 std::string
 dnfui_i18n_format(const char *format, ...)
 {
@@ -59,18 +50,12 @@ dnfui_i18n_format(const char *format, ...)
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Format translated singular or plural text that contains one count placeholder.
-// -----------------------------------------------------------------------------
 std::string
 dnfui_i18n_format_count(size_t count, const char *singular, const char *plural)
 {
   return dnfui_i18n_format_unchecked(g_dngettext(GETTEXT_PACKAGE, singular, plural, count), count);
 }
 
-// -----------------------------------------------------------------------------
-// Format translated singular or plural text that contains two count placeholders.
-// -----------------------------------------------------------------------------
 std::string
 dnfui_i18n_format_two_counts(size_t first, size_t count, const char *singular, const char *plural)
 {

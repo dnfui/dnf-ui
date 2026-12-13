@@ -15,23 +15,15 @@
 
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Initialize gettext for DNF UI.
-// -----------------------------------------------------------------------------
+// Initialize the locale and translation domain before displaying translated text.
 void dnfui_i18n_init(void);
 
-// -----------------------------------------------------------------------------
-// Format translated text that contains printf placeholders.
-// -----------------------------------------------------------------------------
+// Keep printf format checking enabled at call sites.
 std::string dnfui_i18n_format(const char *format, ...) G_GNUC_PRINTF(1, 2);
 
-// -----------------------------------------------------------------------------
-// Format translated singular or plural text that contains one count placeholder.
-// -----------------------------------------------------------------------------
+// Both format strings must accept one size_t argument. The count selects the plural form.
 std::string dnfui_i18n_format_count(size_t count, const char *singular, const char *plural);
 
-// -----------------------------------------------------------------------------
-// Format translated singular or plural text that contains two count placeholders.
-// The second count selects the plural form.
-// -----------------------------------------------------------------------------
+// Both format strings must accept two size_t arguments in the given order.
+// NOTE: The second count selects the plural form.
 std::string dnfui_i18n_format_two_counts(size_t first, size_t count, const char *singular, const char *plural);

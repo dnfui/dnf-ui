@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+// DEBUG: Write and flush trace messages immediately for troubleshooting.
+// IMPORTANT: Arguments are not evaluated when tracing is disabled. Do not rely on their side effects.
 #ifdef DNFUI_DEBUG_TRACE
 #define DNFUI_TRACE(...)               \
   do {                                 \
