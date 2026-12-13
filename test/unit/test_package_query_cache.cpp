@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: MIT
-// -----------------------------------------------------------------------------
-// Package query cache tests
-// Covers cache keys, generation checks, and cache invalidation.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/base_manager.hpp"
@@ -14,9 +10,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Build one small package row for cache tests.
-// -----------------------------------------------------------------------------
 PackageRow
 make_cache_row(const std::string &nevra, const std::string &name)
 {
@@ -29,9 +22,7 @@ make_cache_row(const std::string &nevra, const std::string &name)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify that cache keys include the search mode flags that affect results.
-// -----------------------------------------------------------------------------
+// Search options that affect results must also distinguish cache entries.
 TEST_CASE("Package query cache key includes search options")
 {
   reset_backend_globals();
@@ -55,18 +46,12 @@ TEST_CASE("Package query cache key includes search options")
   REQUIRE(package_query_cache_key_for("bash", file_options) == "files:contains:latest:bash");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that only compact latest-only searches use the in-memory search cache.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache is used only for latest-only searches")
 {
   REQUIRE(package_query_cache_should_use(backend_search_options(false, false)));
   REQUIRE_FALSE(package_query_cache_should_use(backend_search_options(false, false, false)));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cached rows are returned only for the same key and generation.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache returns rows for matching key and generation")
 {
   package_query_cache_clear();
@@ -89,9 +74,6 @@ TEST_CASE("Package query cache returns rows for matching key and generation")
   REQUIRE(loaded[1].nevra == "demo-libs-1-1.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that storing the same key replaces its previous result.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache replaces existing entries")
 {
   package_query_cache_clear();
@@ -112,9 +94,7 @@ TEST_CASE("Package query cache replaces existing entries")
   REQUIRE_FALSE(cached_metadata);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that stale generation lookups are rejected and removed from cache.
-// -----------------------------------------------------------------------------
+// A generation mismatch must discard the entry, not just reject the current lookup.
 TEST_CASE("Package query cache rejects and removes stale generations")
 {
   package_query_cache_clear();
@@ -132,9 +112,7 @@ TEST_CASE("Package query cache rejects and removes stale generations")
   REQUIRE_FALSE(package_query_cache_lookup(key, 7, cache_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that clearing the query cache removes stored package rows.
-// -----------------------------------------------------------------------------
+// Clear cached results for all three search modes.
 TEST_CASE("Package query cache clear removes stored rows")
 {
   package_query_cache_clear();
@@ -156,9 +134,6 @@ TEST_CASE("Package query cache clear removes stored rows")
   REQUIRE_FALSE(package_query_cache_lookup("files:contains:latest:demo", 7, cache_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that clearing the cache advances the cache epoch as well.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache clear advances cache epoch")
 {
   package_query_cache_clear();
@@ -169,9 +144,6 @@ TEST_CASE("Package query cache clear advances cache epoch")
   REQUIRE(package_query_cache_current_epoch() > before);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that stale cache-epoch rows are rejected and removed from cache.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache rejects rows from an older cache epoch")
 {
   package_query_cache_clear();
@@ -189,9 +161,7 @@ TEST_CASE("Package query cache rejects rows from an older cache epoch")
   REQUIRE_FALSE(package_query_cache_lookup(key, 7, cache_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cached search snapshots survive shared Base memory release.
-// -----------------------------------------------------------------------------
+// Cached package rows must remain usable after the shared Base is released.
 TEST_CASE("Search cache survives shared Base memory release")
 {
   package_query_cache_clear();
@@ -218,9 +188,7 @@ TEST_CASE("Search cache survives shared Base memory release")
   REQUIRE(loaded[0].nevra == "demo-1-1.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a stale worker does not store rows back into a newer cache epoch.
-// -----------------------------------------------------------------------------
+// IMPORTANT: A search started before a cache clear must not repopulate the cache with its old results.
 TEST_CASE("Package query cache ignores store requests from an older cache epoch")
 {
   package_query_cache_clear();
@@ -241,9 +209,7 @@ TEST_CASE("Package query cache ignores store requests from an older cache epoch"
   REQUIRE_FALSE(package_query_cache_lookup(key, 7, current_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cached rows cannot grow without bound across many search terms.
-// -----------------------------------------------------------------------------
+// Limit retained search results to three entries per mode to bound cache growth.
 TEST_CASE("Package query cache evicts oldest entries")
 {
   package_query_cache_clear();
@@ -265,9 +231,7 @@ TEST_CASE("Package query cache evicts oldest entries")
   REQUIRE(package_query_cache_lookup("name:contains:four", 7, cache_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that reading a cached entry keeps it from being the next entry evicted.
-// -----------------------------------------------------------------------------
+// Evict the least recently used entry, not necessarily the first one stored.
 TEST_CASE("Package query cache lookup updates entry recency")
 {
   package_query_cache_clear();
@@ -292,9 +256,7 @@ TEST_CASE("Package query cache lookup updates entry recency")
   REQUIRE(package_query_cache_lookup("name:contains:four", 7, cache_epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
 // Each search mode must retain its own three entries when the other modes fill their caches.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query cache modes have independent capacity")
 {
   package_query_cache_clear();
@@ -330,9 +292,7 @@ TEST_CASE("Package query cache modes have independent capacity")
   REQUIRE_FALSE(package_query_cache_lookup(package_query_cache_key_for("five", packages), 7, epoch, loaded));
 }
 
-// -----------------------------------------------------------------------------
-// Repository changes must invalidate provider rows and reject results from earlier searches.
-// -----------------------------------------------------------------------------
+// Provider searches must follow the same backend generation and cache epoch rules as package searches.
 TEST_CASE("Package query cache validates provider generation and epoch")
 {
   package_query_cache_clear();
