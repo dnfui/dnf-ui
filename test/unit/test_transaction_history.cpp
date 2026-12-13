@@ -113,7 +113,7 @@ TEST_CASE("Transaction history package name prefilter preserves search text")
   filter.package_text = "a*?[]";
   REQUIRE(dnf_backend_history_package_name_glob_for_tests(filter) == "[aA][*][?][[][]]");
 
-  // Non-ASCII names must bypass the backend glob prefilter.
+  // Non-ASCII search terms must bypass the backend glob prefilter to preserve Unicode case folding.
   filter.package_text = "Å";
   REQUIRE_FALSE(dnf_backend_history_package_name_glob_for_tests(filter));
 }
