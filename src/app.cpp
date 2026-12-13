@@ -1,8 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/app.cpp
-// GTK application setup
-// Creates the GTK application, window, periodic refresh task, backend warm up
-// task, and startup package-upgrade count check.
+// Owns GTK application startup, the main window and periodic installed-state checks.
 // -----------------------------------------------------------------------------
 #include "app.hpp"
 
@@ -23,9 +21,6 @@
 
 #include <gtk/gtk.h>
 
-// -----------------------------------------------------------------------------
-// Function forward declarations
-// -----------------------------------------------------------------------------
 static void activate(GtkApplication *app, gpointer user_data);
 static void on_main_window_destroyed(GtkWidget *widget, gpointer user_data);
 static void setup_periodic_tasks(void);
@@ -50,15 +45,11 @@ struct InstalledRefreshState {
 
 // Keep one periodic installed-refresh source for the whole application process.
 static InstalledRefreshState g_installed_refresh_state;
-// DNF UI has one shared backend state.
-// Keep one main window so global tasks do not have to decide which window owns
-// refresh, spinner, or transaction state.
+// Use one main window because backend refresh and transaction state are shared across the process.
 static GtkWidget *g_main_window = nullptr;
 static MainWindowUiState *g_main_widgets = nullptr;
 
-// -----------------------------------------------------------------------------
-// Return the text used in trace logs for one repository state.
-// -----------------------------------------------------------------------------
+// DEBUG: Repository state names used in startup trace messages.
 #ifdef DNFUI_DEBUG_TRACE
 static const char *
 base_repo_state_trace_name(BaseRepoState state)
@@ -76,9 +67,6 @@ base_repo_state_trace_name(BaseRepoState state)
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Run GTK application and return process exit status
-// -----------------------------------------------------------------------------
 int
 app_run_dnfui(int argc, char **argv)
 {
@@ -93,25 +81,17 @@ app_run_dnfui(int argc, char **argv)
   return status;
 }
 
-// -----------------------------------------------------------------------------
-// Setup periodic background tasks
-// -----------------------------------------------------------------------------
 static void
 setup_periodic_tasks(void)
 {
-  // GtkApplication can activate more than once for the same process.
-  // Keep one periodic refresh source even when another activation presents a window.
+  // NOTE: GtkApplication can activate more than once. Register the timer only once per process.
   if (g_installed_refresh_state.source_id != 0) {
     return;
   }
 
-  // --- Periodic refresh of installed package names every 5 minutes ---
   g_installed_refresh_state.source_id = g_timeout_add_seconds(300, on_periodic_installed_refresh_tick, nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Start one periodic installed-package refresh tick.
-// -----------------------------------------------------------------------------
 static gboolean
 on_periodic_installed_refresh_tick(gpointer)
 {
@@ -119,15 +99,11 @@ on_periodic_installed_refresh_tick(gpointer)
   return TRUE;
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the installed-package snapshot in the background so the periodic
-// refresh does not block the GTK main thread.
-// -----------------------------------------------------------------------------
+// Refresh installed state without reloading the displayed package list or blocking GTK.
 static void
 start_installed_refresh_task(void)
 {
-  // Repository refresh already owns the shared backend work.
-  // Do not queue the periodic installed refresh behind it.
+  // Skip this tick rather than queue another backend operation during repository refresh.
   if (repository_refresh_is_running()) {
     DNFUI_TRACE("Installed package refresh skipped because repository refresh is running");
     return;
@@ -144,9 +120,8 @@ start_installed_refresh_task(void)
   }
   g_installed_refresh_state.running = true;
 
-  // A successful installed-state refresh can observe package changes that do
-  // not rebuild the shared Base. Drop cached search rows now so older workers
-  // cannot store results back into a cache state we are refreshing.
+  // IMPORTANT: Installed state can change without advancing the Base generation.
+  // Invalidate cached searches now, including results from searches that started before this refresh.
   package_query_clear_search_cache();
   DNFUI_TRACE("Installed package refresh task start");
   GTask *task = g_task_new(nullptr, nullptr, on_installed_refresh_task_finished, nullptr);
@@ -154,9 +129,7 @@ start_installed_refresh_task(void)
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Refresh installed-package state on a worker thread.
-// -----------------------------------------------------------------------------
+// Runs on a worker thread. Mark daemon upgrade targets stale if installed state changes.
 static void
 on_installed_refresh_task(GTask *task, gpointer, gpointer, GCancellable *)
 {
@@ -173,9 +146,7 @@ on_installed_refresh_task(GTask *task, gpointer, gpointer, GCancellable *)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish one installed-package refresh tick on the GTK thread.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread. Use the current main window, which may have changed since the refresh started.
 static void
 on_installed_refresh_task_finished(GObject *, GAsyncResult *result, gpointer)
 {
@@ -185,10 +156,10 @@ on_installed_refresh_task_finished(GObject *, GAsyncResult *result, gpointer)
   if (error) {
     DNFUI_TRACE("Installed package refresh task failed: %s", error->message);
   } else {
-    // A search may have started while the installed-state refresh was running.
-    // Drop those cached rows now that the installed snapshot is up to date.
+    // Invalidate searches started during the refresh now that the installed snapshot is up to date.
     package_query_clear_search_cache();
     if (changed) {
+      // Refresh the count and clear outdated upgrade rows. Let the user reload the upgrade list explicitly.
       package_query_start_upgrade_indicator_refresh(g_main_widgets);
       if (package_query_clear_displayed_upgradeable_table(g_main_widgets)) {
         ui_helpers_set_status(g_main_widgets->query.status_label,
@@ -203,9 +174,7 @@ on_installed_refresh_task_finished(GObject *, GAsyncResult *result, gpointer)
   g_installed_refresh_state.running = false;
 }
 
-// -----------------------------------------------------------------------------
-// Start backend warm up from the GTK idle queue.
-// -----------------------------------------------------------------------------
+// Start after the window is presented. Window destruction removes this idle source if it has not run yet.
 static gboolean
 start_backend_warmup_idle(gpointer user_data)
 {
@@ -225,9 +194,7 @@ start_backend_warmup_idle(gpointer user_data)
   return G_SOURCE_REMOVE;
 }
 
-// -----------------------------------------------------------------------------
-// Warm up BaseManager in the background so the first package query is faster.
-// -----------------------------------------------------------------------------
+// Load package metadata on a worker thread so the first query need not wait for initial loading.
 static void
 on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellable)
 {
@@ -237,6 +204,7 @@ on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellabl
   }
 
   try {
+    // IMPORTANT: Release the read guard immediately. current_repo_state takes the same non-recursive mutex.
     BaseManager::instance().acquire_read(cancellable);
     if (g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Backend warm up was cancelled."));
@@ -259,9 +227,7 @@ on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellabl
   }
 }
 
-// -----------------------------------------------------------------------------
-// Ignore warm up errors so startup stays quiet and normal queries handle them.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread. Leave startup errors to normal queries rather than interrupting startup.
 static void
 on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_data)
 {
@@ -269,11 +235,12 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   GTask *task = G_TASK(result);
   GCancellable *task_cancellable = g_task_get_cancellable(task);
   if (widgets && task_cancellable && widgets->window_state.backend_warmup_cancellable == task_cancellable) {
-    // The window keeps this reference only while startup warmup can still be cancelled.
+    // Release only the cancellable belonging to this task.
     g_object_unref(widgets->window_state.backend_warmup_cancellable);
     widgets->window_state.backend_warmup_cancellable = nullptr;
   }
 
+  // IMPORTANT: The task retains the window state, not the widgets. Do not update a destroyed window.
   if (widgets_task_should_skip_completion(task, widgets)) {
     return;
   }
@@ -310,9 +277,6 @@ on_backend_warmup_task_finished(GObject *, GAsyncResult *result, gpointer user_d
   package_query_start_upgrade_indicator_refresh(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// GTK app setup (start here)
-// -----------------------------------------------------------------------------
 static void
 activate(GtkApplication *app, gpointer)
 {
@@ -332,21 +296,17 @@ activate(GtkApplication *app, gpointer)
 
   setup_periodic_tasks();
 
-  // Show the fully initialized window
   gtk_window_present(GTK_WINDOW(main_window.window));
 
-  // Restore the persistent reboot cue if DNF already has a prepared transaction.
+  // Restore the reboot notice if an offline transaction was prepared before startup.
   pending_transaction_refresh_prepared_updates_indicator(main_window.widgets);
 
-  // Warm up the shared backend after the window is on screen
+  // Defer backend loading until after the window is presented.
   main_window.widgets->window_state.backend_warmup_source_id =
       g_idle_add_full(G_PRIORITY_LOW, start_backend_warmup_idle, main_window.widgets, nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Forget the main window after it is destroyed so the app can create a new one
-// if GTK activates the process again later.
-// -----------------------------------------------------------------------------
+// Clear borrowed pointers on destruction so future activations can create a new window.
 static void
 on_main_window_destroyed(GtkWidget *, gpointer)
 {

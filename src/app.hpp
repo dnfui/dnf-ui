@@ -1,6 +1,3 @@
 #pragma once
 
-// -----------------------------------------------------------------------------
-// Run the GTK application and return its process exit status.
-// -----------------------------------------------------------------------------
 int app_run_dnfui(int argc, char **argv);

@@ -2,13 +2,9 @@
 // src/main.cpp
 // Graphical user interface for DNF
 // Inspired by Synaptic
-// Fast, reliable and easy to use
 // -----------------------------------------------------------------------------
 #include "app.hpp"
 
-// -----------------------------------------------------------------------------
-// Run the GTK application.
-// -----------------------------------------------------------------------------
 int
 main(int argc, char *argv[])
 {
