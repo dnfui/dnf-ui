@@ -14,9 +14,7 @@ namespace {
 constexpr const char *kDnfDaemonName = "org.rpm.dnf.v0";
 constexpr const char *kDnfDaemonOfflineInterface = "org.rpm.dnf.v0.Offline";
 
-// -----------------------------------------------------------------------------
-// Return options for daemon calls that may need user authentication.
-// -----------------------------------------------------------------------------
+// Allow the daemon to prompt for authorization when discarding stored changes.
 GVariant *
 offline_interactive_options()
 {
@@ -26,9 +24,6 @@ offline_interactive_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Check the input and output arguments of one daemon cleanup method.
-// -----------------------------------------------------------------------------
 bool
 offline_cleanup_method_has_options(GDBusMethodInfo *method)
 {
@@ -44,9 +39,8 @@ offline_cleanup_method_has_options(GDBusMethodInfo *method)
       std::strcmp(method->out_args[0]->signature, "b") == 0 && std::strcmp(method->out_args[1]->signature, "s") == 0;
 }
 
-// -----------------------------------------------------------------------------
-// Select the cleanup method with an options dictionary on this daemon session.
-// -----------------------------------------------------------------------------
+// Daemon versions expose different cleanup methods and signatures.
+// Require the options dictionary so cleanup can request interactive authorization.
 const char *
 offline_cleanup_method_name(GDBusConnection *connection,
                             const std::string &session_path,
@@ -103,10 +97,6 @@ offline_cleanup_method_name(GDBusConnection *connection,
 
 namespace dnfui_offline {
 
-// -----------------------------------------------------------------------------
-// Read daemon state and the systemd boot trigger before preparing more changes.
-// The daemon pending flag alone omits incomplete, invalid, and unscheduled data.
-// -----------------------------------------------------------------------------
 bool
 get_offline_status(GDBusConnection *connection,
                    const std::string &session_path,
@@ -142,7 +132,7 @@ get_offline_status(GDBusConnection *connection,
   if (valid) {
     status_out.scheduled = scheduled;
     status_out.state = state ? state : "";
-    // systemd also accepts a boot trigger from another update tool.
+    // Check both systemd trigger locations, including dangling links and triggers owned by other update tools.
     status_out.boot_trigger_present =
         g_file_test("/system-update", static_cast<GFileTest>(G_FILE_TEST_EXISTS | G_FILE_TEST_IS_SYMLINK)) ||
         g_file_test("/etc/system-update", static_cast<GFileTest>(G_FILE_TEST_EXISTS | G_FILE_TEST_IS_SYMLINK));
@@ -180,11 +170,8 @@ verify_no_offline_transaction(GDBusConnection *connection,
 
 } // namespace dnfui_offline
 
-// -----------------------------------------------------------------------------
-// Report only the normal ready-and-scheduled state used by the main-window cue.
-// Other stored states still block transactions, but are recovery cases rather
-// than a successfully prepared update.
-// -----------------------------------------------------------------------------
+// Show the reboot notification only for ready, scheduled updates.
+// Other stored states still block transactions and require recovery.
 bool
 transaction_service_client_has_prepared_offline_updates_request(GDBusConnection *connection,
                                                                 const std::string &session_path,
@@ -204,9 +191,7 @@ transaction_service_client_has_prepared_offline_updates_request(GDBusConnection 
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Clean stored changes through DNF and verify that new transactions are unblocked.
-// -----------------------------------------------------------------------------
+// Cancelling a scheduled reboot leaves stored changes behind. Use cleanup instead.
 bool
 transaction_service_client_discard_offline_request(GDBusConnection *connection,
                                                    const std::string &session_path,
@@ -250,12 +235,13 @@ transaction_service_client_discard_offline_request(GDBusConnection *connection,
     return false;
   }
 
-  // A successful method reply alone does not prove that the stored update was removed.
+  // Verify that both stored data and boot triggers are gone before reporting success.
   dnfui_offline::OfflineTransactionStatus status;
   if (!dnfui_offline::get_offline_status(connection, session_path, status, error_out, cancellable)) {
     return false;
   }
   if (status.has_transaction()) {
+    // DNF cleanup does not remove a boot trigger owned by another update tool.
     if (status.boot_trigger_present && !status.scheduled && status.state.empty()) {
       error_out = _("Another application still has an update scheduled for reboot. Use that application to manage it.");
     } else {

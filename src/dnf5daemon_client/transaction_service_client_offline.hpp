@@ -10,9 +10,8 @@
 
 namespace dnfui_offline {
 
-// -----------------------------------------------------------------------------
 // A scheduled transaction has not yet changed installed packages.
-// -----------------------------------------------------------------------------
+// Unscheduled or incomplete stored transactions must also block new package changes.
 struct OfflineTransactionStatus {
   bool scheduled = false;
   bool boot_trigger_present = false;
@@ -24,12 +23,14 @@ struct OfflineTransactionStatus {
   }
 };
 
+// Read daemon state and systemd boot triggers. The daemon pending flag alone omits incomplete or unscheduled data.
 bool get_offline_status(GDBusConnection *connection,
                         const std::string &session_path,
                         OfflineTransactionStatus &status_out,
                         std::string &error_out,
                         GCancellable *cancellable);
 
+// Fail if status cannot be read or if any stored transaction or boot trigger remains.
 bool verify_no_offline_transaction(GDBusConnection *connection,
                                    const std::string &session_path,
                                    std::string &error_out,
