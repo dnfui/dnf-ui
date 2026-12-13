@@ -15,11 +15,7 @@ struct MainMenuWidgets {
   GtkMenuButton *columns_button = nullptr;
 };
 
-// -----------------------------------------------------------------------------
-// Create the main window menu bar widget.
-// -----------------------------------------------------------------------------
 GtkWidget *main_menu_create();
-// -----------------------------------------------------------------------------
-// Connect menu actions to the main window widget state.
-// -----------------------------------------------------------------------------
+// Connect once during window setup, after constructing the panels and package table scroller.
+// The window owns the callback data. It borrows widgets rather than retaining the window state.
 void main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState *widgets);

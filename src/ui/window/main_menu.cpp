@@ -23,6 +23,7 @@
 #include <string>
 #include <set>
 
+// Remember the user's choice separately from actual visibility, which also depends on window width.
 enum class HistoryPanelMode {
   AUTOMATIC,
   HIDDEN,
@@ -37,9 +38,6 @@ struct MainMenuActionData {
   HistoryPanelMode history_panel_mode = HistoryPanelMode::HIDDEN;
 };
 
-// -----------------------------------------------------------------------------
-// Return the menu action name for one package table column.
-// -----------------------------------------------------------------------------
 static std::string
 column_action_name_for_id(const char *column_id)
 {
@@ -50,9 +48,6 @@ column_action_name_for_id(const char *column_id)
   return action_name;
 }
 
-// -----------------------------------------------------------------------------
-// Return the package table column id handled by one menu action.
-// -----------------------------------------------------------------------------
 static std::string
 column_id_for_action_name(const char *action_name)
 {
@@ -69,9 +64,6 @@ column_id_for_action_name(const char *action_name)
   return name.substr(std::string(prefix).size());
 }
 
-// -----------------------------------------------------------------------------
-// Update View menu column checkmarks from the saved column settings.
-// -----------------------------------------------------------------------------
 static void
 sync_column_action_states(GSimpleActionGroup *actions)
 {
@@ -89,9 +81,6 @@ sync_column_action_states(GSimpleActionGroup *actions)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Menu action callbacks
-// -----------------------------------------------------------------------------
 static void
 on_menu_clear_list(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -108,9 +97,7 @@ on_menu_clear_list(GSimpleAction *, GVariant *, gpointer user_data)
   package_query_on_clear_button_clicked(nullptr, data->widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Enable the filter command when the table can accept input.
-// -----------------------------------------------------------------------------
+// The empty-state widget is not a package table and cannot be filtered.
 static void
 update_filter_action(GtkScrolledWindow *scroller, GParamSpec *, GSimpleAction *action)
 {
@@ -118,9 +105,6 @@ update_filter_action(GtkScrolledWindow *scroller, GParamSpec *, GSimpleAction *a
   g_simple_action_set_enabled(action, GTK_IS_COLUMN_VIEW(view) && gtk_widget_get_sensitive(GTK_WIDGET(scroller)));
 }
 
-// -----------------------------------------------------------------------------
-// Open the package table filter and focus its entry.
-// -----------------------------------------------------------------------------
 static void
 on_menu_filter_results(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -130,9 +114,6 @@ on_menu_filter_results(GSimpleAction *, GVariant *, gpointer user_data)
   gtk_widget_grab_focus(GTK_WIDGET(table.quick_filter_entry));
 }
 
-// -----------------------------------------------------------------------------
-// Export the currently visible package table rows.
-// -----------------------------------------------------------------------------
 static void
 on_menu_export_package_list(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -144,9 +125,6 @@ on_menu_export_package_list(GSimpleAction *, GVariant *, gpointer user_data)
   package_table_export_visible_rows_to_csv(data->widgets, GTK_WINDOW(data->window));
 }
 
-// -----------------------------------------------------------------------------
-// Apply pending package actions.
-// -----------------------------------------------------------------------------
 static void
 on_menu_apply_transactions(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -158,9 +136,6 @@ on_menu_apply_transactions(GSimpleAction *, GVariant *, gpointer user_data)
   pending_transaction_on_apply_button_clicked(nullptr, data->widgets);
 }
 
-// -----------------------------------------------------------------------------
-// List unneeded installed dependencies.
-// -----------------------------------------------------------------------------
 static void
 on_menu_list_unneeded(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -177,9 +152,6 @@ on_menu_list_unneeded(GSimpleAction *, GVariant *, gpointer user_data)
   package_query_list_unneeded(data->widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Clear cached package search results from the menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_clear_cache(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -192,9 +164,6 @@ on_menu_clear_cache(GSimpleAction *, GVariant *, gpointer user_data)
   ui_helpers_set_status(data->widgets->query.status_label, _("Search cache cleared."), "gray");
 }
 
-// -----------------------------------------------------------------------------
-// Clear search history from the menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_clear_search_history(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -207,9 +176,6 @@ on_menu_clear_search_history(GSimpleAction *, GVariant *, gpointer user_data)
   ui_helpers_set_status(data->widgets->query.status_label, _("Search history cleared."), "gray");
 }
 
-// -----------------------------------------------------------------------------
-// Close the main window from the menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_quit(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -218,12 +184,11 @@ on_menu_quit(GSimpleAction *, GVariant *, gpointer user_data)
     return;
   }
 
+  // Use the normal close request so quitting from the menu also checks for unapplied changes and active Apply.
   gtk_window_close(GTK_WINDOW(data->window));
 }
 
-// -----------------------------------------------------------------------------
-// Show the read-only transaction history window.
-// -----------------------------------------------------------------------------
+// Transaction history, resource monitoring and the command reference are read-only tools.
 static void
 on_menu_transaction_history(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -235,9 +200,6 @@ on_menu_transaction_history(GSimpleAction *, GVariant *, gpointer user_data)
   transaction_history_show_window(GTK_WINDOW(data->window));
 }
 
-// -----------------------------------------------------------------------------
-// Show the read-only resource monitor.
-// -----------------------------------------------------------------------------
 static void
 on_menu_resource_monitor(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -249,9 +211,6 @@ on_menu_resource_monitor(GSimpleAction *, GVariant *, gpointer user_data)
   resource_monitor_show_window(GTK_WINDOW(data->window));
 }
 
-// -----------------------------------------------------------------------------
-// Show the repository list window.
-// -----------------------------------------------------------------------------
 static void
 on_menu_repositories(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -263,9 +222,6 @@ on_menu_repositories(GSimpleAction *, GVariant *, gpointer user_data)
   repository_view_show_window(GTK_WINDOW(data->window), data->widgets->shared_from_this());
 }
 
-// -----------------------------------------------------------------------------
-// Discard prepared offline updates.
-// -----------------------------------------------------------------------------
 static void
 on_menu_discard_prepared_updates(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -275,9 +231,6 @@ on_menu_discard_prepared_updates(GSimpleAction *, GVariant *, gpointer user_data
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show the read-only DNF5 command reference.
-// -----------------------------------------------------------------------------
 static void
 on_menu_dnf5_command_reference(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -287,9 +240,6 @@ on_menu_dnf5_command_reference(GSimpleAction *, GVariant *, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show the application About dialog.
-// -----------------------------------------------------------------------------
 static void
 on_menu_about(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -335,9 +285,7 @@ on_menu_about(GSimpleAction *, GVariant *, gpointer user_data)
   gtk_window_present(GTK_WINDOW(dialog));
 }
 
-// -----------------------------------------------------------------------------
-// Hide the history panel on narrow windows unless the user opens it.
-// -----------------------------------------------------------------------------
+// Hide the panel in narrow windows unless the user has explicitly opened it. Respect an explicit hide at any width.
 static void
 update_history_panel_visibility(GtkWidget *window, int width)
 {
@@ -355,6 +303,7 @@ update_history_panel_visibility(GtkWidget *window, int width)
   }
 
   bool narrow = width > 0 && width < MIN_HISTORY_WINDOW_WIDTH;
+  // Once the window is wide again, allow automatic hiding on the next resize.
   if (!narrow && data->history_panel_mode == HistoryPanelMode::SHOWN_WHILE_NARROW) {
     data->history_panel_mode = HistoryPanelMode::AUTOMATIC;
   }
@@ -364,9 +313,7 @@ update_history_panel_visibility(GtkWidget *window, int width)
   g_simple_action_set_state(G_SIMPLE_ACTION(action), g_variant_new_boolean(visible));
 }
 
-// -----------------------------------------------------------------------------
-// Track the actual surface size, including maximized and restored windows.
-// -----------------------------------------------------------------------------
+// Use the surface size rather than the configured window size so maximization and restoration are handled too.
 static void
 on_history_window_realize(GtkWidget *window, gpointer)
 {
@@ -380,9 +327,6 @@ on_history_window_realize(GtkWidget *window, gpointer)
                           G_CONNECT_DEFAULT);
 }
 
-// -----------------------------------------------------------------------------
-// Show or hide the history panel from the menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_show_history_changed(GSimpleAction *, GVariant *value, gpointer user_data)
 {
@@ -403,9 +347,6 @@ on_menu_show_history_changed(GSimpleAction *, GVariant *value, gpointer user_dat
   update_history_panel_visibility(data->window, width);
 }
 
-// -----------------------------------------------------------------------------
-// Show or hide the package info panel from the menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_show_info_changed(GSimpleAction *action, GVariant *value, gpointer user_data)
 {
@@ -419,9 +360,6 @@ on_menu_show_info_changed(GSimpleAction *action, GVariant *value, gpointer user_
   g_simple_action_set_state(action, value);
 }
 
-// -----------------------------------------------------------------------------
-// Show or hide one package table column from the View menu.
-// -----------------------------------------------------------------------------
 static void
 on_menu_column_visibility_changed(GSimpleAction *action, GVariant *value, gpointer user_data)
 {
@@ -438,6 +376,7 @@ on_menu_column_visibility_changed(GSimpleAction *action, GVariant *value, gpoint
   gboolean visible = g_variant_get_boolean(value);
   switch (package_table_set_column_visible(&data->widgets->table, column_id.c_str(), visible)) {
   case PackageTableColumnChangeResult::SAVED:
+    // Update the checkmark only after saving succeeds. Refresh the details badge if Status visibility changed.
     package_selection_refresh_actions(data->widgets);
     g_simple_action_set_state(action, value);
     break;
@@ -453,9 +392,6 @@ on_menu_column_visibility_changed(GSimpleAction *action, GVariant *value, gpoint
   }
 }
 
-// -----------------------------------------------------------------------------
-// Restore package table columns to their default visibility.
-// -----------------------------------------------------------------------------
 static void
 on_menu_restore_default_columns(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -470,14 +406,13 @@ on_menu_restore_default_columns(GSimpleAction *, GVariant *, gpointer user_data)
   }
   GSimpleActionGroup *actions =
       static_cast<GSimpleActionGroup *>(g_object_get_data(G_OBJECT(data->window), "dnfui-menu-action-group"));
+  // The details badge and both column menus must reflect the restored settings.
   package_selection_refresh_actions(data->widgets);
   sync_column_action_states(actions);
   ui_helpers_set_status(data->widgets->query.status_label, _("Package table columns restored to defaults."), "gray");
 }
 
-// -----------------------------------------------------------------------------
-// Use the same column actions in the View menu and the toolbar.
-// -----------------------------------------------------------------------------
+// Both column menus use the same stateful actions so their checkmarks stay in sync.
 static GMenu *
 create_columns_menu()
 {
@@ -491,9 +426,6 @@ create_columns_menu()
   return columns_menu;
 }
 
-// -----------------------------------------------------------------------------
-// Build the top menu bar shown above the package workflow controls
-// -----------------------------------------------------------------------------
 GtkWidget *
 main_menu_create()
 {
@@ -539,9 +471,6 @@ main_menu_create()
   return menu;
 }
 
-// -----------------------------------------------------------------------------
-// Connect menu actions to existing UI behavior
-// -----------------------------------------------------------------------------
 void
 main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState *widgets)
 {
@@ -550,6 +479,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
   data->window = menu_widgets.window;
   data->history_panel = menu_widgets.history_panel;
   data->info_panel = menu_widgets.info_panel;
+  // The window owns the callback data, which borrows widget and controller pointers.
   g_object_set_data_full(
       G_OBJECT(menu_widgets.window), "dnfui-menu-action-data", data, +[](gpointer p) {
         delete static_cast<MainMenuActionData *>(p);
@@ -579,6 +509,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
   g_action_map_add_action_entries(G_ACTION_MAP(actions), entries, G_N_ELEMENTS(entries), data);
   auto *filter_action = G_SIMPLE_ACTION(g_action_map_lookup_action(G_ACTION_MAP(actions), "filter-results"));
   GtkScrolledWindow *scroller = widgets->table.list_scroller;
+  // Recheck filter availability when the table is replaced or its input is disabled.
   g_signal_connect_object(
       scroller, "notify::child", G_CALLBACK(update_filter_action), filter_action, G_CONNECT_DEFAULT);
   g_signal_connect_object(
@@ -603,6 +534,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
     g_object_unref(columns_menu);
   }
 
+  // Before realization, the configured size is the only width available.
   int width = 0;
   gtk_window_get_default_size(GTK_WINDOW(menu_widgets.window), &width, nullptr);
   update_history_panel_visibility(menu_widgets.window, width);
