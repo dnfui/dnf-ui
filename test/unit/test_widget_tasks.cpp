@@ -21,9 +21,6 @@ struct WidgetTaskCompletion {
   bool completed_on_starting_thread = false;
 };
 
-// -----------------------------------------------------------------------------
-// Record task completion, cancellation, and window state ownership.
-// -----------------------------------------------------------------------------
 static void
 on_widget_task_finished(GObject *, GAsyncResult *result, gpointer user_data)
 {
@@ -44,18 +41,13 @@ on_widget_task_finished(GObject *, GAsyncResult *result, gpointer user_data)
   g_clear_error(&error);
 }
 
-// -----------------------------------------------------------------------------
-// Complete a task on the worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_widget_task_worker(GTask *task, gpointer, gpointer, GCancellable *)
 {
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Keep completion data alive if a task finishes after a test timeout.
-// -----------------------------------------------------------------------------
+// Keep completion data alive even if the test times out before the task finishes.
 template <typename T>
 static void
 set_completion_data(GTask *task, const std::shared_ptr<T> &completion)
@@ -64,9 +56,7 @@ set_completion_data(GTask *task, const std::shared_ptr<T> &completion)
       task, new std::shared_ptr<T>(completion), [](gpointer p) { delete static_cast<std::shared_ptr<T> *>(p); });
 }
 
-// -----------------------------------------------------------------------------
-// Dispatch pending callbacks until the condition is met or a timeout expires.
-// -----------------------------------------------------------------------------
+// Bound the wait so a missing completion callback cannot hang the test indefinitely.
 template <typename Predicate>
 static bool
 dispatch_until(Predicate done)
@@ -85,9 +75,6 @@ dispatch_until(Predicate done)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// An asynchronous task keeps the main window state alive after its owner releases it.
-// -----------------------------------------------------------------------------
 TEST_CASE("Window task retains state until the task is released")
 {
   auto widgets = std::make_shared<MainWindowUiState>();
@@ -108,9 +95,7 @@ TEST_CASE("Window task retains state until the task is released")
   REQUIRE(weak_widgets.expired());
 }
 
-// -----------------------------------------------------------------------------
-// Worker results must return to the starting thread while task state is retained.
-// -----------------------------------------------------------------------------
+// Completion must run on the starting thread with the window state still alive.
 TEST_CASE("Background task completion keeps window state alive")
 {
   auto widgets = std::make_shared<MainWindowUiState>();
@@ -133,9 +118,6 @@ TEST_CASE("Background task completion keeps window state alive")
   REQUIRE(dispatch_until([&]() { return weak_widgets.expired(); }));
 }
 
-// -----------------------------------------------------------------------------
-// A completed query must match both the active request ID and kind.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package list request identity matches ID and kind")
 {
   ActivePackageListRequest request;
@@ -150,9 +132,7 @@ TEST_CASE("Package list request identity matches ID and kind")
   CHECK_FALSE(request.matches(1, PackageListRequestKind::SEARCH));
 }
 
-// -----------------------------------------------------------------------------
 // Clear List must wait for cancelled list and detail workers before releasing metadata.
-// -----------------------------------------------------------------------------
 TEST_CASE("Clear List defers Base release until package workers finish")
 {
   PackageQueryState state;
@@ -178,9 +158,7 @@ TEST_CASE("Clear List defers Base release until package workers finish")
   REQUIRE_FALSE(state.take_clear_base_release_request());
 }
 
-// -----------------------------------------------------------------------------
-// Cancellation releases the controller's references without completing the workers.
-// -----------------------------------------------------------------------------
+// Cancellation releases the controller's references, but the workers still own theirs.
 TEST_CASE("Details cancellation leaves Base release waiting for worker completion")
 {
   PackageDetailsRequestState requests;
@@ -223,9 +201,6 @@ TEST_CASE("Details cancellation leaves Base release waiting for worker completio
   REQUIRE(query.take_clear_base_release_request());
 }
 
-// -----------------------------------------------------------------------------
-// A new query supersedes a pending release requested by Clear List.
-// -----------------------------------------------------------------------------
 TEST_CASE("New package query supersedes deferred Base release")
 {
   PackageQueryState state;
@@ -238,9 +213,7 @@ TEST_CASE("New package query supersedes deferred Base release")
   REQUIRE_FALSE(state.take_clear_base_release_request());
 }
 
-// -----------------------------------------------------------------------------
-// A scheduled release must remain cancellable, even after leaving the pending state.
-// -----------------------------------------------------------------------------
+// A Base release must remain cancellable after its request has been taken for scheduling.
 TEST_CASE("New package query cancels a scheduled Base release")
 {
   PackageQueryState state;
@@ -262,9 +235,7 @@ TEST_CASE("New package query cancels a scheduled Base release")
   REQUIRE(g_cancellable_is_cancelled(g_task_get_cancellable(task.get())));
 }
 
-// -----------------------------------------------------------------------------
-// A completed task must skip cancelled UI updates after its widget is destroyed.
-// -----------------------------------------------------------------------------
+// Window destruction cancels UI updates without prematurely releasing the task's window state.
 TEST_CASE("Window destruction cancels task completion", "[gtk]")
 {
   if (!test_gtk_display_available()) {
