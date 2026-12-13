@@ -19,9 +19,7 @@
 
 struct TransactionRequest;
 
-// -----------------------------------------------------------------------------
-// Check whether a preview section contains a package with the same name and architecture.
-// -----------------------------------------------------------------------------
+// Match package identity across versions when checking whether a replaced package has an incoming counterpart.
 inline bool
 preview_section_contains_package_key(const std::vector<TransactionPreviewPackage> &packages,
                                      const TransactionPreviewPackage &pkg)
@@ -51,9 +49,7 @@ struct TransactionServiceProgressForwarder {
   std::map<std::string, std::string> download_description_by_id;
 };
 
-// -----------------------------------------------------------------------------
-// Low-level D-Bus calls.
-// -----------------------------------------------------------------------------
+// The returned connection reference belongs to the caller. The cache keeps its own reference.
 GDBusConnection *transaction_service_client_connect(std::string &error_out);
 
 bool transaction_service_client_start_transaction_request(GDBusConnection *connection,
@@ -67,6 +63,7 @@ bool transaction_service_client_start_upgrade_all_transaction_request(GDBusConne
                                                                       std::string &error_out,
                                                                       GCancellable *cancellable);
 
+// Subscribe to session signals first so resolve can receive and answer key import requests.
 bool transaction_service_client_get_transaction_preview(GDBusConnection *connection,
                                                         const std::string &transaction_path,
                                                         TransactionServiceProgressForwarder *progress_forwarder,
@@ -74,6 +71,7 @@ bool transaction_service_client_get_transaction_preview(GDBusConnection *connect
                                                         TransactionPreview &preview_out,
                                                         std::string &error_out);
 
+// Subscribe to session signals first. The session must have a resolved preview with the requested Apply mode.
 bool transaction_service_client_start_apply_request(GDBusConnection *connection,
                                                     const std::string &transaction_path,
                                                     TransactionServiceProgressForwarder *progress_forwarder,
@@ -96,6 +94,7 @@ bool transaction_service_client_discard_offline_request(GDBusConnection *connect
                                                         std::string &error_out,
                                                         GCancellable *cancellable);
 
+// The caller must omit the cancellable for rejection so the daemon receives the answer after cancellation.
 bool transaction_service_client_confirm_key(GDBusConnection *connection,
                                             const std::string &transaction_path,
                                             const std::string &key_id,

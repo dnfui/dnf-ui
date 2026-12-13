@@ -33,9 +33,7 @@ constexpr const char *kDnfDaemonRpmInterface = "org.rpm.dnf.v0.rpm.Rpm";
 constexpr const char *kDnfDaemonRpmRepoInterface = "org.rpm.dnf.v0.rpm.Repo";
 constexpr const char *kDnfDaemonGoalInterface = "org.rpm.dnf.v0.Goal";
 
-// -----------------------------------------------------------------------------
-// DNF UI needs this package for future transaction previews and applies.
-// -----------------------------------------------------------------------------
+// DNF UI needs this package for future transaction previews and Apply.
 constexpr const char *kRequiredDaemonServerPackage = "dnf5daemon-server";
 
 bool
@@ -57,6 +55,7 @@ preview_keeps_required_daemon_server_package(const TransactionPreview &preview, 
     }
   }
 
+  // Allow replacement of the daemon package only if an incoming package has the same name and architecture.
   for (const auto &pkg : preview.replaced) {
     if (pkg.name == kRequiredDaemonServerPackage && !preview_has_incoming_required_daemon_package(preview, pkg)) {
       error_out = _("This transaction would replace dnf5daemon-server, which DNF UI needs to apply package changes.");
@@ -67,10 +66,8 @@ preview_keeps_required_daemon_server_package(const TransactionPreview &preview, 
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// The daemon package can restart its service from an RPM scriptlet.
-// Inspect the resolved actions so dependency changes receive the same protection.
-// -----------------------------------------------------------------------------
+// RPM scriptlets can restart the daemon while it is applying changes. Prepare these transactions for reboot.
+// Inspect all resolved actions, including dependency changes, rather than only the requested packages.
 bool
 preview_requires_offline(const TransactionPreview &preview)
 {
@@ -147,10 +144,7 @@ transaction_session_options(const TransactionRequest &request)
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return options for the read-only daemon upgrade target list.
-// This uses dnf5daemon's package-list API, not a resolved transaction preview.
-// -----------------------------------------------------------------------------
+// Query daemon upgrade candidates without resolving a transaction.
 GVariant *
 upgrade_target_list_options()
 {
@@ -847,9 +841,6 @@ transaction_service_client_refresh_repositories(std::string &error_out, GCancell
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// List upgrade targets from dnf5daemon's package-list API.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_list_daemon_upgrade_targets(GDBusConnection *connection,
                                                        GCancellable *cancellable,
@@ -921,9 +912,6 @@ transaction_service_client_list_daemon_upgrade_targets(GDBusConnection *connecti
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Resolve one prepared dnf5daemon session into the existing preview model.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_get_transaction_preview(GDBusConnection *connection,
                                                    const std::string &transaction_path,
@@ -959,6 +947,7 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
   const gint64 started_at_us = g_get_monotonic_time();
 #endif
   DNFUI_TRACE("dnf5daemon resolve start path=%s", transaction_path.c_str());
+  // Use a separate cancellable so a failed key confirmation can stop the call without cancelling the task.
   GCancellable *call_cancellable = g_cancellable_new();
   if (cancellable && g_cancellable_is_cancelled(cancellable)) {
     error_out = _("Transaction preview was cancelled.");
@@ -968,7 +957,6 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
 
   gulong cancel_handler_id = 0;
   if (cancellable) {
-    // Forward caller cancellation to the asynchronous daemon resolve call.
     cancel_handler_id = g_cancellable_connect(
         cancellable,
         G_CALLBACK(+[](GCancellable *, gpointer user_data) { g_cancellable_cancel(G_CANCELLABLE(user_data)); }),
@@ -994,11 +982,12 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
       },
       &state);
 
+  // Dispatch key import signals while waiting for the reply, even after requesting cancellation.
+  // The completion callback must finish before its local wait state goes out of scope.
   bool cancel_requested = false;
   while (!state.done) {
     g_main_context_iteration(context, TRUE);
     if (!cancel_requested && progress_forwarder && !progress_forwarder->key_confirm_error.empty()) {
-      // The key answer failed, so stop waiting on resolve and report that error.
       g_cancellable_cancel(call_cancellable);
       cancel_requested = true;
     }
@@ -1046,6 +1035,7 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
               items ? static_cast<size_t>(g_variant_n_children(items)) : 0,
               elapsed_ms_since(started_at_us));
 
+  // The daemon distinguishes success, success with warnings, and failure. Reject unknown result codes.
   std::string resolve_warnings;
   switch (result) {
   case 0:
@@ -1132,10 +1122,6 @@ transaction_service_client_get_transaction_preview(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Apply the resolved dnf5daemon transaction.
-// The caller must have subscribed to progress signals before this is called.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_start_apply_request(GDBusConnection *connection,
                                                const std::string &transaction_path,
@@ -1159,9 +1145,10 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
       error_out = _("The apply mode does not match a prepared preview. Prepare the transaction preview again.");
       return false;
     }
-    // A prepared session may be submitted only once, including after an uncertain reply.
+    // Remove permission to submit this session before attempting Apply. Never retry after an uncertain reply.
     cache.preview_offline_modes.erase(prepared);
   }
+  // Stored offline state may have changed since preview. Check again before submitting the transaction.
   if (!dnfui_offline::verify_no_offline_transaction(connection, transaction_path, error_out, cancellable)) {
     return false;
   }
@@ -1217,11 +1204,13 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
       },
       &state);
 
+  // Keep dispatching progress and key import signals until the completion callback has finished.
+  // If key confirmation fails, cancel the call so its error can be reported.
+  // Cancelling the call stops waiting for the daemon reply, not necessarily the daemon transaction.
   bool cancel_requested = false;
   while (!state.done) {
     g_main_context_iteration(context, TRUE);
     if (!cancel_requested && progress_forwarder && !progress_forwarder->key_confirm_error.empty()) {
-      // The key answer failed, so stop waiting on do_transaction and report that error.
       g_cancellable_cancel(call_cancellable);
       cancel_requested = true;
     }
@@ -1260,6 +1249,7 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
     return false;
   }
 
+  // A successful reply alone does not establish that the offline transaction is ready for reboot.
   if (offline) {
     dnfui_offline::OfflineTransactionStatus status;
     if (!dnfui_offline::get_offline_status(connection, transaction_path, status, error_out, cancellable)) {
@@ -1276,9 +1266,7 @@ transaction_service_client_start_apply_request(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Read prepared-update state through a short-lived daemon session.
-// -----------------------------------------------------------------------------
+// Offline status needs no repository metadata or prepared package transaction.
 bool
 transaction_service_client_has_prepared_offline_updates(bool &prepared_out,
                                                         std::string &error_out,
@@ -1305,9 +1293,7 @@ transaction_service_client_has_prepared_offline_updates(bool &prepared_out,
   return ok;
 }
 
-// -----------------------------------------------------------------------------
-// Cleanup uses a fresh daemon session and does not need repository metadata.
-// -----------------------------------------------------------------------------
+// Discard must work even when repository metadata cannot be loaded.
 bool
 transaction_service_client_discard_offline_transaction(std::string &error_out, GCancellable *cancellable)
 {
@@ -1366,9 +1352,6 @@ transaction_service_client_release_transaction_request(GDBusConnection *connecti
   return success;
 }
 
-// -----------------------------------------------------------------------------
-// Confirm or reject a repository signing key requested by dnf5daemon.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_confirm_key(GDBusConnection *connection,
                                        const std::string &transaction_path,
