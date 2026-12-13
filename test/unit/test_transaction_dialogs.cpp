@@ -25,6 +25,7 @@ find_summary_dialog(GtkWindow *parent)
   for (guint index = 0; index < g_list_model_get_n_items(windows); ++index) {
     GtkWindow *window = GTK_WINDOW(g_list_model_get_item(windows, index));
     if (gtk_window_get_transient_for(window) == parent) {
+      // The caller must release the reference returned by g_list_model_get_item.
       return window;
     }
     g_object_unref(window);
@@ -46,9 +47,6 @@ find_apply_button(GtkWidget *widget)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Verify that delayed summary destruction cannot unlock the main controls during Apply.
-// -----------------------------------------------------------------------------
 TEST_CASE("Transaction summary destruction preserves the Apply lock", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -69,7 +67,7 @@ TEST_CASE("Transaction summary destruction preserves the Apply lock", "[gtk]")
       },
       nullptr);
 
-  // Keep a reference so the summary is disposed only after the Apply callback has run.
+  // Keep the dialog reference to simulate disposal after Apply has already locked the main window.
   GtkWindow *dialog = find_summary_dialog(parent);
   REQUIRE(dialog != nullptr);
   GtkWidget *apply_button = find_apply_button(GTK_WIDGET(dialog));
@@ -89,9 +87,7 @@ TEST_CASE("Transaction summary destruction preserves the Apply lock", "[gtk]")
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cancelling the summary still restores the main controls.
-// -----------------------------------------------------------------------------
+// Cancelling must also clear the prepared transaction path.
 TEST_CASE("Transaction summary cancellation restores the main controls", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -123,9 +119,7 @@ TEST_CASE("Transaction summary cancellation restores the main controls", "[gtk]"
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// The reboot requirement must be visible before the user approves the transaction.
-// -----------------------------------------------------------------------------
+// The user must know before confirming whether the transaction requires a reboot.
 TEST_CASE("Transaction summary identifies preparation for reboot", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -158,9 +152,6 @@ TEST_CASE("Transaction summary identifies preparation for reboot", "[gtk]")
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// Find a label by its visible text in a transaction dialog.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 find_label_with_text(GtkWidget *widget, const char *text)
 {
@@ -175,9 +166,7 @@ find_label_with_text(GtkWidget *widget, const char *text)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Verify that every resolved action remains visible in its own icon-labeled section.
-// -----------------------------------------------------------------------------
+// Check the section icons as well as the headings and package labels.
 TEST_CASE("Transaction summary groups resolved changes by action", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -268,9 +257,7 @@ TEST_CASE("Transaction summary groups resolved changes by action", "[gtk]")
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// Additional removals must be visible before Apply and separate from selected removals.
-// -----------------------------------------------------------------------------
+// Distinguish removals introduced by the resolver from those explicitly selected by the user.
 TEST_CASE("Transaction summary identifies additional removals", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -320,9 +307,6 @@ TEST_CASE("Transaction summary identifies additional removals", "[gtk]")
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// The progress heading describes the transaction being applied or prepared.
-// -----------------------------------------------------------------------------
 TEST_CASE("Transaction progress shows the appropriate heading", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -368,9 +352,7 @@ TEST_CASE("Transaction progress shows the appropriate heading", "[gtk]")
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// A successful preparation must not be presented as a completed installation.
-// -----------------------------------------------------------------------------
+// Successful offline preparation does not mean the packages have been installed.
 TEST_CASE("Offline progress completion reports readiness for reboot", "[gtk]")
 {
   if (!transaction_dialog_display_available()) {
@@ -454,9 +436,7 @@ TEST_CASE("Discard requires confirmation and preserves the transaction lock", "[
   gtk_window_destroy(parent);
 }
 
-// -----------------------------------------------------------------------------
-// The signing-key prompt must show every supplied identity without blank user IDs.
-// -----------------------------------------------------------------------------
+// Empty user IDs must not introduce blank lines between the supplied identities.
 TEST_CASE("Repository signing-key details preserve key identity", "[transaction-key]")
 {
   TransactionKeyImportRequest request;
@@ -478,9 +458,7 @@ TEST_CASE("Repository signing-key details preserve key identity", "[transaction-
   REQUIRE(no_identity.find("repo@example.org") == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Already-cancelled requests must be rejected without opening a dialog.
-// -----------------------------------------------------------------------------
+// Reject prior cancellation without requiring a GTK display.
 TEST_CASE("Repository signing-key confirmation rejects prior cancellation", "[transaction-key]")
 {
   auto widgets = std::make_shared<MainWindowUiState>();
