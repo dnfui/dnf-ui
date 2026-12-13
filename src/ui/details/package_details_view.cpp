@@ -9,9 +9,6 @@
 
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Create selectable read-only text view inside a scrolled window.
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_scrolled_text_view(const char *text, GtkWrapMode wrap_mode, GtkTextBuffer **out_buffer)
 {
@@ -41,9 +38,6 @@ create_scrolled_text_view(const char *text, GtkWrapMode wrap_mode, GtkTextBuffer
   return scrolled;
 }
 
-// -----------------------------------------------------------------------------
-// Create one path label for a visible file list row.
-// -----------------------------------------------------------------------------
 static void
 setup_file_list_item(GtkSignalListItemFactory *, GtkListItem *item, gpointer)
 {
@@ -54,9 +48,6 @@ setup_file_list_item(GtkSignalListItemFactory *, GtkListItem *item, gpointer)
   gtk_list_item_set_child(item, label);
 }
 
-// -----------------------------------------------------------------------------
-// Set a recycled file list row to its current path.
-// -----------------------------------------------------------------------------
 static void
 bind_file_list_item(GtkSignalListItemFactory *, GtkListItem *item, gpointer)
 {
@@ -65,9 +56,7 @@ bind_file_list_item(GtkSignalListItemFactory *, GtkListItem *item, gpointer)
   gtk_label_set_text(GTK_LABEL(label), gtk_string_object_get_string(path));
 }
 
-// -----------------------------------------------------------------------------
-// Copy the selected path without copying the entire file list.
-// -----------------------------------------------------------------------------
+// The selected position belongs to the filtered list, not the original list of paths.
 static void
 copy_selected_file_path(GtkListView *view, guint position)
 {
@@ -83,9 +72,6 @@ copy_selected_file_path(GtkListView *view, guint position)
   g_object_unref(item);
 }
 
-// -----------------------------------------------------------------------------
-// Update the visible file paths when the filter text changes.
-// -----------------------------------------------------------------------------
 static void
 on_file_search_changed(GtkSearchEntry *entry, gpointer user_data)
 {
@@ -93,9 +79,6 @@ on_file_search_changed(GtkSearchEntry *entry, gpointer user_data)
   gtk_string_filter_set_search(filter, gtk_editable_get_text(GTK_EDITABLE(entry)));
 }
 
-// -----------------------------------------------------------------------------
-// Copy the selected file from the keyboard.
-// -----------------------------------------------------------------------------
 static gboolean
 on_file_list_key_pressed(GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer user_data)
 {
@@ -115,9 +98,6 @@ on_file_list_key_pressed(GtkEventControllerKey *, guint keyval, guint, GdkModifi
   return TRUE;
 }
 
-// -----------------------------------------------------------------------------
-// Show matching and total file counts while the Files tab is filtered.
-// -----------------------------------------------------------------------------
 static void
 update_files_count(PackageDetailsView *view)
 {
@@ -126,6 +106,7 @@ update_files_count(PackageDetailsView *view)
   }
 
   size_t total = *view->files_total_count;
+  // An empty package has a message row in the model, not an actual file.
   size_t matching = total == 0 ? 0 : g_list_model_get_n_items(G_LIST_MODEL(view->filtered_files_model));
   bool filtering = total > 0 && gtk_filter_list_model_get_pending(view->filtered_files_model) > 0;
   std::string text;
@@ -137,27 +118,18 @@ update_files_count(PackageDetailsView *view)
   gtk_label_set_text(view->files_count_label, text.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the file count after either file model changes.
-// -----------------------------------------------------------------------------
 static void
 on_files_model_changed(GListModel *, guint, guint, guint, gpointer user_data)
 {
   update_files_count(static_cast<PackageDetailsView *>(user_data));
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the file count when incremental filtering finishes.
-// -----------------------------------------------------------------------------
 static void
 on_files_filter_pending_changed(GObject *, GParamSpec *, gpointer user_data)
 {
   update_files_count(static_cast<PackageDetailsView *>(user_data));
 }
 
-// -----------------------------------------------------------------------------
-// Replace the file list in one model update.
-// -----------------------------------------------------------------------------
 static void
 set_files_text(GtkStringList *model, const char *text)
 {
@@ -168,6 +140,7 @@ set_files_text(GtkStringList *model, const char *text)
   char **lines = g_strsplit(text ? text : "", "\n", -1);
   std::vector<const char *> entries;
   for (char **line = lines; *line; ++line) {
+    // A trailing newline must not create an extra empty row.
     if ((*line)[0] == '\0' && line[1] == nullptr) {
       break;
     }
@@ -180,12 +153,10 @@ set_files_text(GtkStringList *model, const char *text)
   g_strfreev(lines);
 }
 
-// -----------------------------------------------------------------------------
-// Replace the file list with individual paths from the backend.
-// -----------------------------------------------------------------------------
 static void
 set_files_paths(GtkStringList *model, const std::vector<std::string> &paths)
 {
+  // Keep paths intact because a filename can itself contain a newline.
   std::vector<const char *> entries;
   entries.reserve(paths.size() + 1);
   for (const std::string &path : paths) {
@@ -197,41 +168,37 @@ set_files_paths(GtkStringList *model, const std::vector<std::string> &paths)
   gtk_string_list_splice(model, 0, current_count, entries.data());
 }
 
-// -----------------------------------------------------------------------------
-// Show a message and reset the file filter and count.
-// -----------------------------------------------------------------------------
 void
 package_details_view_show_files_message(PackageDetailsView &view, const char *text)
 {
+  // Loading and error messages are not files and must not be hidden by the previous package's filter.
   view.files_total_count.reset();
   gtk_widget_set_visible(GTK_WIDGET(view.files_count_label), FALSE);
   gtk_widget_set_sensitive(GTK_WIDGET(view.files_search_entry), FALSE);
   set_files_text(view.files_model, text);
   gtk_editable_set_text(GTK_EDITABLE(view.files_search_entry), "");
+  // Clear the filter directly rather than relying on the search entry's change signal.
   GtkFilter *filter = gtk_filter_list_model_get_filter(view.filtered_files_model);
   gtk_string_filter_set_search(GTK_STRING_FILTER(filter), nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Show the paths and update the count even when the model did not change.
-// -----------------------------------------------------------------------------
 void
 package_details_view_show_files(PackageDetailsView &view, const std::vector<std::string> &paths, const char *empty_text)
 {
+  // Set the total before changing the model because its change signals can update the count.
   view.files_total_count = paths.size();
   if (paths.empty()) {
     set_files_text(view.files_model, empty_text);
   } else {
     set_files_paths(view.files_model, paths);
   }
+  // Update explicitly even if replacing the list did not emit a model change signal.
   update_files_count(&view);
   gtk_widget_set_visible(GTK_WIDGET(view.files_count_label), TRUE);
   gtk_widget_set_sensitive(GTK_WIDGET(view.files_search_entry), !paths.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Make the project website a link when the package supplies a web address.
-// -----------------------------------------------------------------------------
+// Only make HTTP and HTTPS addresses clickable. Display other values as plain text.
 static void
 set_website_label(GtkLabel *label, const std::string &website)
 {
@@ -253,9 +220,6 @@ set_website_label(GtkLabel *label, const std::string &website)
   g_free(markup);
 }
 
-// -----------------------------------------------------------------------------
-// Remove the previous package's metadata rows.
-// -----------------------------------------------------------------------------
 static void
 clear_details_grid(GtkGrid *grid)
 {
@@ -264,9 +228,6 @@ clear_details_grid(GtkGrid *grid)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show metadata as aligned field names and selectable values.
-// -----------------------------------------------------------------------------
 static void
 show_details_fields(PackageDetailsView &view, const PackageInfoPresentation &info)
 {
@@ -301,9 +262,6 @@ show_details_fields(PackageDetailsView &view, const PackageInfoPresentation &inf
   gtk_widget_set_visible(GTK_WIDGET(view.details_grid), TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Update the description header and Copy Description button together.
-// -----------------------------------------------------------------------------
 static void
 set_description_header(PackageDetailsView &view, const std::string &name, const std::string &summary)
 {
@@ -313,9 +271,6 @@ set_description_header(PackageDetailsView &view, const std::string &name, const 
   gtk_widget_set_sensitive(GTK_WIDGET(view.copy_description_button), !name.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Show the loaded description and package metadata.
-// -----------------------------------------------------------------------------
 void
 package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info)
 {
@@ -329,18 +284,12 @@ package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresen
   show_details_fields(view, info);
 }
 
-// -----------------------------------------------------------------------------
-// Hide the description header while keeping the displayed text.
-// -----------------------------------------------------------------------------
 void
 package_details_view_clear_info_header(PackageDetailsView &view)
 {
   set_description_header(view, "", "");
 }
 
-// -----------------------------------------------------------------------------
-// Show a loading, error, or empty message in both information tabs.
-// -----------------------------------------------------------------------------
 void
 package_details_view_show_info_message(PackageDetailsView &view, const char *text)
 {
@@ -352,9 +301,6 @@ package_details_view_show_info_message(PackageDetailsView &view, const char *tex
   gtk_widget_set_visible(GTK_WIDGET(view.details_message_label), TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Show or hide the selected package Status label in the Description tab.
-// -----------------------------------------------------------------------------
 void
 package_details_view_set_status_text(PackageDetailsView &view, const char *status_text)
 {
@@ -401,9 +347,6 @@ on_copy_description_clicked(GtkButton *button, gpointer user_data)
   g_free(description);
 }
 
-// -----------------------------------------------------------------------------
-// Mark requirements that can open a provider search.
-// -----------------------------------------------------------------------------
 static void
 apply_requirement_link_tags(GtkTextBuffer *buffer, const std::vector<PackageRequirementLink> &links)
 {
@@ -422,9 +365,7 @@ apply_requirement_link_tags(GtkTextBuffer *buffer, const std::vector<PackageRequ
   }
 }
 
-// -----------------------------------------------------------------------------
-// Emphasize the section headings without changing the displayed text.
-// -----------------------------------------------------------------------------
+// Keep headings in the same text buffer so the entire dependency list remains selectable.
 static void
 apply_dependency_heading_tags(GtkTextBuffer *buffer, const std::vector<int> &heading_offsets)
 {
@@ -437,9 +378,6 @@ apply_dependency_heading_tags(GtkTextBuffer *buffer, const std::vector<int> &hea
   }
 }
 
-// -----------------------------------------------------------------------------
-// Find the linked requirement under a position in the Dependencies tab.
-// -----------------------------------------------------------------------------
 static const PackageRequirementLink *
 requirement_link_at_position(PackageDetailsView *details, gdouble x, gdouble y)
 {
@@ -454,6 +392,7 @@ requirement_link_at_position(PackageDetailsView *details, gdouble x, gdouble y)
     return nullptr;
   }
 
+  // GTK uses character offsets rather than byte offsets in UTF-8 text.
   int offset = gtk_text_iter_get_offset(&iter);
   for (const auto &link : details->requirement_links) {
     if (offset >= link.start && offset < link.end) {
@@ -463,9 +402,7 @@ requirement_link_at_position(PackageDetailsView *details, gdouble x, gdouble y)
   return nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// The application decides whether another search can be started.
-// -----------------------------------------------------------------------------
+// The window decides whether a provider search is allowed during the current operation.
 static bool
 requirement_search_available(const PackageDetailsView *details)
 {
@@ -473,9 +410,6 @@ requirement_search_available(const PackageDetailsView *details)
       details->requirement_search_available();
 }
 
-// -----------------------------------------------------------------------------
-// Show the pointer cursor only over linked requirements.
-// -----------------------------------------------------------------------------
 static void
 on_requirement_motion(GtkEventControllerMotion *, gdouble x, gdouble y, gpointer user_data)
 {
@@ -489,9 +423,6 @@ on_requirement_motion(GtkEventControllerMotion *, gdouble x, gdouble y, gpointer
   }
 }
 
-// -----------------------------------------------------------------------------
-// Restore the usual cursor when the pointer leaves the Dependencies tab.
-// -----------------------------------------------------------------------------
 static void
 on_requirement_motion_left(GtkEventControllerMotion *, gpointer user_data)
 {
@@ -499,9 +430,6 @@ on_requirement_motion_left(GtkEventControllerMotion *, gpointer user_data)
   gtk_widget_set_cursor_from_name(GTK_WIDGET(details->deps_view), nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Clear a pending click when the displayed dependencies change.
-// -----------------------------------------------------------------------------
 static void
 on_dependencies_changed(GtkTextBuffer *, gpointer user_data)
 {
@@ -510,9 +438,6 @@ on_dependencies_changed(GtkTextBuffer *, gpointer user_data)
   gtk_widget_set_cursor_from_name(GTK_WIDGET(details->deps_view), "text");
 }
 
-// -----------------------------------------------------------------------------
-// Record where a link click began.
-// -----------------------------------------------------------------------------
 static void
 on_requirement_pressed(GtkGestureClick *, gint n_press, gdouble x, gdouble y, gpointer user_data)
 {
@@ -530,13 +455,11 @@ on_requirement_pressed(GtkGestureClick *, gint n_press, gdouble x, gdouble y, gp
   }
 }
 
-// -----------------------------------------------------------------------------
-// Find packages that provide a clicked requirement.
-// -----------------------------------------------------------------------------
 static void
 on_requirement_released(GtkGestureClick *, gint n_press, gdouble x, gdouble y, gpointer user_data)
 {
   PackageDetailsView *details = static_cast<PackageDetailsView *>(user_data);
+  // Treat a drag or a multiple click as text selection, not as a request to search for a provider.
   int pressed_start = details->pressed_requirement_start;
   details->pressed_requirement_start = -1;
   if (n_press != 1 || pressed_start < 0 || !requirement_search_available(details) ||
@@ -553,13 +476,11 @@ on_requirement_released(GtkGestureClick *, gint n_press, gdouble x, gdouble y, g
     return;
   }
 
+  // The search callback may replace the displayed dependencies, invalidating the link.
   std::string requirement = link->requirement;
   details->requirement_activated(requirement);
 }
 
-// -----------------------------------------------------------------------------
-// Connect provider links in the Dependencies tab.
-// -----------------------------------------------------------------------------
 static void
 connect_requirement_links(PackageDetailsView &view)
 {
@@ -577,9 +498,6 @@ connect_requirement_links(PackageDetailsView &view)
   g_signal_connect(view.deps_buffer, "changed", G_CALLBACK(on_dependencies_changed), &view);
 }
 
-// -----------------------------------------------------------------------------
-// Disable links while retaining the displayed text.
-// -----------------------------------------------------------------------------
 void
 package_details_view_clear_requirement_links(PackageDetailsView &view)
 {
@@ -592,9 +510,6 @@ package_details_view_clear_requirement_links(PackageDetailsView &view)
   gtk_widget_set_cursor_from_name(GTK_WIDGET(view.deps_view), "text");
 }
 
-// -----------------------------------------------------------------------------
-// Replace the text and apply links belonging to the new package.
-// -----------------------------------------------------------------------------
 void
 package_details_view_show_dependencies(PackageDetailsView &view,
                                        const char *text,
@@ -608,13 +523,9 @@ package_details_view_show_dependencies(PackageDetailsView &view,
   apply_dependency_heading_tags(view.deps_buffer, heading_offsets);
 }
 
-// -----------------------------------------------------------------------------
-// Build the package details panel.
-// -----------------------------------------------------------------------------
 GtkWidget *
 package_details_view_create(PackageDetailsView &view)
 {
-  // Details panel.
   GtkWidget *details_panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_widget_set_hexpand(details_panel, TRUE);
   gtk_widget_set_vexpand(details_panel, TRUE);
@@ -629,6 +540,7 @@ package_details_view_create(PackageDetailsView &view)
   gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(details_switcher), GTK_STACK(details_stack));
   gtk_widget_add_css_class(details_switcher, "details-switcher");
 
+  // Allow the tab switcher to scroll rather than force the window to fit every tab title.
   gtk_box_append(GTK_BOX(details_panel), ui_helpers_create_horizontal_scroller(details_switcher));
   gtk_box_append(GTK_BOX(details_panel), details_stack);
 
@@ -696,6 +608,7 @@ package_details_view_create(PackageDetailsView &view)
   gtk_label_set_xalign(GTK_LABEL(details_status_label), 0.0f);
   view.details_status_label = GTK_LABEL(details_status_label);
   gtk_box_append(GTK_BOX(details_status_box), details_status_label);
+  // Use the same status styling helpers as the package table.
   g_object_set_data(G_OBJECT(details_status_box), "package-status-label", details_status_label);
   g_object_set_data(G_OBJECT(details_status_box), "package-status-icon", details_status_icon);
 
@@ -781,6 +694,7 @@ package_details_view_create(PackageDetailsView &view)
       files_search_entry, "search-changed", G_CALLBACK(on_file_search_changed), files_filter, G_CONNECT_DEFAULT);
 
   GtkFilterListModel *filtered_files = gtk_filter_list_model_new(G_LIST_MODEL(files_model), GTK_FILTER(files_filter));
+  // Process large file lists in batches so filtering does not block the UI for the whole list.
   gtk_filter_list_model_set_incremental(filtered_files, TRUE);
   view.filtered_files_model = filtered_files;
 
