@@ -45,7 +45,7 @@ constexpr const char *kDelayedDaemonXml = R"xml(
   </interface>
 </node>)xml";
 
-// Start a private bus so the simulated daemon cannot receive calls intended for the system daemon.
+// Use a private bus to test the repository client without changing system repository configuration.
 struct PrivateRepositoryTestBus {
   GSubprocess *process = nullptr;
 
