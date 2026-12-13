@@ -32,9 +32,8 @@ struct InstalledStateSnapshot {
   std::set<std::string> self_protected_package_names;
 };
 
-// Installed-package data published together after a complete installed scan.
+// Publish identities, row metadata and protected names together under g_installed_mutex.
 InstalledStateSnapshot g_installed_state;
-// Mutex for thread-safe access to the installed snapshot.
 std::mutex g_installed_mutex;
 
 // -----------------------------------------------------------------------------
@@ -75,9 +74,7 @@ self_protected_file_path()
   return {};
 }
 
-// -----------------------------------------------------------------------------
-// Resolve all installed-state values for one row while holding g_installed_mutex.
-// -----------------------------------------------------------------------------
+// The caller holds g_installed_mutex so every part of the resolution uses the same snapshot.
 InstalledPackageResolution
 resolve_installed_package_locked(const PackageRow &row)
 {
@@ -91,12 +88,14 @@ resolve_installed_package_locked(const PackageRow &row)
     resolution.installed_row = installed_it->second;
     resolution.has_installed_name = true;
   } else {
+    // The name prefix also finds installed packages with a different architecture.
     auto name_it = g_installed_state.rows_by_name_arch.lower_bound(row.name + "\n");
     resolution.has_installed_name =
         name_it != g_installed_state.rows_by_name_arch.end() && name_it->second.name == row.name;
   }
 
   if (resolution.exact_installed) {
+    // Older parallel installed versions stay installed; only the newest can expose a repository update.
     if (resolution.has_installed_row && libdnf5::rpm::evrcmp(row, resolution.installed_row) < 0) {
       resolution.state = PackageInstallState::INSTALLED;
       return resolution;
@@ -104,8 +103,7 @@ resolve_installed_package_locked(const PackageRow &row)
 
     switch (row.repo_candidate_relation) {
     case PackageRepoCandidateRelation::UNKNOWN:
-      // Annotation was not run or failed. The package is known-installed, but the repo relation is unknown.
-      // Without a successful repo query, use INSTALLED so the UI does not misrepresent the package state.
+      // Without a successful candidate lookup, show INSTALLED rather than claim the package is local-only.
     case PackageRepoCandidateRelation::SAME:
       resolution.state = PackageInstallState::INSTALLED;
       break;
@@ -130,6 +128,7 @@ resolve_installed_package_locked(const PackageRow &row)
     return resolution;
   }
 
+  // Compare non-installed versions against the newest installed version of the same name and architecture.
   int cmp = libdnf5::rpm::evrcmp(row, resolution.installed_row);
   if (cmp > 0) {
     resolution.state = PackageInstallState::UPGRADEABLE;
@@ -142,10 +141,7 @@ resolve_installed_package_locked(const PackageRow &row)
   return resolution;
 }
 
-// -----------------------------------------------------------------------------
-// Keep repo-derived reinstall availability across a local rpmdb-only refresh
-// only when the refreshed row is the same exact installed package.
-// -----------------------------------------------------------------------------
+// A local refresh cannot check repository copies. Preserve reinstall availability only for an unchanged NEVRA.
 void
 preserve_local_refresh_reinstall_availability_locked(dnf_backend_internal::InstalledQueryResult &installed)
 {
@@ -157,9 +153,7 @@ preserve_local_refresh_reinstall_availability_locked(dnf_backend_internal::Insta
   }
 }
 
-// -----------------------------------------------------------------------------
-// Publish installed-package state while g_installed_mutex is already held.
-// -----------------------------------------------------------------------------
+// The caller holds g_installed_mutex throughout publication.
 bool
 publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult installed,
                                   std::set<std::string> protected_names)
@@ -168,6 +162,7 @@ publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult ins
   if (!protected_names.empty()) {
     next_protected_names.insert(protected_names.begin(), protected_names.end());
   }
+  // Metadata-only changes update the cache without reporting an installed identity or protection change.
   const bool changed = g_installed_state.nevras != installed.nevras ||
       g_installed_state.self_protected_package_names != next_protected_names;
   g_installed_state.nevras.swap(installed.nevras);
@@ -245,11 +240,6 @@ self_protected_package_name_snapshot()
   return protected_names;
 }
 
-// -----------------------------------------------------------------------------
-// Publish installed-package state only after callers have finished all libdnf
-// Base reads. Do not hold the Base lock while taking g_installed_mutex.
-// The return value tracks installed identities and self-protection changes.
-// -----------------------------------------------------------------------------
 bool
 publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names)
 {
@@ -257,11 +247,6 @@ publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string>
   return publish_installed_snapshot_locked(std::move(installed), std::move(protected_names));
 }
 
-// -----------------------------------------------------------------------------
-// Publish a local rpmdb-only installed scan.
-// A local refresh cannot prove repository availability, so keep the previous
-// exact reinstall value only when the same installed NEVRA is still present.
-// -----------------------------------------------------------------------------
 bool
 publish_local_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names)
 {
@@ -270,9 +255,6 @@ publish_local_installed_snapshot(InstalledQueryResult installed, std::set<std::s
   return publish_installed_snapshot_locked(std::move(installed), std::move(protected_names));
 }
 
-// -----------------------------------------------------------------------------
-// Update exact reinstall availability without replacing installed-package state.
-// -----------------------------------------------------------------------------
 void
 update_installed_reinstall_availability(const std::set<std::string> &package_names,
                                         const std::set<std::string> &available_nevras)
@@ -286,15 +268,7 @@ update_installed_reinstall_availability(const std::set<std::string> &package_nam
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the installed snapshot through a short-lived system-only Base.
-// The caller chooses whether this should also discard the cached shared Base.
-//
-// Thread-safety:
-//   The Base read lock and g_installed_mutex must never be held simultaneously.
-//   Installed rows are collected into local containers while the Base lock is
-//   held, then published after that lock has been released.
-// -----------------------------------------------------------------------------
+// Use a temporary system-only Base so reading the rpmdb does not change the mode of future repository queries.
 bool
 refresh_installed_snapshot(bool drop_cached_base)
 {
@@ -338,36 +312,18 @@ dnf_backend_installed_snapshot_contains_for_tests(const std::string &nevra)
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Refresh the installed snapshot used by UI state classification.
-// Returns true when installed identities or self-protected package names changed.
-// This path uses only the local rpmdb.
-// The short-lived system-only Base prevents future queries from inheriting that mode.
-//
-// Thread-safety:
-//   The Base read lock and g_installed_mutex must never be held simultaneously.
-//   Installed rows are collected into local containers while the Base lock is
-//   held, then published after that lock has been released.
-// -----------------------------------------------------------------------------
 bool
 dnf_backend_refresh_installed_snapshot()
 {
   return refresh_installed_snapshot(/*drop_cached_base=*/true);
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the installed snapshot without discarding the warmed shared Base.
-// This path is used by passive startup checks that should not slow the first query.
-// -----------------------------------------------------------------------------
 bool
 dnf_backend_refresh_installed_snapshot_preserving_cached_base()
 {
   return refresh_installed_snapshot(/*drop_cached_base=*/false);
 }
 
-// -----------------------------------------------------------------------------
-// Resolve installed-package state for one visible row from one installed snapshot.
-// -----------------------------------------------------------------------------
 InstalledPackageResolution
 dnf_backend_resolve_installed_package(const PackageRow &row)
 {
@@ -375,10 +331,6 @@ dnf_backend_resolve_installed_package(const PackageRow &row)
   return resolve_installed_package_locked(row);
 }
 
-// -----------------------------------------------------------------------------
-// Return the default package table sort priority for one install state. Lower
-// values sort first and keep installed rows ahead of repo-only rows.
-// -----------------------------------------------------------------------------
 int
 dnf_backend_get_install_state_sort_rank(PackageInstallState state)
 {

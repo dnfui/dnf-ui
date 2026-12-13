@@ -93,20 +93,14 @@ std::vector<PackageRow> visible_rows_from_maps(std::map<std::string, PackageRow>
 // State-cache helpers owned by dnf_state.cpp and used by query refresh paths.
 // -----------------------------------------------------------------------------
 std::set<std::string> collect_self_protected_package_names(libdnf5::Base &base);
-// -----------------------------------------------------------------------------
-// Publish a completed installed-package scan to shared backend state.
-// Returns true when installed identities or self-protected package names changed.
-// -----------------------------------------------------------------------------
+// Release the Base lock before publishing a complete installed scan under g_installed_mutex.
+// Return true only if installed identities or protected names changed, not for metadata changes.
 bool publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);
-// -----------------------------------------------------------------------------
-// Publish a local rpmdb-only installed scan while preserving repo-derived fields
-// that still describe the same exact installed package.
-// -----------------------------------------------------------------------------
+// Same locking and return contract as publish_installed_snapshot.
+// Preserve previous reinstall availability only for the same installed NEVRA.
 bool publish_local_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);
 
-// -----------------------------------------------------------------------------
-// Update reinstall availability without changing the installed package identities.
-// -----------------------------------------------------------------------------
+// Release the Base lock before updating reinstall availability. Keep installed identities unchanged.
 void update_installed_reinstall_availability(const std::set<std::string> &package_names,
                                              const std::set<std::string> &available_nevras);
 

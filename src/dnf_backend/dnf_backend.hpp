@@ -281,28 +281,17 @@ struct DnfBackendSearchOptions {
   DnfBackendSearchMode mode = DnfBackendSearchMode::PACKAGES;
 };
 
-// -----------------------------------------------------------------------------
-// Refresh the installed-package snapshot used by the UI for exact-installed
-// checks, installed rows, upgrade-state classification, and self-protection.
-// Returns true when installed identities or self-protected package names changed.
-// -----------------------------------------------------------------------------
+// Refresh from the local rpmdb and discard the cached Base.
+// Return true if installed identities or self-protected names changed.
 bool dnf_backend_refresh_installed_snapshot();
 
-// -----------------------------------------------------------------------------
-// Refresh the installed-package snapshot without discarding the cached shared Base.
-// This is for passive startup checks that should not undo backend warmup.
-// -----------------------------------------------------------------------------
+// Same refresh and return value, but keep the cached Base for passive startup checks.
 bool dnf_backend_refresh_installed_snapshot_preserving_cached_base();
 
-// -----------------------------------------------------------------------------
-// Resolve installed-package state for one visible row from one installed snapshot.
-// -----------------------------------------------------------------------------
+// Resolve all installed-state values from the same locked snapshot.
 InstalledPackageResolution dnf_backend_resolve_installed_package(const PackageRow &row);
 
-// -----------------------------------------------------------------------------
-// Return the default package-table sort priority for one package state.
-// Lower values sort first and keep installed rows ahead of repo-only rows.
-// -----------------------------------------------------------------------------
+// Lower ranks sort first, keeping installed rows ahead of repository-only rows.
 int dnf_backend_get_install_state_sort_rank(PackageInstallState state);
 
 // -----------------------------------------------------------------------------
