@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MIT
-// -----------------------------------------------------------------------------
-// Offline transaction safety tests
 // A private daemon fixture records calls without changing installed packages.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf5daemon_client/transaction_service_client_internal.hpp"
@@ -72,9 +69,7 @@ struct OfflineScenario {
   OfflineCleanupApi cleanup_api = OfflineCleanupApi::OPTIONS_ON_CLEAN_WITH_OPTIONS;
 };
 
-// -----------------------------------------------------------------------------
 // Own a private bus without changing the process environment or shared session bus.
-// -----------------------------------------------------------------------------
 struct PrivateTestBus {
   GSubprocess *process = nullptr;
 
@@ -324,9 +319,7 @@ class OfflineDaemonFixture {
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Immediate teardown must finish and leave later tests using the original environment.
-// -----------------------------------------------------------------------------
+// Exercise teardown before any request has been sent to the worker.
 TEST_CASE("Offline fixture preserves the process environment without requests", "[offline-transaction]")
 {
   gchar **before = g_get_environ();
@@ -340,9 +333,7 @@ TEST_CASE("Offline fixture preserves the process environment without requests", 
   REQUIRE(unchanged);
 }
 
-// -----------------------------------------------------------------------------
-// Daemon replacement must never be submitted through the live apply path.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Daemon replacement must never be submitted through the live apply path.
 TEST_CASE("Daemon changes require the offline mode shown in their preview", "[offline-transaction]")
 {
   OfflineScenario scenario;
@@ -525,9 +516,7 @@ TEST_CASE("Discarding stored DNF updates unblocks a fresh transaction", "[offlin
   REQUIRE(daemon.clean_calls == 2);
 }
 
-// -----------------------------------------------------------------------------
-// Published daemon interfaces put cleanup options on clean instead.
-// -----------------------------------------------------------------------------
+// Also support daemon interfaces that accept cleanup options on clean rather than clean_with_options.
 TEST_CASE("Discard supports the documented offline cleanup method", "[offline-transaction]")
 {
   OfflineScenario scenario;
@@ -545,9 +534,7 @@ TEST_CASE("Discard supports the documented offline cleanup method", "[offline-tr
   REQUIRE(daemon.preview(preview, error));
 }
 
-// -----------------------------------------------------------------------------
 // Never call a cleanup method whose arguments cannot request authentication.
-// -----------------------------------------------------------------------------
 TEST_CASE("Discard rejects unsupported offline cleanup signatures", "[offline-transaction]")
 {
   OfflineScenario scenario;
@@ -624,9 +611,7 @@ TEST_CASE("Cancelled discard does not send a cleanup request", "[offline-transac
   REQUIRE(daemon.clean_calls == 0);
 }
 
-// -----------------------------------------------------------------------------
 // Reject an unsupported status reply rather than treating it as no stored updates.
-// -----------------------------------------------------------------------------
 TEST_CASE("Unsupported offline status blocks transactions and cleanup success", "[offline-transaction]")
 {
   OfflineScenario scenario;
