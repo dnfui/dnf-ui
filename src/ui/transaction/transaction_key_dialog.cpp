@@ -14,12 +14,13 @@
 #include <sstream>
 #include <vector>
 
+// The worker, queued GTK callbacks and visible dialog share the state until they are finished with it.
 struct KeyImportDialogState {
   MainWindowUiState *widgets = nullptr;
   TransactionKeyImportRequest request;
   std::mutex mutex;
   std::condition_variable condition;
-  // Set on the GTK thread after creation. Cancellation uses it to close the dialog from the main thread.
+  // Access the dialog only on the GTK thread. The mutex coordinates publishing it with cancellation.
   GtkWindow *dialog = nullptr;
   bool done = false;
   bool accepted = false;
@@ -29,18 +30,12 @@ using KeyImportDialogStatePtr = std::shared_ptr<KeyImportDialogState>;
 
 constexpr const char *kKeyImportDialogStateKey = "dnfui-key-import-dialog-state";
 
-// -----------------------------------------------------------------------------
-// Release a reference to the key import dialog state.
-// -----------------------------------------------------------------------------
 static void
 key_import_dialog_state_free(gpointer data)
 {
   delete static_cast<KeyImportDialogStatePtr *>(data);
 }
 
-// -----------------------------------------------------------------------------
-// Return repository key identities as text for the key import dialog.
-// -----------------------------------------------------------------------------
 static std::string
 key_import_user_ids_text(const std::vector<std::string> &user_ids)
 {
@@ -60,9 +55,6 @@ key_import_user_ids_text(const std::vector<std::string> &user_ids)
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Return the key details shown before the user accepts or rejects a repository key.
-// -----------------------------------------------------------------------------
 std::string
 transaction_key_dialog_details_text(const TransactionKeyImportRequest &request)
 {
@@ -87,9 +79,6 @@ transaction_key_dialog_details_text(const TransactionKeyImportRequest &request)
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Store the final key answer and wake the waiting worker.
-// -----------------------------------------------------------------------------
 static bool
 complete_key_import_state(const KeyImportDialogStatePtr &state, bool accepted)
 {
@@ -98,6 +87,7 @@ complete_key_import_state(const KeyImportDialogStatePtr &state, bool accepted)
   }
 
   std::unique_lock<std::mutex> lock(state->mutex);
+  // Keep the first answer. Cancellation or dialog destruction must not overwrite an answer already recorded.
   if (state->done) {
     return false;
   }
@@ -109,9 +99,6 @@ complete_key_import_state(const KeyImportDialogStatePtr &state, bool accepted)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Finish the visible key import dialog after a user choice.
-// -----------------------------------------------------------------------------
 static void
 finish_key_import_dialog(GtkWindow *dialog, bool accepted)
 {
@@ -131,9 +118,6 @@ finish_key_import_dialog(GtkWindow *dialog, bool accepted)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Close a key import dialog from the GTK thread after its task was cancelled.
-// -----------------------------------------------------------------------------
 static gboolean
 destroy_key_import_dialog_on_main(gpointer user_data)
 {
@@ -153,10 +137,8 @@ destroy_key_import_dialog_on_main(gpointer user_data)
   return G_SOURCE_REMOVE;
 }
 
-// -----------------------------------------------------------------------------
-// Reject a pending key request when the preview or apply task is cancelled.
-// The cancellation callback may run on a worker thread, so GTK cleanup is queued.
-// -----------------------------------------------------------------------------
+// Wake the waiting worker without waiting for GTK to close the dialog.
+// Cancellation can run on a worker thread, so destroy the dialog on the main thread.
 static void
 key_import_dialog_cancelled(GCancellable *, gpointer user_data)
 {
@@ -170,9 +152,6 @@ key_import_dialog_cancelled(GCancellable *, gpointer user_data)
                              key_import_dialog_state_free);
 }
 
-// -----------------------------------------------------------------------------
-// Show the repository key import dialog on the GTK thread.
-// -----------------------------------------------------------------------------
 static gboolean
 show_key_import_dialog_on_main(gpointer user_data)
 {
@@ -183,6 +162,7 @@ show_key_import_dialog_on_main(gpointer user_data)
     return G_SOURCE_REMOVE;
   }
 
+  // Cancellation may have answered the request before the queued dialog callback runs.
   {
     std::lock_guard<std::mutex> lock(state->mutex);
     if (state->done) {
@@ -208,6 +188,7 @@ show_key_import_dialog_on_main(gpointer user_data)
   auto *dialog_state = new KeyImportDialogStatePtr(state);
   g_object_set_data_full(G_OBJECT(dialog), kKeyImportDialogStateKey, dialog_state, key_import_dialog_state_free);
 
+  // Check again because cancellation can occur while creating the dialog.
   bool destroy_dialog = false;
   {
     std::lock_guard<std::mutex> lock(state->mutex);
@@ -294,6 +275,7 @@ show_key_import_dialog_on_main(gpointer user_data)
                          state->dialog = nullptr;
                        }
                      }
+                     // Closing without an answer rejects the key. An explicit answer is preserved.
                      complete_key_import_state(state, false);
                    }),
                    nullptr);
@@ -303,11 +285,6 @@ show_key_import_dialog_on_main(gpointer user_data)
   return G_SOURCE_REMOVE;
 }
 
-// -----------------------------------------------------------------------------
-// Ask for repository key approval when dnf5daemon requests it.
-// The daemon signal is handled on the preview or apply worker thread.
-// Show the GTK dialog on the main thread and wait for the user answer.
-// -----------------------------------------------------------------------------
 bool
 transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
                                        const TransactionKeyImportRequest &request,
@@ -324,7 +301,7 @@ transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
   gulong cancel_handler_id = 0;
   if (cancellable) {
     auto *cancel_data = new KeyImportDialogStatePtr(state);
-    // GLib frees cancel_data when this handler is disconnected, or immediately if the task was already cancelled.
+    // GLib frees cancel_data on disconnect, or immediately if cancellation has already occurred at connect time.
     cancel_handler_id = g_cancellable_connect(
         cancellable, G_CALLBACK(key_import_dialog_cancelled), cancel_data, key_import_dialog_state_free);
   }
@@ -340,6 +317,7 @@ transaction_dialogs_confirm_key_import(MainWindowUiState *widgets,
   bool accepted = state->accepted;
   lock.unlock();
 
+  // Disconnect without holding the mutex. A running cancellation callback may need it before disconnect returns.
   if (cancellable && cancel_handler_id > 0) {
     g_cancellable_disconnect(cancellable, cancel_handler_id);
   }
