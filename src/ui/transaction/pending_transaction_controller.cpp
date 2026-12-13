@@ -22,9 +22,6 @@
 #include <set>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Explain why the running application package can be viewed but not modified from inside the same process.
-// -----------------------------------------------------------------------------
 static std::string
 self_protected_transaction_message(const PackageRow &pkg)
 {
@@ -32,12 +29,10 @@ self_protected_transaction_message(const PackageRow &pkg)
                            pkg.name.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Update every part of the window affected by a change to the pending actions.
-// -----------------------------------------------------------------------------
 static void
 pending_transaction_marks_changed(MainWindowUiState *widgets)
 {
+  // A prepared preview no longer represents the user's request once the marks change.
   pending_transaction_invalidate_service_preview(widgets);
   pending_transaction_refresh_pending_view(widgets);
 
@@ -48,9 +43,8 @@ pending_transaction_marks_changed(MainWindowUiState *widgets)
   package_selection_refresh_actions(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Unmark the exact action in Pending rather than resolving a new transaction action.
-// -----------------------------------------------------------------------------
+// Pending rows represent stored actions, even if current package metadata would suggest a different action.
+// Return true for any Pending row so the caller never falls through to marking a new action.
 static bool
 pending_transaction_unmark_from_pending_view(MainWindowUiState *widgets,
                                              const PackageTableRow &selected,
@@ -65,6 +59,7 @@ pending_transaction_unmark_from_pending_view(MainWindowUiState *widgets,
   if (!action) {
     return true;
   }
+  // The Install button also handles upgrade and downgrade marks.
   const bool matches = requested == PendingAction::INSTALL ? action->is_install_side() : action->type == requested;
   if (!matches) {
     return true;
@@ -77,9 +72,6 @@ pending_transaction_unmark_from_pending_view(MainWindowUiState *widgets,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Double-click unmarks in Pending, or uses the normal package action elsewhere.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTableRow &row)
 {
@@ -101,6 +93,7 @@ pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTa
                                                 widgets->query_state.displayed_query,
                                                 widgets->transaction_state.actions);
 
+  // Prefer an install-side action. Otherwise, activation may remove only the exact installed version.
   if (actions.can_install) {
     pending_transaction_on_install_button_clicked(nullptr, widgets);
   } else if (actions.can_remove && pending_transaction_activation_should_remove(row.row, actions.rows)) {
@@ -108,9 +101,6 @@ pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTa
   }
 }
 
-// -----------------------------------------------------------------------------
-// Handle marking the selected package for install.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -119,7 +109,6 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Read the selected package from the current package table.
   PackageTableRow selected;
   if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
@@ -130,7 +119,6 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   }
   PackageRow pkg = selected.row;
 
-  // Resolve the package ID to queue before adding an install or upgrade action.
   PendingTransactionSelectionActions actions =
       pending_transaction_actions_for_selection(pkg,
                                                 selected.upgrade_target(),
@@ -150,7 +138,6 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Add or remove the pending install, upgrade, or downgrade action.
   const PendingAction::Type action_type = action_rows.install_action_type();
   if (pending_transaction_unmark_action(
           widgets->transaction_state.actions, action_rows.install_row.nevra, action_type)) {
@@ -175,9 +162,6 @@ pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
   pending_transaction_marks_changed(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Handle marking the selected package for removal.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -186,7 +170,6 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Read the selected package from the current package table.
   PackageTableRow selected;
   if (!package_table_get_selected_package(&widgets->table, selected)) {
     ui_helpers_set_status(widgets->query.status_label, _("No package selected."), "gray");
@@ -216,7 +199,6 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
     return;
   }
 
-  // Add or remove the pending remove action.
   if (pending_transaction_unmark_action(
           widgets->transaction_state.actions, action_rows.installed_row.nevra, PendingAction::REMOVE)) {
     ui_helpers_set_status(widgets->query.status_label, (std::string(_("Unmarked: ")) + pkg.name).c_str(), "gray");
@@ -229,9 +211,6 @@ pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data)
   pending_transaction_marks_changed(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Handle marking the selected package for reinstall.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -287,9 +266,6 @@ pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data)
   pending_transaction_marks_changed(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Check whether actions can be marked for the displayed package list.
-// -----------------------------------------------------------------------------
 static bool
 pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
 {
@@ -303,6 +279,7 @@ pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
     ui_helpers_set_status(widgets->query.status_label, _("Wait for the current package query to finish."), "blue");
     return false;
   }
+  // Bulk actions must use the complete filtered result, not a partially filtered list.
   if (package_table_quick_filter_is_pending(&widgets->table)) {
     ui_helpers_set_status(widgets->query.status_label, _("Wait for package filtering to finish."), "blue");
     return false;
@@ -311,9 +288,6 @@ pending_transaction_can_mark_listed_packages(MainWindowUiState *widgets)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Mark all listed upgrade candidates as pending upgrades.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -351,9 +325,6 @@ pending_transaction_on_mark_listed_upgrades_button_clicked(GtkButton *, gpointer
   ui_helpers_set_status(widgets->query.status_label, msg, "blue");
 }
 
-// -----------------------------------------------------------------------------
-// Mark displayed unneeded packages for removal.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
 {
@@ -370,6 +341,7 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
                                                   row.upgrade_generation(),
                                                   widgets->query_state.displayed_query,
                                                   widgets->transaction_state.actions);
+    // Repeating the bulk removal shortcut must keep existing removals marked.
     if (pending_transaction_mark_unique_remove_action(widgets->transaction_state.actions, selection)) {
       ++marked_count;
     }
@@ -387,9 +359,6 @@ pending_transaction_mark_listed_unneeded(MainWindowUiState *widgets)
   ui_helpers_set_status(widgets->query.status_label, msg, "blue");
 }
 
-// -----------------------------------------------------------------------------
-// Clear all pending package actions without applying them.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_clear_pending_button_clicked(GtkButton *, gpointer user_data)
 {
