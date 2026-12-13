@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 Name:           dnf-ui
-Version:        0.11.1
+Version:        0.11.2
 Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
@@ -57,6 +57,17 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Sun Dec 13 2026 ErikMN <dnfui@proton.me> - 0.11.2-1
+- Improve visual consistency of the package Details tab
+- Fix incorrect error messages when cancelling package list exports
+- Improve thread safety when checking protected packages
+- Reduce unnecessary memory allocations and package metadata copying
+- Simplify package action handling and transaction request validation
+- Improve internal code readability and long-term maintainability
+- Simplify development and build tooling
+- Improve source code documentation and clarify important safety requirements
+- Extend automated test coverage
+
 * Fri Dec 11 2026 ErikMN <dnfui@proton.me> - 0.11.1-1
 - Improve package details with aligned field names and values
 - Improve readability of dependency information with formatted section headings
