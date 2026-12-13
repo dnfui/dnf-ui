@@ -40,7 +40,9 @@ struct InstalledQueryResult {
 
 struct AvailableViewRows {
   std::vector<PackageRow> rows;
+  // Newest matching row for annotation of installed packages.
   std::map<std::string, size_t> newest_visible_index_by_name_arch;
+  // Newest available version regardless of search filters, used to identify upgrade candidates.
   std::map<std::string, std::string> newest_available_nevras_by_name_arch;
   std::map<std::string, size_t> row_index_by_nevra;
 };
@@ -62,38 +64,27 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
                                     const DnfBackendSearchOptions &search_options,
                                     const std::string *pattern = nullptr,
                                     const std::set<std::string> *matching_nevras = nullptr);
-// Collect installed rows and exact NEVRA cache data in one scan.
-// -----------------------------------------------------------------------------
+// Collect installed rows and both lookup tables together, applying the search filter when supplied.
 InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             GCancellable *cancellable,
                                             const DnfBackendSearchOptions &search_options,
                                             const std::string *pattern = nullptr,
                                             const std::set<std::string> *matching_nevras = nullptr);
 
-// -----------------------------------------------------------------------------
-// Repo-candidate annotation and row merge helpers used by query code and tests.
-// -----------------------------------------------------------------------------
+// Call only with a successful candidate lookup. A missing candidate becomes NONE, not UNKNOWN.
 void annotate_installed_row_with_repo_candidate(PackageRow &installed_row,
                                                 const std::map<std::string, PackageRow> &available_rows);
-// -----------------------------------------------------------------------------
-// Annotate installed rows with repo candidate state when repo data is available.
-// -----------------------------------------------------------------------------
+// Leave installed rows usable when the repository lookup fails.
 void annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow> &installed_rows,
                                                               GCancellable *cancellable,
                                                               const AvailableRowsProvider &available_rows_provider);
-// -----------------------------------------------------------------------------
-// Add one available row to an exact-version package view.
-// -----------------------------------------------------------------------------
+// Deduplicate exact NEVRAs and track visible candidates for the supplied installed packages.
 void add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQueryResult *installed = nullptr);
-// -----------------------------------------------------------------------------
-// Merge exact-version available rows with missing exact installed rows.
-// -----------------------------------------------------------------------------
+// Keep one row per exact NEVRA, including installed versions absent from the available view.
 std::vector<PackageRow> visible_rows_from_available_view(AvailableViewRows available_rows,
                                                          const InstalledQueryResult &installed,
                                                          bool repo_metadata_available);
-// -----------------------------------------------------------------------------
-// Merge available and installed row maps into the visible package list.
-// -----------------------------------------------------------------------------
+// Keep one row per name and architecture, retaining installed versions newer than the visible candidate.
 std::vector<PackageRow> visible_rows_from_maps(std::map<std::string, PackageRow> available_rows,
                                                const std::map<std::string, PackageRow> &installed_rows,
                                                bool repo_metadata_available);

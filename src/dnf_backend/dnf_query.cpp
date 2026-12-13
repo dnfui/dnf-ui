@@ -247,12 +247,10 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
   return rows_by_name_arch;
 }
 
-// -----------------------------------------------------------------------------
-// Add one available row to an exact-version package view.
-// -----------------------------------------------------------------------------
 void
 add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQueryResult *installed)
 {
+  // Hide duplicate repository copies without hiding distinct package versions.
   if (rows.row_index_by_nevra.count(row.nevra) > 0) {
     return;
   }
@@ -263,6 +261,7 @@ add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQ
       newest_it != rows.newest_available_nevras_by_name_arch.end() && newest_it->second == row.nevra;
 
   const size_t row_index = rows.rows.size();
+  // Track the newest visible candidate only for names and architectures present in the installed lookup.
   if (installed && installed->rows_by_name_arch.contains(key)) {
     auto [visible_it, inserted] = rows.newest_visible_index_by_name_arch.try_emplace(std::move(key), row_index);
     if (!inserted && libdnf5::rpm::evrcmp(row, rows.rows[visible_it->second]) > 0) {
@@ -273,11 +272,7 @@ add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQ
   rows.row_index_by_nevra.emplace(rows.rows[row_index].nevra, row_index);
 }
 
-// -----------------------------------------------------------------------------
-// Collect the newest available repo candidate for every package name and architecture tuple.
-// This is calculated before search filtering so an older matching version cannot
-// become the actionable upgrade target merely because the newest version did not match the search text.
-// -----------------------------------------------------------------------------
+// Determine the newest available version before filtering so an older match cannot become the upgrade target.
 static std::map<std::string, std::string>
 collect_newest_available_nevras_by_name_arch(libdnf5::Base &base, GCancellable *cancellable)
 {
@@ -295,18 +290,14 @@ collect_newest_available_nevras_by_name_arch(libdnf5::Base &base, GCancellable *
       return {};
     }
 
-    // The query already selects the latest EVR for each name and architecture.
-    // Keep the first repository match, as with the full row lookup.
+    // Keep the first repository copy of the latest version, as in the full row lookup.
     nevras_by_name_arch.try_emplace(pkg.get_name() + "\n" + pkg.get_arch(), pkg.get_nevra());
   }
 
   return nevras_by_name_arch;
 }
 
-// -----------------------------------------------------------------------------
-// Collect one visible row per exact available NEVRA.
-// Repository copies of the same NEVRA are hidden, but distinct versions remain visible.
-// -----------------------------------------------------------------------------
+// Keep distinct versions in this view rather than only the latest version of each name and architecture.
 static AvailableViewRows
 collect_available_view_rows(libdnf5::Base &base,
                             GCancellable *cancellable,
@@ -335,8 +326,8 @@ collect_available_view_rows(libdnf5::Base &base,
     return {};
   }
 
-  // Reserve the upper bound for a full list, including installed rows added during the merge.
-  // Filtered searches may match very few packages, so let their result vector grow as needed.
+  // Reserve space for the full list and later installed rows only when the query is unfiltered.
+  // Search results can be much smaller than the repository package count.
   if (!pattern) {
     result.rows.reserve(query.size() + installed.rows.size());
   }
@@ -360,10 +351,7 @@ collect_available_view_rows(libdnf5::Base &base,
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Collect newest repo candidates only for package names present in the selected rows.
-// This keeps annotation and exact-package lookup from scanning unrelated repo packages.
-// -----------------------------------------------------------------------------
+// Limit candidate annotation and exact-package lookups to the relevant names to avoid scanning unrelated packages.
 static std::map<std::string, PackageRow>
 collect_newest_available_rows_for_package_names(libdnf5::Base &base,
                                                 GCancellable *cancellable,
@@ -398,9 +386,6 @@ collect_newest_available_rows_for_package_names(libdnf5::Base &base,
   return rows_by_name_arch;
 }
 
-// -----------------------------------------------------------------------------
-// Collect exact available package IDs for package names present in the selected rows.
-// -----------------------------------------------------------------------------
 static std::set<std::string>
 collect_repo_nevras_for_package_names(libdnf5::Base &base,
                                       GCancellable *cancellable,
@@ -429,9 +414,6 @@ collect_repo_nevras_for_package_names(libdnf5::Base &base,
   return repo_nevras;
 }
 
-// -----------------------------------------------------------------------------
-// Mark installed rows whose exact NEVRA is still available from repositories.
-// -----------------------------------------------------------------------------
 static void
 annotate_installed_rows_with_exact_available_nevras(std::vector<PackageRow> &installed_rows,
                                                     const std::set<std::string> &available_nevras)
@@ -441,10 +423,6 @@ annotate_installed_rows_with_exact_available_nevras(std::vector<PackageRow> &ins
   }
 }
 
-// -----------------------------------------------------------------------------
-// Collect installed package rows and the corresponding exact NEVRA and name and architecture caches in one pass.
-// When a search term is provided, filter the installed list with the same search semantics used for repo-backed rows.
-// -----------------------------------------------------------------------------
 InstalledQueryResult
 collect_installed_rows(libdnf5::Base &base,
                        GCancellable *cancellable,
@@ -475,9 +453,7 @@ collect_installed_rows(libdnf5::Base &base,
     }
 
     PackageRow row = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
-    // The exact NEVRA set answers "is this precise package installed".
-    // The name and architecture map answers "which installed package matches
-    // this available update candidate".
+    // Keep every installed NEVRA, but only the newest installed row per name and architecture for comparisons.
     result.nevras.insert(row.nevra);
     remember_newest_row(result.rows_by_name_arch, row);
     result.rows.push_back(row);
@@ -486,10 +462,7 @@ collect_installed_rows(libdnf5::Base &base,
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Rebuild the installed name and architecture lookup from the current row data.
-// Call this after changing installed rows so the published lookup matches the rows returned to the UI.
-// -----------------------------------------------------------------------------
+// Rebuild the lookup after row annotations so the published cache contains the same metadata as the returned rows.
 static void
 refresh_installed_row_lookup(InstalledQueryResult &installed)
 {
@@ -499,9 +472,6 @@ refresh_installed_row_lookup(InstalledQueryResult &installed)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Mark exact reinstall availability and update the installed row lookup.
-// -----------------------------------------------------------------------------
 static void
 annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
                                                       const std::set<std::string> &available_nevras)
@@ -510,10 +480,7 @@ annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &inst
   refresh_installed_row_lookup(installed);
 }
 
-// -----------------------------------------------------------------------------
-// Add exact reinstall availability when repo metadata is available.
-// Installed queries must keep working from the local rpmdb when this fails.
-// -----------------------------------------------------------------------------
+// Repository lookup failures must not prevent listing installed packages from the local rpmdb.
 static void
 annotate_installed_result_with_exact_available_nevras_best_effort(libdnf5::Base &base,
                                                                   InstalledQueryResult &installed,
@@ -531,13 +498,10 @@ annotate_installed_result_with_exact_available_nevras_best_effort(libdnf5::Base 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Compare one installed row against the newest visible repo candidate for the same name and architecture tuple.
-// Store the resolved relation on the installed row.
-// -----------------------------------------------------------------------------
 static void
 annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const PackageRow *candidate)
 {
+  // NONE means a successful candidate lookup found no match, unlike UNKNOWN when no lookup was completed.
   if (!candidate) {
     installed_row.repo_candidate_relation = PackageRepoCandidateRelation::NONE;
     installed_row.repo_candidate.reset();
@@ -584,10 +548,7 @@ annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const Avai
   annotate_installed_row_with_repo_candidate(installed_row, candidate);
 }
 
-// -----------------------------------------------------------------------------
-// Add repo-candidate state to installed rows when repo metadata is available.
-// Installed queries must keep working from the local rpmdb, so failures here leave the repo relation as UNKNOWN.
-// -----------------------------------------------------------------------------
+// Keep installed rows usable without repository metadata. A failed lookup leaves their relation unknown.
 void
 annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow> &installed_rows,
                                                          GCancellable *cancellable,
@@ -611,26 +572,10 @@ annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow>
   }
 }
 
-// -----------------------------------------------------------------------------
-// Build the merged package view used by search and browse.
-// Start with visible repo-backed candidates, then add installed-only rows for missing name and architecture tuples.
-// If an installed package is newer than the repo candidate,
-// keep the installed row so the UI can show that state directly.
-//
-// Note on repo_candidate_relation in the returned rows:
-// Without repository metadata, installed rows retain UNKNOWN.
-// With repository metadata:
-//   - Installed rows promoted into the map carry a fully resolved relation.
-//     This covers LOCAL_ONLY, OLDER, and installed-newer-than-repo rows.
-//   - Available rows that stay in the map without a matching installed entry
-//     keep repo_candidate_relation = UNKNOWN because no installed counterpart
-//     was found during this pass.
-//   - dnf_backend_resolve_installed_package handles UNKNOWN on available rows
-//     through its installed-cache EVR comparison fallback.
-//
-// Code that reads repo_candidate_relation directly should treat UNKNOWN on a non-installed row
-// as "no installed counterpart known", not as a failed repo lookup.
-// -----------------------------------------------------------------------------
+// With repository metadata, installed rows added to the map have a resolved candidate relation.
+// Without metadata, their relation remains UNKNOWN.
+// An available row with UNKNOWN has no resolved installed counterpart in this view, not necessarily a failed lookup.
+// dnf_backend_resolve_installed_package uses the installed snapshot for version comparisons on non-installed rows.
 std::vector<PackageRow>
 visible_rows_from_maps(std::map<std::string, PackageRow> available_rows,
                        const std::map<std::string, PackageRow> &installed_rows,
@@ -648,6 +593,7 @@ visible_rows_from_maps(std::map<std::string, PackageRow> available_rows,
       continue;
     }
 
+    // Keep a newer installed version visible even when the repository contains an older candidate.
     if (libdnf5::rpm::evrcmp(installed_row, visible_it->second) > 0) {
       visible_it->second = std::move(installed_row);
     }
@@ -661,10 +607,7 @@ visible_rows_from_maps(std::map<std::string, PackageRow> available_rows,
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Build an exact-version package view.
-// Available rows remain one row per exact NEVRA. Installed NEVRAs that are not already visible are added separately.
-// -----------------------------------------------------------------------------
+// Keep repository rows for exact installed matches and append installed versions missing from the view.
 std::vector<PackageRow>
 visible_rows_from_available_view(AvailableViewRows available_rows,
                                  const InstalledQueryResult &installed,
