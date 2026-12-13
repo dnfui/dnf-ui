@@ -48,6 +48,7 @@ struct RepositoryWindowState {
   GCancellable *cancellable = nullptr;
   std::weak_ptr<MainWindowUiState> main_widgets;
   std::vector<RepositoryInfo> repositories;
+  // Store only changes relative to the last repository list read from the daemon.
   std::map<std::string, bool> pending_enabled;
   uint64_t load_id = 0;
   bool needs_reload = false;
@@ -103,9 +104,7 @@ struct RepositorySortData {
   std::weak_ptr<RepositoryWindowState> state;
 };
 
-// -----------------------------------------------------------------------------
-// Return the widget that should receive row-color classes for one repository cell.
-// -----------------------------------------------------------------------------
+// Color the cell container when available so the background covers the cell, not just its contents.
 GtkWidget *
 repository_view_cell_color_target(GtkWidget *cell)
 {
@@ -117,9 +116,6 @@ repository_view_cell_color_target(GtkWidget *cell)
   return parent;
 }
 
-// -----------------------------------------------------------------------------
-// Remove pending repository color classes from one widget.
-// -----------------------------------------------------------------------------
 void
 repository_view_clear_pending_css(GtkWidget *widget)
 {
@@ -131,9 +127,6 @@ repository_view_clear_pending_css(GtkWidget *widget)
   gtk_widget_remove_css_class(widget, "repository-row-pending-disable");
 }
 
-// -----------------------------------------------------------------------------
-// Return the pending repository color class for one displayed repository.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_pending_css_class(const std::shared_ptr<RepositoryWindowState> &state, const std::string &repo_id)
 {
@@ -149,9 +142,7 @@ repository_view_pending_css_class(const std::shared_ptr<RepositoryWindowState> &
   return pending->second ? "repository-row-pending-enable" : "repository-row-pending-disable";
 }
 
-// -----------------------------------------------------------------------------
-// Store the repository id currently bound to one realized cell.
-// -----------------------------------------------------------------------------
+// Store the bound repository ID so visible cells can be recolored without rebuilding the model.
 void
 repository_view_set_cell_repository_id(GtkWidget *cell, const std::string &repo_id)
 {
@@ -167,9 +158,6 @@ repository_view_set_cell_repository_id(GtkWidget *cell, const std::string &repo_
       G_OBJECT(cell), "repository-row-id", new_id, [](gpointer p) { delete static_cast<std::string *>(p); });
 }
 
-// -----------------------------------------------------------------------------
-// Clear the repository id stored on one realized cell.
-// -----------------------------------------------------------------------------
 void
 repository_view_clear_cell_repository_id(GtkWidget *cell)
 {
@@ -181,9 +169,7 @@ repository_view_clear_cell_repository_id(GtkWidget *cell)
   delete old_id;
 }
 
-// -----------------------------------------------------------------------------
-// Apply pending repository color to one realized cell.
-// -----------------------------------------------------------------------------
+// Clear old colors before reusing a cell for another repository.
 void
 repository_view_update_pending_css_for_cell(GtkWidget *cell, const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -206,9 +192,6 @@ repository_view_update_pending_css_for_cell(GtkWidget *cell, const std::shared_p
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh pending repository colors in currently realized rows.
-// -----------------------------------------------------------------------------
 void
 repository_view_refresh_visible_pending_css(GtkWidget *widget, const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -222,9 +205,6 @@ repository_view_refresh_visible_pending_css(GtkWidget *widget, const std::shared
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh pending repository colors for the repository table.
-// -----------------------------------------------------------------------------
 void
 repository_view_refresh_visible_pending_css(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -235,9 +215,6 @@ repository_view_refresh_visible_pending_css(const std::shared_ptr<RepositoryWind
   repository_view_refresh_visible_pending_css(GTK_WIDGET(state->column_view), state);
 }
 
-// -----------------------------------------------------------------------------
-// Return the main application state if it is still alive.
-// -----------------------------------------------------------------------------
 std::shared_ptr<MainWindowUiState>
 repository_view_main_widgets(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -322,9 +299,6 @@ repository_view_refresh_main_after_apply(const std::shared_ptr<MainWindowUiState
                         repository_view_main_status_color_for_result(result));
 }
 
-// -----------------------------------------------------------------------------
-// Update action buttons from the current repository window state.
-// -----------------------------------------------------------------------------
 void
 repository_view_update_action_buttons(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -347,9 +321,6 @@ repository_view_update_action_buttons(const std::shared_ptr<RepositoryWindowStat
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show the current pending repository change count.
-// -----------------------------------------------------------------------------
 void
 repository_view_show_pending_status(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -367,9 +338,6 @@ repository_view_show_pending_status(const std::shared_ptr<RepositoryWindowState>
   gtk_label_set_text(state->status_label, message.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Return the private key used to store repository rows on GTK objects.
-// -----------------------------------------------------------------------------
 GQuark
 repository_info_quark()
 {
@@ -381,9 +349,7 @@ repository_info_quark()
   return q;
 }
 
-// -----------------------------------------------------------------------------
-// Wrap one repository row in a plain GTK object for the column view model.
-// -----------------------------------------------------------------------------
+// The model object owns a copy of the repository data.
 GObject *
 repository_view_make_object(const RepositoryInfo &repository)
 {
@@ -394,27 +360,18 @@ repository_view_make_object(const RepositoryInfo &repository)
   return object;
 }
 
-// -----------------------------------------------------------------------------
-// Return the repository row stored on one GTK model object.
-// -----------------------------------------------------------------------------
 const RepositoryInfo *
 repository_view_info_from_object(GObject *object)
 {
   return object ? static_cast<const RepositoryInfo *>(g_object_get_qdata(object, repository_info_quark())) : nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Compare repository text values for table sorting.
-// -----------------------------------------------------------------------------
 int
 repository_view_compare_text(const std::string &left, const std::string &right)
 {
   return g_ascii_strcasecmp(left.c_str(), right.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Compare two repository rows by the requested column.
-// -----------------------------------------------------------------------------
 int
 repository_view_compare_repositories(const RepositoryInfo &left,
                                      const RepositoryInfo &right,
@@ -441,12 +398,10 @@ repository_view_compare_repositories(const RepositoryInfo &left,
     return result;
   }
 
+  // Use the repository ID to break ties in the selected column.
   return repository_view_compare_text(left.id, right.id);
 }
 
-// -----------------------------------------------------------------------------
-// Adapter from GTK's custom sorter callback to the repository row comparator.
-// -----------------------------------------------------------------------------
 int
 repository_view_sorter_compare(gconstpointer item1, gconstpointer item2, gpointer user_data)
 {
@@ -464,9 +419,6 @@ repository_view_sorter_compare(gconstpointer item1, gconstpointer item2, gpointe
   return repository_view_compare_repositories(*left, *right, sort_data->column, sort_data->state.lock());
 }
 
-// -----------------------------------------------------------------------------
-// Create one repository column sorter.
-// -----------------------------------------------------------------------------
 GtkSorter *
 repository_view_create_sorter(RepositorySortColumn column, const std::shared_ptr<RepositoryWindowState> &state = {})
 {
@@ -478,9 +430,7 @@ repository_view_create_sorter(RepositorySortColumn column, const std::shared_ptr
       repository_view_sorter_compare, sort_data, [](gpointer p) { delete static_cast<RepositorySortData *>(p); }));
 }
 
-// -----------------------------------------------------------------------------
-// Return the currently displayed enabled state for one repository row.
-// -----------------------------------------------------------------------------
+// Pending changes take precedence over the last state read from the daemon.
 bool
 repository_view_effective_enabled(const std::shared_ptr<RepositoryWindowState> &state, const RepositoryInfo &repository)
 {
@@ -492,9 +442,7 @@ repository_view_effective_enabled(const std::shared_ptr<RepositoryWindowState> &
   return pending == state->pending_enabled.end() ? repository.enabled : pending->second;
 }
 
-// -----------------------------------------------------------------------------
-// Replace the repository model while keeping the column view and column widths.
-// -----------------------------------------------------------------------------
+// Replace only the model to preserve column widths and the selected sorter.
 void
 repository_view_set_model(GtkColumnView *column_view, const std::vector<RepositoryInfo> &repositories)
 {
@@ -520,9 +468,6 @@ repository_view_set_model(GtkColumnView *column_view, const std::vector<Reposito
   g_object_unref(selection);
 }
 
-// -----------------------------------------------------------------------------
-// Update loading controls for the repository window.
-// -----------------------------------------------------------------------------
 void
 repository_view_set_loading(const std::shared_ptr<RepositoryWindowState> &state, bool loading)
 {
@@ -550,9 +495,6 @@ repository_view_set_loading(const std::shared_ptr<RepositoryWindowState> &state,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Create one resizable text column for the repository table.
-// -----------------------------------------------------------------------------
 GtkColumnViewColumn *
 repository_view_create_text_column(const char *title,
                                    RepositoryTextColumn column_kind,
@@ -622,9 +564,7 @@ repository_view_create_text_column(const char *title,
   return column;
 }
 
-// -----------------------------------------------------------------------------
-// Create the enabled column with one reusable checkbox per realized row.
-// -----------------------------------------------------------------------------
+// Reuse each checkbox for the repository currently bound to its list item.
 GtkColumnViewColumn *
 repository_view_create_enabled_column(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -659,6 +599,7 @@ repository_view_create_enabled_column(const std::shared_ptr<RepositoryWindowStat
               }
 
               bool enabled = gtk_check_button_get_active(check_button);
+              // Returning to the original state cancels the pending change.
               if (enabled == toggle_data->original_enabled) {
                 toggle_data->state->pending_enabled.erase(toggle_data->repository_id);
               } else {
@@ -687,6 +628,7 @@ repository_view_create_enabled_column(const std::shared_ptr<RepositoryWindowStat
         GObject *object = G_OBJECT(gtk_list_item_get_item(item));
         const RepositoryInfo *repository = repository_view_info_from_object(object);
 
+        // Block the toggled signal when binding or resetting a checkbox so only user changes are staged.
         if (!toggle_data || !repository) {
           if (toggle_data) {
             toggle_data->repository_id.clear();
@@ -732,9 +674,7 @@ repository_view_create_enabled_column(const std::shared_ptr<RepositoryWindowStat
   return column;
 }
 
-// -----------------------------------------------------------------------------
-// Append one repository table column and release the caller reference.
-// -----------------------------------------------------------------------------
+// Consume the caller's column reference after the view takes its own reference.
 void
 repository_view_append_column(GtkColumnView *view, GtkColumnViewColumn *column)
 {
@@ -742,9 +682,6 @@ repository_view_append_column(GtkColumnView *view, GtkColumnViewColumn *column)
   g_object_unref(column);
 }
 
-// -----------------------------------------------------------------------------
-// Create the repository column view.
-// -----------------------------------------------------------------------------
 GtkWidget *
 repository_view_create_column_view(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -764,9 +701,6 @@ repository_view_create_column_view(const std::shared_ptr<RepositoryWindowState> 
   return GTK_WIDGET(view);
 }
 
-// -----------------------------------------------------------------------------
-// Replace the visible repository rows with one daemon list result.
-// -----------------------------------------------------------------------------
 void
 repository_view_render_repositories(const std::shared_ptr<RepositoryWindowState> &state,
                                     const std::vector<RepositoryInfo> &repositories)
@@ -780,9 +714,7 @@ repository_view_render_repositories(const std::shared_ptr<RepositoryWindowState>
   repository_view_update_action_buttons(state);
 }
 
-// -----------------------------------------------------------------------------
-// Clear staged repository changes without applying them.
-// -----------------------------------------------------------------------------
+// Restore the last repository list without making another daemon request.
 void
 repository_view_clear_pending_changes(const std::shared_ptr<RepositoryWindowState> &state)
 {
