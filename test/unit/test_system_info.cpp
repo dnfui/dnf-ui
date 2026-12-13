@@ -3,9 +3,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-// -----------------------------------------------------------------------------
-// Extract the CPU model from a typical x86 procfs entry.
-// -----------------------------------------------------------------------------
 TEST_CASE("System information reads x86 CPU model", "[resources]")
 {
   const std::string cpuinfo = "processor\t: 0\n"
@@ -17,9 +14,7 @@ TEST_CASE("System information reads x86 CPU model", "[resources]")
   REQUIRE(system_info_parse_cpu_model(cpuinfo) == "Example Processor 3.50GHz");
 }
 
-// -----------------------------------------------------------------------------
-// Recognize processor descriptions that appear on ARM systems.
-// -----------------------------------------------------------------------------
+// Prefer Processor over Hardware and never interpret the lowercase processor field as a model name.
 TEST_CASE("System information reads ARM CPU descriptions", "[resources]")
 {
   const std::string cpuinfo = "processor : 0\n"
@@ -31,9 +26,6 @@ TEST_CASE("System information reads ARM CPU descriptions", "[resources]")
   REQUIRE(system_info_parse_cpu_model("processor : 0\n") == "");
 }
 
-// -----------------------------------------------------------------------------
-// Read kernel, architecture, and the current process ID from Linux.
-// -----------------------------------------------------------------------------
 TEST_CASE("System information reads kernel and process identity", "[resources]")
 {
   const SystemInfo info = system_info_read();
