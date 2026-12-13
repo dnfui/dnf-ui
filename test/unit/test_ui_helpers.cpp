@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Shared UI helper tests
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -19,9 +18,7 @@
 #include <memory>
 #include <string>
 
-// -----------------------------------------------------------------------------
-// A narrow toolbar needs more rows without changing the buttons' natural sizes.
-// -----------------------------------------------------------------------------
+// Wrapping must preserve button dimensions, including when translated labels are long.
 TEST_CASE("Toolbar wraps whole buttons at narrow widths", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -64,9 +61,6 @@ TEST_CASE("Toolbar wraps whole buttons at narrow widths", "[gtk]")
   g_object_unref(flow);
 }
 
-// -----------------------------------------------------------------------------
-// Disabled toolbar buttons must not interrupt keyboard navigation.
-// -----------------------------------------------------------------------------
 TEST_CASE("Toolbar keyboard focus skips disabled buttons", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -106,9 +100,7 @@ TEST_CASE("Toolbar keyboard focus skips disabled buttons", "[gtk]")
   gtk_window_destroy(window);
 }
 
-// -----------------------------------------------------------------------------
-// A horizontal scrollbar must leave enough height for the detail tabs.
-// -----------------------------------------------------------------------------
+// Reserve enough height for the scrollbar without clipping the tab buttons.
 TEST_CASE("Horizontal scrolling keeps detail tabs fully visible", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -152,9 +144,7 @@ TEST_CASE("Horizontal scrolling keeps detail tabs fully visible", "[gtk]")
   g_object_unref(stack);
 }
 
-// -----------------------------------------------------------------------------
-// Keep the entry usable without moving or recreating it when the layout changes.
-// -----------------------------------------------------------------------------
+// Wrapping must preserve the entry's parent and current search text.
 TEST_CASE("Search entry moves to its own row at narrow widths", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -210,9 +200,7 @@ TEST_CASE("Search entry moves to its own row at narrow widths", "[gtk]")
   g_object_unref(row);
 }
 
-// -----------------------------------------------------------------------------
-// Starting or stopping a search must not change the layout at the wrap threshold.
-// -----------------------------------------------------------------------------
+// Changing the search button to Stop must not cause the row to wrap or unwrap.
 TEST_CASE("Search row width stays stable while searching", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -274,9 +262,6 @@ TEST_CASE("Search row width stays stable while searching", "[gtk]")
   g_object_unref(row);
 }
 
-// -----------------------------------------------------------------------------
-// Overlapping tasks share the spinner until the last task finishes.
-// -----------------------------------------------------------------------------
 TEST_CASE("Shared spinner stays visible until all tasks finish", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -319,9 +304,6 @@ TEST_CASE("Shared spinner stays visible until all tasks finish", "[gtk]")
   g_object_unref(slot);
 }
 
-// -----------------------------------------------------------------------------
-// The information tabs keep their description, metadata, website and copy state together.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package details view presents package information and messages", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -420,9 +402,7 @@ TEST_CASE("Package details view presents package information and messages", "[gt
   g_object_unref(panel);
 }
 
-// -----------------------------------------------------------------------------
-// Each details panel has its own widgets and file count.
-// -----------------------------------------------------------------------------
+// Separate details views must not share widget or file count state.
 TEST_CASE("Package details views keep their file counts separate", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -458,9 +438,7 @@ TEST_CASE("Package details views keep their file counts separate", "[gtk]")
   g_object_unref(second_panel);
 }
 
-// -----------------------------------------------------------------------------
-// Loading and error messages must not retain the previous package's filter.
-// -----------------------------------------------------------------------------
+// Loading and error messages must clear the previous package's file filter.
 TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -519,9 +497,7 @@ TEST_CASE("Package details file messages reset filtering and counts", "[gtk]")
   g_object_unref(panel);
 }
 
-// -----------------------------------------------------------------------------
-// Dependency messages and selection changes must remove links from the previous package.
-// -----------------------------------------------------------------------------
+// Dependency messages and selection changes must invalidate links to the previous package.
 TEST_CASE("Package details view clears dependency links with their text", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -570,9 +546,7 @@ TEST_CASE("Package details view clears dependency links with their text", "[gtk]
   g_object_unref(panel);
 }
 
-// -----------------------------------------------------------------------------
-// Section headings remain formatted when requirement links are cleared.
-// -----------------------------------------------------------------------------
+// Clearing requirement links must preserve section heading formatting.
 TEST_CASE("Package dependency headings preserve selectable text and links", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -626,9 +600,7 @@ TEST_CASE("Package dependency headings preserve selectable text and links", "[gt
   g_object_unref(panel);
 }
 
-// -----------------------------------------------------------------------------
-// Selection clearing and panel reset have deliberately different presentation effects.
-// -----------------------------------------------------------------------------
+// Clearing selection preserves displayed content. A full reset restores the placeholders.
 TEST_CASE("Details request reset preserves or replaces content as requested", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -710,9 +682,6 @@ TEST_CASE("Details request reset preserves or replaces content as requested", "[
   g_object_unref(panel);
 }
 
-// -----------------------------------------------------------------------------
-// Selected package actions determine the mark labels.
-// -----------------------------------------------------------------------------
 TEST_CASE("Resolved package actions update the transaction button labels", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -787,9 +756,7 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   g_object_unref(widgets.reinstall_button);
 }
 
-// -----------------------------------------------------------------------------
 // An operation completing must not enable controls still blocked by another.
-// -----------------------------------------------------------------------------
 TEST_CASE("Window action availability combines operation and selection state", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -1027,9 +994,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   gtk_window_destroy(window);
 }
 
-// -----------------------------------------------------------------------------
-// Status changes update both the background class and the trailing icon.
-// -----------------------------------------------------------------------------
+// Update both the severity class and icon when the status changes, without retaining an old class.
 TEST_CASE("Status bar displays the current message severity", "[gtk]")
 {
   if (!test_gtk_display_available()) {
