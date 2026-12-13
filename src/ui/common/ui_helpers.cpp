@@ -22,6 +22,7 @@ icon_theme_has_icon(const char *icon_name)
     return false;
   }
 
+  // Keep the preferred icon when no display or icon theme is available to check it.
   GdkDisplay *display = gdk_display_get_default();
   if (!display) {
     return true;
@@ -37,9 +38,6 @@ icon_theme_has_icon(const char *icon_name)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Resolve an icon name against the current GTK icon theme.
-// -----------------------------------------------------------------------------
 const char *
 ui_helpers_icon_name_with_fallback(const char *icon_name, const char *fallback_icon_name)
 {
@@ -75,9 +73,7 @@ struct SearchRowWidths {
   int controls_natural;
 };
 
-// -----------------------------------------------------------------------------
-// Use the entry's requested width and the actual translated control widths.
-// -----------------------------------------------------------------------------
+// Measure the actual controls so wrapping adapts to translations, fonts and themes.
 static SearchRowWidths
 search_row_measure_widths(GtkWidget *entry, GtkWidget *controls)
 {
@@ -89,6 +85,7 @@ search_row_measure_widths(GtkWidget *entry, GtkWidget *controls)
   return widths;
 }
 
+// Move the entry to its own row before the controls have to shrink below their natural width.
 static bool
 search_row_is_stacked(const SearchRowWidths &widths, int width)
 {
@@ -101,9 +98,6 @@ search_row_get_request_mode(GtkWidget *)
   return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
 }
 
-// -----------------------------------------------------------------------------
-// Request enough height for either one row or two rows at the available width.
-// -----------------------------------------------------------------------------
 static void
 search_row_measure(GtkWidget *widget,
                    GtkOrientation orientation,
@@ -120,6 +114,7 @@ search_row_measure(GtkWidget *widget,
   *minimum_baseline = -1;
   *natural_baseline = -1;
 
+  // The minimum width only needs to fit the wider child because the two children can be stacked.
   if (orientation == GTK_ORIENTATION_HORIZONTAL) {
     *minimum = std::max(widths.entry_minimum, widths.controls_minimum);
     *natural = widths.entry_natural + SEARCH_ROW_SPACING + widths.controls_natural;
@@ -152,9 +147,7 @@ search_row_measure(GtkWidget *widget,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Keep both widgets parented while changing their positions during layout.
-// -----------------------------------------------------------------------------
+// Change allocations without reparenting the entry or controls, so resizing does not disrupt their use.
 static void
 search_row_size_allocate(GtkWidget *widget, int width, int height, int)
 {
@@ -186,6 +179,7 @@ static void
 search_row_dispose(GObject *object)
 {
   GtkWidget *widget = GTK_WIDGET(object);
+  // This custom widget parents its children directly and must unparent them before disposal.
   while (GtkWidget *child = gtk_widget_get_first_child(widget)) {
     gtk_widget_unparent(child);
   }
@@ -211,9 +205,6 @@ dnfui_search_row_init(DnfuiSearchRow *row)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Place the entry above the controls when both no longer fit on one row.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_search_row(GtkWidget *entry, GtkWidget *controls)
 {
@@ -223,9 +214,6 @@ ui_helpers_create_search_row(GtkWidget *entry, GtkWidget *controls)
   return row;
 }
 
-// -----------------------------------------------------------------------------
-// Create a toolbar that wraps whole buttons onto new rows.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_button_flow()
 {
@@ -242,15 +230,13 @@ ui_helpers_create_button_flow()
   return flow;
 }
 
-// -----------------------------------------------------------------------------
-// Keep the button at its natural size and let it receive keyboard focus directly.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_append_flow_button(GtkFlowBox *flow, GtkWidget *button)
 {
   gtk_widget_set_halign(button, GTK_ALIGN_START);
   gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
 
+  // Let the button receive focus directly rather than adding a focus stop on its wrapper.
   GtkWidget *child = gtk_flow_box_child_new();
   gtk_widget_set_focusable(child, FALSE);
   gtk_flow_box_child_set_child(GTK_FLOW_BOX_CHILD(child), button);
@@ -259,9 +245,7 @@ ui_helpers_append_flow_button(GtkFlowBox *flow, GtkWidget *button)
   gtk_flow_box_append(flow, child);
 }
 
-// -----------------------------------------------------------------------------
-// Give the scrollbar its own row so it cannot clip the scrolled content.
-// -----------------------------------------------------------------------------
+// Place the scrollbar in a separate row so its height does not reduce the space available to the content.
 GtkWidget *
 ui_helpers_create_horizontal_scroller(GtkWidget *child)
 {
@@ -285,9 +269,6 @@ ui_helpers_create_horizontal_scroller(GtkWidget *child)
   return box;
 }
 
-// -----------------------------------------------------------------------------
-// Create a button containing an icon and label.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_icon_button(const char *icon_name, const char *label, const char *alternate_label)
 {
@@ -295,13 +276,15 @@ ui_helpers_create_icon_button(const char *icon_name, const char *label, const ch
   ui_helpers_set_icon_button(GTK_BUTTON(button), icon_name, label);
 
   if (alternate_label) {
-    // Reserve room for both labels, including changes to fonts and themes.
+    // Reserve room for both labels so switching between Search and Stop cannot change the wrapping threshold.
+    // Let GTK measure the labels again when fonts or themes change.
     GtkWidget *box = gtk_button_get_child(GTK_BUTTON(button));
     GtkWidget *label_widget = GTK_WIDGET(g_object_get_data(G_OBJECT(button), ICON_BUTTON_LABEL_KEY));
     GtkWidget *stack = gtk_stack_new();
     gtk_stack_set_hhomogeneous(GTK_STACK(stack), TRUE);
     gtk_widget_set_valign(stack, GTK_ALIGN_CENTER);
 
+    // Keep the existing label alive while moving it into the stack. Later updates use this same label.
     g_object_ref(label_widget);
     gtk_box_remove(GTK_BOX(box), label_widget);
     gtk_stack_add_child(GTK_STACK(stack), label_widget);
@@ -315,18 +298,12 @@ ui_helpers_create_icon_button(const char *icon_name, const char *label, const ch
   return button;
 }
 
-// -----------------------------------------------------------------------------
-// Create a button with an icon fallback for themes that miss the preferred icon.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_icon_button_with_fallback(const char *icon_name, const char *fallback_icon_name, const char *label)
 {
   return ui_helpers_create_icon_button(ui_helpers_icon_name_with_fallback(icon_name, fallback_icon_name), label);
 }
 
-// -----------------------------------------------------------------------------
-// Update the icon and label shown in an existing action button.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_set_icon_button(GtkButton *button, const char *icon_name, const char *label)
 {
@@ -350,6 +327,7 @@ ui_helpers_set_icon_button(GtkButton *button, const char *icon_name, const char 
     gtk_widget_set_valign(label_widget, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(box), label_widget);
 
+    // Store borrowed child pointers so later updates do not have to rebuild the button's contents.
     gtk_button_set_child(button, box);
     g_object_set_data(G_OBJECT(button), ICON_BUTTON_IMAGE_KEY, image);
     g_object_set_data(G_OBJECT(button), ICON_BUTTON_LABEL_KEY, label_widget);
@@ -361,9 +339,6 @@ ui_helpers_set_icon_button(GtkButton *button, const char *icon_name, const char 
   gtk_label_set_text(GTK_LABEL(label_widget), label ? label : "");
 }
 
-// -----------------------------------------------------------------------------
-// Update the icon and label with a fallback icon.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_set_icon_button_with_fallback(GtkButton *button,
                                          const char *icon_name,
@@ -373,9 +348,6 @@ ui_helpers_set_icon_button_with_fallback(GtkButton *button,
   ui_helpers_set_icon_button(button, ui_helpers_icon_name_with_fallback(icon_name, fallback_icon_name), label);
 }
 
-// -----------------------------------------------------------------------------
-// Create a status bar with selectable text and a trailing status icon.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_status_bar(GtkLabel **status_label)
 {
@@ -400,14 +372,12 @@ ui_helpers_create_status_bar(GtkLabel **status_label)
   return bar;
 }
 
-// -----------------------------------------------------------------------------
-// Update the status text, background and icon together.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_set_status(GtkLabel *label, const std::string &text, const std::string &color)
 {
   GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(label));
   GtkImage *icon = GTK_IMAGE(g_object_get_data(G_OBJECT(label), STATUS_ICON_KEY));
+  // Remove the previous severity before applying the next one so old styling cannot remain on the bar.
   gtk_widget_remove_css_class(widget, "status-success");
   gtk_widget_remove_css_class(widget, "status-warning");
   gtk_widget_remove_css_class(widget, "status-error");
@@ -436,9 +406,6 @@ ui_helpers_set_status(GtkLabel *label, const std::string &text, const std::strin
   gtk_widget_set_visible(GTK_WIDGET(icon), icon_name != nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Hide a timing label.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_clear_duration_label(GtkLabel *label)
 {
@@ -450,9 +417,6 @@ ui_helpers_clear_duration_label(GtkLabel *label)
   gtk_widget_set_visible(GTK_WIDGET(label), FALSE);
 }
 
-// -----------------------------------------------------------------------------
-// Show elapsed time in a timing label.
-// -----------------------------------------------------------------------------
 void
 ui_helpers_show_duration_label(GtkLabel *label, const char *title, const char *fallback_title, gint64 started_at_us)
 {

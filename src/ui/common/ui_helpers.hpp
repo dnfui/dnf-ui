@@ -10,61 +10,33 @@
 
 #include <gtk/gtk.h>
 
-// -----------------------------------------------------------------------------
-// Place the entry above the controls when both no longer fit on one row.
-// -----------------------------------------------------------------------------
+// Keep the entry and controls on one row when they fit. Otherwise place the entry above the controls.
 GtkWidget *ui_helpers_create_search_row(GtkWidget *entry, GtkWidget *controls);
-// -----------------------------------------------------------------------------
-// Create a toolbar that wraps whole buttons onto new rows.
-// -----------------------------------------------------------------------------
+// Wrap whole buttons onto new rows when the available width is too small.
 GtkWidget *ui_helpers_create_button_flow();
-// -----------------------------------------------------------------------------
-// Append a button without stretching it or adding a focus stop.
-// -----------------------------------------------------------------------------
+// Preserve the button's natural size and keyboard focus behaviour.
 void ui_helpers_append_flow_button(GtkFlowBox *flow, GtkWidget *button);
-// -----------------------------------------------------------------------------
-// Create a horizontal scroller with a separate scrollbar shown as needed.
-// -----------------------------------------------------------------------------
+// Use a separate scrollbar row, visible only when the content needs horizontal scrolling.
 GtkWidget *ui_helpers_create_horizontal_scroller(GtkWidget *child);
-// -----------------------------------------------------------------------------
-// Create a button with an icon and text label.
-// -----------------------------------------------------------------------------
+// Reserve enough width for both labels when alternate_label is supplied.
 GtkWidget *
 ui_helpers_create_icon_button(const char *icon_name, const char *label, const char *alternate_label = nullptr);
-// -----------------------------------------------------------------------------
-// Create a button with an icon fallback for themes that miss the preferred icon.
-// -----------------------------------------------------------------------------
 GtkWidget *
 ui_helpers_create_icon_button_with_fallback(const char *icon_name, const char *fallback_icon_name, const char *label);
-// -----------------------------------------------------------------------------
-// Update the icon and text label for an icon button.
-// -----------------------------------------------------------------------------
+// Create the icon and label if needed. Do not replace the button's child externally after using this helper.
 void ui_helpers_set_icon_button(GtkButton *button, const char *icon_name, const char *label);
-// -----------------------------------------------------------------------------
-// Update the icon and text label with an icon fallback.
-// -----------------------------------------------------------------------------
 void ui_helpers_set_icon_button_with_fallback(GtkButton *button,
                                               const char *icon_name,
                                               const char *fallback_icon_name,
                                               const char *label);
-// -----------------------------------------------------------------------------
-// Resolve an icon name against the current GTK icon theme.
-// -----------------------------------------------------------------------------
+// Return a borrowed name. Prefer icon_name when available or when the theme cannot be checked.
+// A supplied fallback is used if the preferred icon is missing, without checking the fallback itself.
 const char *ui_helpers_icon_name_with_fallback(const char *icon_name, const char *fallback_icon_name);
-// -----------------------------------------------------------------------------
-// Create a status bar and return its label for status updates.
-// -----------------------------------------------------------------------------
+// Return the bar and expose its selectable label for later status updates.
 GtkWidget *ui_helpers_create_status_bar(GtkLabel **status_label);
-// -----------------------------------------------------------------------------
-// Set the status text, background color and icon.
-// -----------------------------------------------------------------------------
+// Use the label from ui_helpers_create_status_bar so its parent and associated icon can be updated together.
 void ui_helpers_set_status(GtkLabel *label, const std::string &text, const std::string &color);
-// -----------------------------------------------------------------------------
-// Hide a timing label.
-// -----------------------------------------------------------------------------
 void ui_helpers_clear_duration_label(GtkLabel *label);
-// -----------------------------------------------------------------------------
-// Show elapsed time in a timing label.
-// -----------------------------------------------------------------------------
+// Pass a start time from g_get_monotonic_time. Leave the label unchanged if the start time is not positive.
 void
 ui_helpers_show_duration_label(GtkLabel *label, const char *title, const char *fallback_title, gint64 started_at_us);
