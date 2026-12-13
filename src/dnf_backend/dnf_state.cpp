@@ -225,8 +225,10 @@ self_protected_package_name_snapshot()
     return protected_names;
   }
 
-  auto read = BaseManager::instance().acquire_system_only_read();
-  protected_names = collect_self_protected_package_names(*read.base);
+  {
+    auto read = BaseManager::instance().acquire_system_only_read();
+    protected_names = collect_self_protected_package_names(*read.base);
+  } // Base read lock released before acquiring g_installed_mutex
 
   if (!protected_names.empty()) {
     std::lock_guard<std::mutex> lock(g_installed_mutex);
