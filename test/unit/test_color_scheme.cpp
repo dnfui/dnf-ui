@@ -5,9 +5,7 @@
 
 #include <initializer_list>
 
-// -----------------------------------------------------------------------------
 // Stop a notification loop before it can hang the test process.
-// -----------------------------------------------------------------------------
 static void
 count_color_scheme_notifications(GObject *, GParamSpec *, gpointer user_data)
 {
@@ -16,9 +14,7 @@ count_color_scheme_notifications(GObject *, GParamSpec *, gpointer user_data)
   g_assert_cmpuint(*count, <, 128);
 }
 
-// -----------------------------------------------------------------------------
 // Check the actual themed window background, including its opacity.
-// -----------------------------------------------------------------------------
 static void
 check_window_background(GtkWidget *window, bool dark)
 {
@@ -45,9 +41,7 @@ check_window_background(GtkWidget *window, bool dark)
   CHECK((red < 128) == dark);
 }
 
-// -----------------------------------------------------------------------------
 // Reproduce a system notification separately from the GNOME preference change.
-// -----------------------------------------------------------------------------
 static void
 set_system_color_scheme(GtkSettings *settings, const char *scheme)
 {
