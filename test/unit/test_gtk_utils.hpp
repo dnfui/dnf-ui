@@ -4,9 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <gtk/gtk.h>
 
-// -----------------------------------------------------------------------------
 // Cache GTK initialization so headless tests do not retry a failed init.
-// -----------------------------------------------------------------------------
+// When a display is required, fail instead of allowing callers to skip GTK tests.
 inline bool
 test_gtk_display_available()
 {

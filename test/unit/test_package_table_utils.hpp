@@ -3,7 +3,7 @@
 
 #include "ui/package_table/package_table_view.hpp"
 
-// Own the display data needed by package table tests.
+// Keep the query state and pending actions alive for the references held by the status context.
 struct PackageTableTestState {
   DisplayedPackageQueryState displayed_query;
   std::vector<PendingAction> pending_actions;

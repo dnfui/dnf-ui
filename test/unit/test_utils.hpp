@@ -14,18 +14,13 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Reset backend test globals to their default state.
-// -----------------------------------------------------------------------------
+// Clear installed package state independently of the cached Base.
 inline void
 reset_backend_globals()
 {
   dnf_backend_testonly_clear_installed_snapshot();
 }
 
-// -----------------------------------------------------------------------------
-// Return backend search options for a test case.
-// -----------------------------------------------------------------------------
 inline DnfBackendSearchOptions
 backend_search_options(bool search_in_description, bool exact_match, bool latest_only = true)
 {
@@ -36,9 +31,6 @@ backend_search_options(bool search_in_description, bool exact_match, bool latest
   };
 }
 
-// -----------------------------------------------------------------------------
-// Return the NEVRA set from package rows.
-// -----------------------------------------------------------------------------
 inline std::set<std::string>
 package_row_nevras(const std::vector<PackageRow> &rows)
 {
@@ -50,9 +42,7 @@ package_row_nevras(const std::vector<PackageRow> &rows)
   return nevras;
 }
 
-// -----------------------------------------------------------------------------
-// Connect directly to a private test bus address.
-// -----------------------------------------------------------------------------
+// Connect directly rather than reuse a cached GLib system or session bus connection.
 inline GDBusConnection *
 connect_to_test_bus(const char *bus_address, GError **error)
 {
@@ -65,10 +55,9 @@ connect_to_test_bus(const char *bus_address, GError **error)
       error);
 }
 
+// Restore the previous environment after a test, including whether the variable was unset.
+// IMPORTANT: Environment changes affect the whole process, not just the current test thread.
 struct ScopedEnvVar {
-  // -----------------------------------------------------------------------------
-  // Set one environment variable and remember its old state.
-  // -----------------------------------------------------------------------------
   explicit ScopedEnvVar(const char *key, const char *value)
       : key(key ? key : "")
   {
@@ -83,9 +72,6 @@ struct ScopedEnvVar {
     }
   }
 
-  // -----------------------------------------------------------------------------
-  // Restore the environment variable to its old state.
-  // -----------------------------------------------------------------------------
   ~ScopedEnvVar()
   {
     if (key.empty()) {
@@ -104,9 +90,7 @@ struct ScopedEnvVar {
   bool had_old_value = false;
 };
 
-// -----------------------------------------------------------------------------
-// Keep repository cache regression fixtures isolated from the host filesystem.
-// -----------------------------------------------------------------------------
+// Create a unique directory for test data and remove it when the fixture is destroyed.
 struct TemporaryTestDirectory {
   std::filesystem::path path;
 
@@ -125,9 +109,8 @@ struct TemporaryTestDirectory {
   }
 };
 
-// -----------------------------------------------------------------------------
 // Use local repository metadata without depending on host repositories or caches.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Keep the environment overrides active until the cached Base has been destroyed.
 struct ProviderRepositoryFixture {
   TemporaryTestDirectory repo_dir;
   TemporaryTestDirectory cache_dir;
@@ -140,12 +123,14 @@ struct ProviderRepositoryFixture {
 
   ProviderRepositoryFixture()
   {
+    // Discard cached backend state from earlier tests before using the isolated directories.
     BaseManager::instance().reset_for_tests();
     reset_backend_globals();
   }
 
   ~ProviderRepositoryFixture()
   {
+    // Release backend state before member destruction restores the environment and removes the directories.
     BaseManager::instance().reset_for_tests();
     reset_backend_globals();
   }
