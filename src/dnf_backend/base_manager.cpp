@@ -1,7 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/base_manager.cpp
-// Shared libdnf5 Base manager
-// Creates, reuses, and rebuilds Base objects while protecting access from worker threads.
+// Owns the cached libdnf5 Base and serializes access, including temporary Base construction and destruction.
 // -----------------------------------------------------------------------------
 #include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
@@ -29,8 +28,7 @@
 #include <malloc.h>
 #endif
 
-// Request complete file ownership metadata for repository-backed package searches.
-// This option must be set before repository metadata is loaded.
+// Request file ownership metadata before loading repositories. Ordinary package queries do not need file lists.
 void
 base_manager_enable_filelists_metadata(libdnf5::Base &base)
 {
@@ -40,11 +38,10 @@ base_manager_enable_filelists_metadata(libdnf5::Base &base)
 
 namespace {
 
-// Controls which repository sources are loaded into a temporary libdnf5 Base.
-// FULL uses the normal enabled repositories.
-// CONFIGURED_CACHE_ONLY_METADATA reads the same cache as normal repository loading.
-// CACHE_ONLY_METADATA uses already cached repository metadata when live repo loading failed.
-// SYSTEM_ONLY loads only the local installed package database and skips available repositories.
+// FULL loads enabled repositories normally.
+// CONFIGURED_CACHE_ONLY_METADATA reads cached metadata from the configured cache directory.
+// CACHE_ONLY_METADATA reads cached metadata from the system cache directory.
+// SYSTEM_ONLY reads only the local rpmdb.
 enum class RepoLoadMode {
   FULL,
   CONFIGURED_CACHE_ONLY_METADATA,
@@ -62,12 +59,7 @@ struct DownloadProgressState {
   int last_reported_bucket = -1;
 };
 
-// -----------------------------------------------------------------------------
-// Stop repository downloads when the caller cancels the rebuild and report real download progress when requested.
-// libdnf calls these methods while downloading repository metadata.
-// Returning ABORT tells libdnf to stop the current transfer.
-// This is cooperative cancellation, so it only runs when libdnf reaches one of these callbacks.
-// -----------------------------------------------------------------------------
+// libdnf checks for cancellation through these download callbacks. Returning ABORT stops the current transfer.
 class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   public:
   CancelableDownloadCallbacks(GCancellable *cancellable, BaseProgressCallback progress_callback)
@@ -79,6 +71,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   ~CancelableDownloadCallbacks() override
   {
     std::lock_guard<std::mutex> guard(downloads_mutex);
+    // Cancellation may leave downloads that never reached the end callback.
     for (auto *state : active_downloads) {
       delete state;
     }
@@ -114,7 +107,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
       percent = std::clamp(percent, 0, 100);
       int bucket = percent / 10;
 
-      // libdnf calls this often. Ten percent steps keep the UI live without sending every byte update.
+      // Report progress in ten percent steps to avoid flooding the UI with download updates.
       if (bucket > state->last_reported_bucket) {
         state->last_reported_bucket = bucket;
         progress_message =
@@ -158,8 +151,7 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   }
 
   private:
-  // Log only the first callback that notices cancellation.
-  // NOTE: After Stop is pressed, libdnf may call several download callbacks before the load ends.
+  // Several callbacks may observe Stop before loading ends. Log cancellation only once.
   void trace_cancel_once(const char *callback_name)
   {
     if (!g_cancellable_is_cancelled(cancellable)) {
@@ -186,16 +178,13 @@ class CancelableDownloadCallbacks : public libdnf5::repo::DownloadCallbacks {
   GCancellable *cancellable;
   BaseProgressCallback progress_callback;
   std::atomic<bool> cancel_trace_written { false };
-  // libdnf gives the same pointer back to progress and end.
-  // Track active states so cancellation cannot free the same state twice.
+  // libdnf returns the download state pointer to progress and end callbacks.
+  // Track active states to avoid accessing or freeing a state after the end callback removed it.
   std::mutex downloads_mutex;
   std::unordered_set<DownloadProgressState *> active_downloads;
 };
 
-// -----------------------------------------------------------------------------
-// Clear download callbacks before a temporary Base leaves scope.
-// Repository refresh cancellation raises exceptions from libdnf callbacks, so cleanup must not depend on normal return.
-// -----------------------------------------------------------------------------
+// Remove the callbacks before returning the Base or unwinding a failed load because they borrow caller-owned state.
 class DownloadCallbacksReset {
   public:
   explicit DownloadCallbacksReset(libdnf5::Base &base)
@@ -212,9 +201,6 @@ class DownloadCallbacksReset {
   libdnf5::Base &base;
 };
 
-// -----------------------------------------------------------------------------
-// Throw when the caller has requested that a rebuild stop.
-// -----------------------------------------------------------------------------
 static void
 throw_if_base_operation_cancelled(GCancellable *cancellable, const char *message)
 {
@@ -224,18 +210,12 @@ throw_if_base_operation_cancelled(GCancellable *cancellable, const char *message
   }
 }
 
-// -----------------------------------------------------------------------------
-// Throw when the caller has requested that a rebuild stop.
-// -----------------------------------------------------------------------------
 static void
 throw_if_rebuild_cancelled(GCancellable *cancellable)
 {
   throw_if_base_operation_cancelled(cancellable, "Repository refresh was cancelled.");
 }
 
-// -----------------------------------------------------------------------------
-// Build one fully configured Base before any repo metadata is loaded.
-// -----------------------------------------------------------------------------
 static std::shared_ptr<libdnf5::Base>
 create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, bool load_filelists_metadata = false)
 {
@@ -251,9 +231,9 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
   base->get_config().get_plugins_option().set(false);
 
   if (mode == RepoLoadMode::CACHE_ONLY_METADATA || mode == RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA) {
-    // When live repo refresh is not available, keep repo-backed queries working
-    // from cached metadata instead of dropping immediately to installed-only mode.
+    // Use existing metadata without refreshing it when live repository loading fails.
     base->get_config().get_cacheonly_option().set("metadata");
+    // System-cache fallback reads the metadata maintained by system package management.
     if (mode == RepoLoadMode::CACHE_ONLY_METADATA) {
       base->get_config().get_cachedir_option().set(base->get_config().get_system_cachedir_option().get_value());
     }
@@ -269,7 +249,7 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
   }
 
 #ifdef DNFUI_BUILD_TESTS
-  // Keep the cache-only fallback regression isolated from host repositories.
+  // Keep fixture repositories and both cache directories separate from the host configuration.
   if (const char *repos_dir = std::getenv("DNFUI_TEST_REPOS_DIR")) {
     base->get_config().get_reposdir_option().set(std::vector<std::string> { repos_dir });
   }
