@@ -18,6 +18,7 @@
 
 namespace {
 
+// Allow the toolbar to wrap at the available width without making its full size the window's minimum size.
 struct DnfuiControlsScroller {
   GtkWidget parent_instance;
 };
@@ -34,10 +35,8 @@ controls_scroller_get_request_mode(GtkWidget *)
   return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
 }
 
-// -----------------------------------------------------------------------------
-// Keep the scroller's small minimum size, but measure the toolbar height at
-// the available width instead of its narrowest width.
-// -----------------------------------------------------------------------------
+// Keep the scroller's minimum size, but request only the height needed at the available width.
+// Measuring at the narrowest width would reserve extra toolbar rows even in a wide window.
 static void
 controls_scroller_measure(GtkWidget *widget,
                           GtkOrientation orientation,
@@ -57,6 +56,7 @@ controls_scroller_measure(GtkWidget *widget,
     int content_minimum_width = 0;
     gtk_widget_measure(viewport, GTK_ORIENTATION_HORIZONTAL, -1, &content_minimum_width, nullptr, nullptr, nullptr);
 
+    // Below the content's minimum width, scroll horizontally instead of measuring an impossibly narrow toolbar.
     int content_height = 0;
     gtk_widget_measure(viewport,
                        GTK_ORIENTATION_VERTICAL,
@@ -66,7 +66,7 @@ controls_scroller_measure(GtkWidget *widget,
                        nullptr,
                        nullptr);
 
-    // A non-overlay horizontal scrollbar takes up additional height.
+    // Reserve scrollbar height only when scrolling is needed and the scrollbar does not overlay the content.
     if (for_size >= 0 && for_size < content_minimum_width) {
       gboolean desktop_overlay_scrolling = TRUE;
       g_object_get(gtk_widget_get_settings(scroller), "gtk-overlay-scrolling", &desktop_overlay_scrolling, nullptr);
@@ -117,9 +117,6 @@ dnfui_controls_scroller_init(DnfuiControlsScroller *scroller)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Build all GTK widgets and main application layout.
-// -----------------------------------------------------------------------------
 void
 main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState &widgets)
 {
@@ -135,7 +132,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   GtkWidget *controls_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
   gtk_widget_add_css_class(controls_box, "top-controls");
 
-  // Let the controls scroll before their minimum size grows beyond the work area.
+  // Allow scrolling when even the wrapped controls do not fit. Keep keyboard-focused controls visible.
   GtkWidget *controls_viewport = gtk_viewport_new(nullptr, nullptr);
   gtk_viewport_set_scroll_to_focus(GTK_VIEWPORT(controls_viewport), TRUE);
   gtk_viewport_set_child(GTK_VIEWPORT(controls_viewport), controls_box);
@@ -278,7 +275,6 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_halign(tools_buttons, GTK_ALIGN_END);
   gtk_box_append(GTK_BOX(query_row), tools_buttons);
 
-  // Starts repository refresh on a background task.
   GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh Repositories"));
   gtk_widget_add_css_class(refresh_button, "flat");
   gtk_widget_set_tooltip_text(refresh_button, _("Refresh package data from enabled repositories."));
@@ -291,8 +287,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_halign(columns_button, GTK_ALIGN_END);
   ui->columns_button = GTK_MENU_BUTTON(columns_button);
 
-  // Persistent cue for a ready offline transaction. The ordinary status label
-  // below is transient and may be replaced by search or package-detail messages.
+  // Keep the reboot notice separate from the status bar so searches and package details cannot replace it.
   GtkWidget *prepared_updates_banner = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
   gtk_widget_add_css_class(prepared_updates_banner, "prepared-updates-banner");
   gtk_widget_set_visible(prepared_updates_banner, FALSE);
@@ -326,11 +321,9 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
 
   gtk_box_append(GTK_BOX(controls_box), ui_helpers_create_status_bar(&query.status_label));
 
-  // History panel and package list fill the remaining space below the toolbar
   gtk_widget_set_vexpand(outer_paned, TRUE);
   gtk_box_append(GTK_BOX(vbox_root), outer_paned);
 
-  // Inner paned area with packages above details.
   GtkWidget *inner_paned = gtk_paned_new(GTK_ORIENTATION_VERTICAL);
   // Keep the resize handle from capturing clicks on the adjacent info toggle.
   gtk_paned_set_wide_handle(GTK_PANED(inner_paned), TRUE);
@@ -339,6 +332,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_vexpand(inner_paned, TRUE);
   gtk_widget_set_hexpand(inner_paned, TRUE);
   int pos = config_load_paned_position();
+  // Use the default split if the saved position would leave too little space for the package table.
   if (pos < 100) {
     pos = 400;
   }
@@ -361,6 +355,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_overlay_set_child(GTK_OVERLAY(table_overlay), scrolled_list);
   widgets.table.list_scroller = GTK_SCROLLED_WINDOW(scrolled_list);
 
+  // Overlay the local filter on the table so opening it does not change the layout of the panels.
   GtkWidget *quick_filter_bar = gtk_search_bar_new();
   gtk_widget_set_halign(quick_filter_bar, GTK_ALIGN_END);
   gtk_widget_set_valign(quick_filter_bar, GTK_ALIGN_END);
@@ -414,7 +409,6 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_box_append(GTK_BOX(results_summary), search_results_label);
   query.search_results_label = GTK_LABEL(search_results_label);
 
-  // Passive startup note shown only while the backend is warming up.
   GtkWidget *warmup_label = gtk_label_new(_("Loading package data..."));
   gtk_label_set_xalign(GTK_LABEL(warmup_label), 1.0);
   gtk_label_set_ellipsize(GTK_LABEL(warmup_label), PANGO_ELLIPSIZE_END);

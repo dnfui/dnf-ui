@@ -11,10 +11,6 @@
 
 struct MainWindowUiState;
 
-// -----------------------------------------------------------------------------
-// Internal UI handles used only during application setup.
-// Keeps widget construction readable without extending MainWindowUiState.
-// -----------------------------------------------------------------------------
 struct AppWidgets {
   GtkWidget *window = NULL;
 
@@ -27,7 +23,5 @@ struct AppWidgets {
   GtkWidget *info_toggle_button = NULL;
 };
 
-// -----------------------------------------------------------------------------
-// Build the window layout and store widget handles in their respective components.
-// -----------------------------------------------------------------------------
+// Construct the widget tree. Controllers connect their application callbacks after layout creation.
 void main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState &widgets);
