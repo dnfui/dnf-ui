@@ -38,33 +38,22 @@ enum class RepositoryVerificationOutcome {
   UNAVAILABLE,
 };
 
-// -----------------------------------------------------------------------------
-// Compare requested repository states with a fresh daemon list before writing.
-// -----------------------------------------------------------------------------
+// Compare against a fresh daemon list so only outstanding changes are sent.
+// Reject the plan if a requested repository no longer exists.
 RepositoryChangePlan repository_apply_plan_changes(const std::vector<RepositoryInfo> &repositories,
                                                    const std::vector<std::string> &requested_enable_ids,
                                                    const std::vector<std::string> &requested_disable_ids);
 
-// -----------------------------------------------------------------------------
-// Return true when the final daemon list confirms all requested repository states.
-// -----------------------------------------------------------------------------
 bool repository_apply_requested_states_match(const std::vector<RepositoryInfo> &repositories,
                                              const std::vector<std::string> &repo_ids,
                                              bool enabled);
 
-// -----------------------------------------------------------------------------
-// Return true when the final daemon list confirms all requested repository states.
-// -----------------------------------------------------------------------------
+// Verify the original request, including repositories that already matched before writing.
 bool repository_apply_requested_states_match(const std::vector<RepositoryInfo> &repositories,
                                              const std::vector<std::string> &enable_ids,
                                              const std::vector<std::string> &disable_ids);
 
-// -----------------------------------------------------------------------------
-// Convert the BaseManager rebuild result into the repository Apply result model.
-// -----------------------------------------------------------------------------
 RepositoryBackendSyncResult repository_apply_backend_sync_result(BaseRepoState repo_state);
 
-// -----------------------------------------------------------------------------
-// Classify the daemon repository write result without using later verification.
-// -----------------------------------------------------------------------------
+// Classify the write independently of whether a later daemon read confirms the requested states.
 RepositoryWriteOutcome repository_apply_write_outcome(const RepositoryWriteResult &write_result);

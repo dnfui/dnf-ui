@@ -9,9 +9,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Return the shared status text for a completed repository Apply.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_status_for_backend_sync(RepositoryBackendSyncResult sync_result, bool no_write_needed)
 {
@@ -42,9 +39,6 @@ repository_view_status_for_backend_sync(RepositoryBackendSyncResult sync_result,
   return _("Failed to apply repository changes.");
 }
 
-// -----------------------------------------------------------------------------
-// Return the main-window status text for an incomplete repository Apply.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_incomplete_main_status_for_backend_sync(RepositoryBackendSyncResult sync_result)
 {
@@ -62,9 +56,7 @@ repository_view_incomplete_main_status_for_backend_sync(RepositoryBackendSyncRes
   return _("Repository changes may have changed package data. Reload packages before continuing.");
 }
 
-// -----------------------------------------------------------------------------
-// Return true when package data was rebuilt well enough to keep browsing.
-// -----------------------------------------------------------------------------
+// Cached metadata and installed packages alone still allow browsing.
 bool
 repository_view_backend_is_available(RepositoryBackendSyncResult sync_result)
 {
@@ -73,9 +65,6 @@ repository_view_backend_is_available(RepositoryBackendSyncResult sync_result)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Return the repository-window status for the completed Apply result.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_window_status_for_result(const RepositoryApplyResult &result)
 {
@@ -113,9 +102,6 @@ repository_view_window_status_for_result(const RepositoryApplyResult &result)
   return repository_view_status_for_backend_sync(result.backend_sync_result, false);
 }
 
-// -----------------------------------------------------------------------------
-// Return the main-window status for the completed Apply result.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_main_status_for_result(const RepositoryApplyResult &result)
 {
@@ -142,9 +128,6 @@ repository_view_main_status_for_result(const RepositoryApplyResult &result)
   return repository_view_status_for_backend_sync(result.backend_sync_result, false);
 }
 
-// -----------------------------------------------------------------------------
-// Return the main-window status color for the completed Apply result.
-// -----------------------------------------------------------------------------
 const char *
 repository_view_main_status_color_for_result(const RepositoryApplyResult &result)
 {
