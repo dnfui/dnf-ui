@@ -16,20 +16,15 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// D-Bus names from Fedora dnf5daemon.
-// Keep these in sync with the external API assumptions document.
-// -----------------------------------------------------------------------------
+// Keep these D-Bus declarations in sync with the API assumptions document.
 constexpr const char *kDnfDaemonName = "org.rpm.dnf.v0";
 constexpr const char *kDnfDaemonManagerPath = "/org/rpm/dnf/v0";
 constexpr const char *kDnfDaemonSessionManagerInterface = "org.rpm.dnf.v0.SessionManager";
 constexpr const char *kDnfDaemonRpmRepoInterface = "org.rpm.dnf.v0.rpm.Repo";
+// Allow time for interactive authorization beyond the default D-Bus timeout.
 constexpr int kRepositoryWriteTimeoutMs = 3 * 60 * 1000;
 
-// -----------------------------------------------------------------------------
-// Return session options for repository configuration work.
-// Repository state is configuration data and does not need package metadata.
-// -----------------------------------------------------------------------------
+// Repository configuration can be read and changed without loading package metadata.
 GVariant *
 repository_session_options()
 {
@@ -40,9 +35,6 @@ repository_session_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return options for repository list calls.
-// -----------------------------------------------------------------------------
 GVariant *
 repository_list_options()
 {
@@ -56,9 +48,7 @@ repository_list_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return options for repository write calls.
-// -----------------------------------------------------------------------------
+// Allow authorization prompts for changes to system repository configuration.
 GVariant *
 repository_write_options()
 {
@@ -68,9 +58,6 @@ repository_write_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return method parameters for repository ID lists.
-// -----------------------------------------------------------------------------
 GVariant *
 repository_id_parameters(const std::vector<std::string> &repo_ids)
 {
@@ -83,9 +70,6 @@ repository_id_parameters(const std::vector<std::string> &repo_ids)
   return g_variant_new("(as@a{sv})", &repo_ids_builder, repository_write_options());
 }
 
-// -----------------------------------------------------------------------------
-// Return true when D-Bus reports that dnf5daemon is missing or cannot start.
-// -----------------------------------------------------------------------------
 bool
 daemon_is_unavailable_error(GError *error)
 {
@@ -100,18 +84,12 @@ daemon_is_unavailable_error(GError *error)
       g_error_matches(error, G_DBUS_ERROR, G_DBUS_ERROR_SPAWN_SERVICE_NOT_FOUND);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when D-Bus rejects access to the daemon service.
-// -----------------------------------------------------------------------------
 bool
 daemon_is_access_denied_error(GError *error)
 {
   return error && g_error_matches(error, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED);
 }
 
-// -----------------------------------------------------------------------------
-// Connect to the system D-Bus used by dnf5daemon.
-// -----------------------------------------------------------------------------
 GDBusConnection *
 repository_service_client_connect(std::string &error_out)
 {
@@ -128,9 +106,6 @@ repository_service_client_connect(std::string &error_out)
   return connection;
 }
 
-// -----------------------------------------------------------------------------
-// Open one dnf5daemon session and return its object path.
-// -----------------------------------------------------------------------------
 bool
 open_repository_session(GDBusConnection *connection,
                         GCancellable *cancellable,
@@ -146,6 +121,7 @@ open_repository_session(GDBusConnection *connection,
   }
 
   GError *error = nullptr;
+  // Wait for the session path even if cancellation is requested, so the session can be closed.
   GVariant *reply = g_dbus_connection_call_sync(connection,
                                                 kDnfDaemonName,
                                                 kDnfDaemonManagerPath,
@@ -188,9 +164,6 @@ open_repository_session(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Close one dnf5daemon session.
-// -----------------------------------------------------------------------------
 bool
 close_repository_session(GDBusConnection *connection, const std::string &session_path, std::string &error_out)
 {
@@ -250,6 +223,7 @@ struct RepositoryDaemonSession {
     }
 
     if (!open_repository_session(connection, cancellable, session_path, error_out)) {
+      // A cancelled open can still have created a session that needs closing.
       if (!session_path.empty()) {
         std::string close_error;
         close_repository_session(connection, session_path, close_error);
@@ -262,9 +236,6 @@ struct RepositoryDaemonSession {
   }
 };
 
-// -----------------------------------------------------------------------------
-// Read one required string field from a repository map.
-// -----------------------------------------------------------------------------
 bool
 map_lookup_required_string(GVariant *map, const char *key, std::string &value_out)
 {
@@ -278,9 +249,6 @@ map_lookup_required_string(GVariant *map, const char *key, std::string &value_ou
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Read one optional string field from a repository map.
-// -----------------------------------------------------------------------------
 std::string
 map_lookup_optional_string(GVariant *map, const char *key)
 {
@@ -291,9 +259,6 @@ map_lookup_optional_string(GVariant *map, const char *key)
   return "";
 }
 
-// -----------------------------------------------------------------------------
-// Read one required boolean field from a repository map.
-// -----------------------------------------------------------------------------
 bool
 map_lookup_required_bool(GVariant *map, const char *key, bool &value_out)
 {
@@ -311,9 +276,6 @@ map_lookup_required_bool(GVariant *map, const char *key, bool &value_out)
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Build one repository entry from a daemon object map.
-// -----------------------------------------------------------------------------
 bool
 repository_from_daemon_object(GVariant *object, RepositoryInfo &repository_out, std::string &error_out)
 {
@@ -337,9 +299,7 @@ repository_from_daemon_object(GVariant *object, RepositoryInfo &repository_out, 
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Parse the complete repository list returned by dnf5daemon.
-// -----------------------------------------------------------------------------
+// Reject the entire list if a row is invalid or an ID is duplicated, so writes cannot rely on incomplete state.
 bool
 parse_repository_list(GVariant *repositories, std::vector<RepositoryInfo> &repositories_out, std::string &error_out)
 {
@@ -379,9 +339,6 @@ parse_repository_list(GVariant *repositories, std::vector<RepositoryInfo> &repos
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Call one dnf5daemon repository write method.
-// -----------------------------------------------------------------------------
 bool
 call_repository_write_method(GDBusConnection *connection,
                              const std::string &session_path,
@@ -420,9 +377,6 @@ call_repository_write_method(GDBusConnection *connection,
 } // namespace
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Test-only hook for daemon repository-list parser coverage.
-// -----------------------------------------------------------------------------
 bool
 repository_service_client_testonly_parse_repository_list(GVariant *repositories,
                                                          std::vector<RepositoryInfo> &repositories_out,
@@ -432,9 +386,6 @@ repository_service_client_testonly_parse_repository_list(GVariant *repositories,
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// List configured repositories through dnf5daemon.
-// -----------------------------------------------------------------------------
 bool
 repository_service_client_list(std::vector<RepositoryInfo> &repositories_out,
                                std::string &error_out,
@@ -473,9 +424,6 @@ repository_service_client_list(std::vector<RepositoryInfo> &repositories_out,
   return ok;
 }
 
-// -----------------------------------------------------------------------------
-// Apply repository enable and disable requests through dnf5daemon.
-// -----------------------------------------------------------------------------
 RepositoryWriteResult
 repository_service_client_apply_changes(const std::vector<std::string> &enable_ids,
                                         const std::vector<std::string> &disable_ids)
@@ -489,6 +437,7 @@ repository_service_client_apply_changes(const std::vector<std::string> &enable_i
     return result;
   }
 
+  // Enable and disable are separate calls. An enable can succeed even if a later disable fails.
   if (!enable_ids.empty()) {
     result.enable_attempted = true;
     result.enable_succeeded = call_repository_write_method(

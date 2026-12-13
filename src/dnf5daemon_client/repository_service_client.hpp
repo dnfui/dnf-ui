@@ -20,6 +20,7 @@ struct RepositoryInfo {
   bool enabled = false;
 };
 
+// An attempted call can fail after changing repository state. Success flags alone do not verify the final state.
 struct RepositoryWriteResult {
   bool enable_attempted = false;
   bool enable_succeeded = true;
@@ -28,23 +29,18 @@ struct RepositoryWriteResult {
   std::string error;
 };
 
-// -----------------------------------------------------------------------------
-// List configured repositories through dnf5daemon.
-// -----------------------------------------------------------------------------
+// Run on a worker thread. On failure, the output list is empty.
+// Cancellation may wait for session creation and cleanup.
 bool repository_service_client_list(std::vector<RepositoryInfo> &repositories_out,
                                     std::string &error_out,
                                     GCancellable *cancellable = nullptr);
 
-// -----------------------------------------------------------------------------
-// Apply repository enable and disable requests through dnf5daemon.
-// -----------------------------------------------------------------------------
+// Run on a worker thread without cancellation. Disable is attempted only if enable succeeds or is unnecessary.
+// Read the repositories in a new session to verify the final state.
 RepositoryWriteResult repository_service_client_apply_changes(const std::vector<std::string> &enable_ids,
                                                               const std::vector<std::string> &disable_ids);
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Feed daemon repository-list data through the strict parser for tests.
-// -----------------------------------------------------------------------------
 bool repository_service_client_testonly_parse_repository_list(GVariant *repositories,
                                                               std::vector<RepositoryInfo> &repositories_out,
                                                               std::string &error_out);
