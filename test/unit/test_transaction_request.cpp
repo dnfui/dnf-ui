@@ -90,7 +90,7 @@ TEST_CASE("Transaction request validation rejects an empty reinstall package spe
   REQUIRE(error == "Transaction request contains an empty reinstall package spec.");
 }
 
-// Request size is limited by individual spec length, not by an arbitrary package count.
+// Validation limits individual package spec lengths but does not impose a package count limit.
 TEST_CASE("Transaction request validation accepts many package actions")
 {
   TransactionRequest request;
