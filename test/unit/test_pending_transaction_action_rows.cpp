@@ -234,7 +234,8 @@ TEST_CASE("Pending transaction installonly marking replaces exact duplicate")
   REQUIRE(actions[0].installonly);
 }
 
-// A newer installonly version is an upgrade in compact mode but an exact install in all-version mode.
+// The newest available installonly version can be marked for upgrade in compact mode if an older version is installed.
+// In all-version mode, mark it for exact installation instead.
 TEST_CASE("Pending transaction all-version installonly row uses exact install")
 {
   reset_backend_globals();
@@ -1307,7 +1308,7 @@ TEST_CASE("Pending transaction downgrade and reinstall replacement is order inde
   REQUIRE(reinstall_then_downgrade[0].package_key == older.name_arch_key());
 }
 
-// Bulk upgrade marking must skip intermediate versions, downgrades and packages that are not installed.
+// Bulk upgrade marking skips intermediate versions, downgrades and available packages without an installed match.
 TEST_CASE("Pending transaction bulk upgrade marking ignores non upgrade rows")
 {
   reset_backend_globals();
