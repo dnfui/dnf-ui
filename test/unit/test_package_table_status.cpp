@@ -57,9 +57,6 @@ require_stored_status_matches_pending_action(PackageTableTestState &table_state,
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == expected_text);
 }
 
-// -----------------------------------------------------------------------------
-// Mark the test table as a compact List Packages view.
-// -----------------------------------------------------------------------------
 static void
 set_compact_package_view(PackageTableTestState &table_state)
 {
@@ -67,9 +64,6 @@ set_compact_package_view(PackageTableTestState &table_state)
   table_state.displayed_query.latest_only = true;
 }
 
-// -----------------------------------------------------------------------------
-// Mark the test table as an all-version List Packages view.
-// -----------------------------------------------------------------------------
 static void
 set_all_version_package_view(PackageTableTestState &table_state)
 {
@@ -77,9 +71,6 @@ set_all_version_package_view(PackageTableTestState &table_state)
   table_state.displayed_query.latest_only = false;
 }
 
-// -----------------------------------------------------------------------------
-// Mark the test table as a List Installed view.
-// -----------------------------------------------------------------------------
 static void
 set_installed_package_view(PackageTableTestState &table_state)
 {
@@ -87,9 +78,7 @@ set_installed_package_view(PackageTableTestState &table_state)
   table_state.displayed_query.latest_only = false;
 }
 
-// -----------------------------------------------------------------------------
-// Verify that ordinary rows without pending actions keep their resolved Status text and sort rank.
-// -----------------------------------------------------------------------------
+// Without a pending action, both status text and sort rank must reflect the resolved package state.
 TEST_CASE("Package table non-pending status matches resolved action rows")
 {
   reset_backend_globals();
@@ -121,9 +110,6 @@ TEST_CASE("Package table non-pending status matches resolved action rows")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that status calculation also works without a window state.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table non-pending status works without window state")
 {
   PackageItem item;
@@ -137,9 +123,6 @@ TEST_CASE("Package table non-pending status works without window state")
   REQUIRE(item.status_rank == dnf_backend_get_install_state_sort_rank(PackageInstallState::AVAILABLE));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that pending installs use the same Status text in stored and visible paths.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table pending install status is shared")
 {
   reset_backend_globals();
@@ -154,9 +137,7 @@ TEST_CASE("Package table pending install status is shared")
   require_stored_status_matches_pending_action(table_state, item, "Pending Install");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an exact install action does not borrow upgrade wording from the row state.
-// -----------------------------------------------------------------------------
+// An exact installonly install must show Pending Install even when the package state is upgradeable.
 TEST_CASE("Package table installonly update action shows pending install status")
 {
   reset_backend_globals();
@@ -185,9 +166,7 @@ TEST_CASE("Package table installonly update action shows pending install status"
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Install");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that compact rows keep pending exact installonly install status.
-// -----------------------------------------------------------------------------
+// Keep the exact install action visible when switching from all versions to the compact view.
 TEST_CASE("Package table compact installonly row preserves pending exact install status")
 {
   reset_backend_globals();
@@ -219,9 +198,7 @@ TEST_CASE("Package table compact installonly row preserves pending exact install
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Install");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact rows keep pending compact installonly upgrade status.
-// -----------------------------------------------------------------------------
+// Keep the upgrade action visible when switching from the compact view to all versions.
 TEST_CASE("Package table exact installonly row preserves pending upgrade status")
 {
   reset_backend_globals();
@@ -254,9 +231,6 @@ TEST_CASE("Package table exact installonly row preserves pending upgrade status"
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Pending Upgrade");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that downgradeable rows have their own Status text.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table downgradeable status is shared")
 {
   reset_backend_globals();
@@ -276,9 +250,7 @@ TEST_CASE("Package table downgradeable status is shared")
   REQUIRE(package_table_column_text(item, PackageColumnKind::STATUS) == "Older in repository");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an installed row can show a pending upgrade queued for its install row.
-// -----------------------------------------------------------------------------
+// A compact installed row represents the pending upgrade to its repository candidate.
 TEST_CASE("Package table pending upgrade status uses resolved install row")
 {
   reset_backend_globals();
@@ -300,9 +272,7 @@ TEST_CASE("Package table pending upgrade status uses resolved install row")
   require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version rows show pending upgrade only on the exact target row.
-// -----------------------------------------------------------------------------
+// When versions are listed separately, show the pending upgrade only on its exact target row.
 TEST_CASE("Package table all-version pending upgrade status uses exact row")
 {
   reset_backend_globals();
@@ -347,9 +317,7 @@ TEST_CASE("Package table all-version pending upgrade status uses exact row")
   require_stored_status_matches_pending_action(table_state, update_item, "Pending Upgrade");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a pending upgrade does not leak onto an older available row.
-// -----------------------------------------------------------------------------
+// A row offered for downgrade must not inherit a pending upgrade.
 TEST_CASE("Package table pending upgrade does not match downgrade row")
 {
   reset_backend_globals();
@@ -378,9 +346,7 @@ TEST_CASE("Package table pending upgrade does not match downgrade row")
       table_state.context, older_table_row, older_action_rows, action_type));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version update rows have distinct non-pending Status labels.
-// -----------------------------------------------------------------------------
+// Distinguish the installed version from its available update when both are listed separately.
 TEST_CASE("Package table all-version upgrade status separates installed and available rows")
 {
   reset_backend_globals();
@@ -409,9 +375,6 @@ TEST_CASE("Package table all-version upgrade status separates installed and avai
   REQUIRE(std::string(update_item.status_text) == "Available update");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that compact update rows keep the single stream Status label.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table compact upgrade status keeps stream label")
 {
   reset_backend_globals();
@@ -432,9 +395,7 @@ TEST_CASE("Package table compact upgrade status keeps stream label")
   REQUIRE(std::string(item.status_text) == "Newer in repository");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that List Installed rows keep upgrade status and pending upgrade handling.
-// -----------------------------------------------------------------------------
+// List Installed must show available and pending upgrades on the installed row.
 TEST_CASE("Package table list installed upgrade status uses installed row")
 {
   reset_backend_globals();
@@ -460,9 +421,7 @@ TEST_CASE("Package table list installed upgrade status uses installed row")
   require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that compact update rows show pending removal queued for the installed row.
-// -----------------------------------------------------------------------------
+// A compact update row must reflect the removal marked for its installed version.
 TEST_CASE("Package table compact update row shows pending removal")
 {
   reset_backend_globals();
@@ -485,9 +444,7 @@ TEST_CASE("Package table compact update row shows pending removal")
   require_stored_status_matches_pending_action(table_state, item, "Pending Removal");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that compact update rows show pending reinstall queued for the installed row.
-// -----------------------------------------------------------------------------
+// A compact update row must reflect the reinstall marked for its installed version.
 TEST_CASE("Package table compact update row shows pending reinstall")
 {
   reset_backend_globals();
@@ -510,9 +467,7 @@ TEST_CASE("Package table compact update row shows pending reinstall")
   require_stored_status_matches_pending_action(table_state, item, "Pending Reinstall");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that pending status does not leak between two exact installed EVRs.
-// -----------------------------------------------------------------------------
+// A pending action on one installed version must not affect another installed version's status.
 TEST_CASE("Package table pending status keeps exact installed NEVRAs separate")
 {
   reset_backend_globals();
@@ -538,9 +493,7 @@ TEST_CASE("Package table pending status keeps exact installed NEVRAs separate")
       package_table_pending_action_for_resolved_row(table_state.context, table_row, action_rows, action_type));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that removal status does not leak onto all-version repository rows.
-// -----------------------------------------------------------------------------
+// When versions are listed separately, removal belongs only to the exact installed version.
 TEST_CASE("Package table pending removal status does not leak to exact available versions")
 {
   reset_backend_globals();
@@ -570,9 +523,7 @@ TEST_CASE("Package table pending removal status does not leak to exact available
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that reinstall status does not leak onto all-version repository rows.
-// -----------------------------------------------------------------------------
+// When versions are listed separately, reinstall belongs only to the exact installed version.
 TEST_CASE("Package table pending reinstall status does not leak to exact available versions")
 {
   reset_backend_globals();
@@ -602,9 +553,6 @@ TEST_CASE("Package table pending reinstall status does not leak to exact availab
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon upgrade rows use the same Status text for stored table data.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table daemon upgrade pending status is shared")
 {
   reset_backend_globals();
@@ -632,9 +580,7 @@ TEST_CASE("Package table daemon upgrade pending status is shared")
   require_stored_status_matches_pending_action(table_state, item, "Pending Upgrade");
 }
 
-// -----------------------------------------------------------------------------
 // Pending status is the stored action even if repository or installed metadata is missing.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending table status follows exact marks independently of package state")
 {
   reset_backend_globals();
