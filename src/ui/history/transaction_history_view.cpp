@@ -99,10 +99,6 @@ void history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &st
 
 std::shared_ptr<TransactionHistoryWindowState> history_open_window_state();
 
-// -----------------------------------------------------------------------------
-// Release one retained history query on a worker thread.
-// Destruction of its private Base can wait for the BaseManager lock.
-// -----------------------------------------------------------------------------
 void
 on_history_release_query_task(GTask *task, gpointer, gpointer, GCancellable *)
 {
@@ -113,9 +109,7 @@ on_history_release_query_task(GTask *task, gpointer, gpointer, GCancellable *)
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Schedule release of one retained history query away from the GTK thread.
-// -----------------------------------------------------------------------------
+// Release queries on a worker because destroying their private Base can wait for the BaseManager lock.
 void
 history_release_query_on_worker(std::shared_ptr<TransactionHistoryQuery> query)
 {
@@ -131,9 +125,7 @@ history_release_query_on_worker(std::shared_ptr<TransactionHistoryQuery> query)
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Release an unused task result without destroying its query on the GTK thread.
-// -----------------------------------------------------------------------------
+// A discarded task result may still own a query that must be released off the GTK thread.
 void
 history_task_data_free(gpointer data)
 {
@@ -386,9 +378,6 @@ history_action_css_class(TransactionHistoryAction action)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Hide the history duration label while new work is running.
-// -----------------------------------------------------------------------------
 void
 history_clear_duration_label(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -399,9 +388,6 @@ history_clear_duration_label(const std::shared_ptr<TransactionHistoryWindowState
   ui_helpers_clear_duration_label(state->duration_label);
 }
 
-// -----------------------------------------------------------------------------
-// Show how long one history load took.
-// -----------------------------------------------------------------------------
 void
 history_show_duration_label(const std::shared_ptr<TransactionHistoryWindowState> &state,
                             const std::string &title,
@@ -414,9 +400,6 @@ history_show_duration_label(const std::shared_ptr<TransactionHistoryWindowState>
   ui_helpers_show_duration_label(state->duration_label, title.c_str(), _("Page"), started_at_us);
 }
 
-// -----------------------------------------------------------------------------
-// Remove all rows from one GTK list box.
-// -----------------------------------------------------------------------------
 void
 history_list_clear(GtkListBox *list_box)
 {
@@ -428,9 +411,6 @@ history_list_clear(GtkListBox *list_box)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Update controls that depend on whether a history load is currently running.
-// -----------------------------------------------------------------------------
 void
 history_set_loading(const std::shared_ptr<TransactionHistoryWindowState> &state, bool loading)
 {
@@ -463,9 +443,6 @@ history_set_loading(const std::shared_ptr<TransactionHistoryWindowState> &state,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Add one package history row to the list.
-// -----------------------------------------------------------------------------
 void
 history_list_append_row(GtkListBox *list_box, const TransactionHistoryPackageRow &row)
 {
@@ -522,9 +499,6 @@ history_list_append_row(GtkListBox *list_box, const TransactionHistoryPackageRow
   gtk_list_box_append(list_box, list_row);
 }
 
-// -----------------------------------------------------------------------------
-// Render the current page returned by the backend history query.
-// -----------------------------------------------------------------------------
 void
 history_render_rows(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -563,9 +537,6 @@ history_render_rows(const std::shared_ptr<TransactionHistoryWindowState> &state)
   gtk_label_set_text(GTK_LABEL(state->status_label), status.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Cancel the active history load and release the window reference to its cancellable.
-// -----------------------------------------------------------------------------
 void
 history_cancel_active_load(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -578,9 +549,6 @@ history_cancel_active_load(const std::shared_ptr<TransactionHistoryWindowState> 
   state->cancellable = nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Show one filter error and prevent an older worker from replacing the message.
-// -----------------------------------------------------------------------------
 void
 history_show_filter_error(const std::shared_ptr<TransactionHistoryWindowState> &state, const std::string &error)
 {
@@ -588,6 +556,7 @@ history_show_filter_error(const std::shared_ptr<TransactionHistoryWindowState> &
     return;
   }
 
+  // Ignore any earlier load result so it cannot replace the filter error.
   history_cancel_active_load(state);
   ++state->load_id;
   state->query_invalidated = true;
@@ -605,9 +574,7 @@ history_show_filter_error(const std::shared_ptr<TransactionHistoryWindowState> &
   gtk_label_set_text(GTK_LABEL(state->status_label), error.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Start a fresh backend load from the current filter controls.
-// -----------------------------------------------------------------------------
+// Search applies the current controls and starts a new query at the first page.
 void
 history_reload_from_controls(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -620,9 +587,7 @@ history_reload_from_controls(const std::shared_ptr<TransactionHistoryWindowState
   history_start_load(state, TransactionHistoryCursor {}, filters.backend, _("Search"), true);
 }
 
-// -----------------------------------------------------------------------------
-// Load one requested page using the filter that is already applied.
-// -----------------------------------------------------------------------------
+// Page navigation uses the applied filter, not edits that have not been searched yet.
 void
 history_load_applied_filter_page(const std::shared_ptr<TransactionHistoryWindowState> &state, size_t page)
 {
@@ -633,9 +598,6 @@ history_load_applied_filter_page(const std::shared_ptr<TransactionHistoryWindowS
   history_start_load(state, history_cursor_for_page(page), state->current_filter, _("Page"));
 }
 
-// -----------------------------------------------------------------------------
-// Search history with the current filters.
-// -----------------------------------------------------------------------------
 void
 on_history_search_requested(gpointer user_data)
 {
@@ -645,14 +607,13 @@ on_history_search_requested(gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Load history rows on a worker thread.
-// -----------------------------------------------------------------------------
+// Read history on a worker thread without accessing GTK widgets.
 void
 on_history_load_task(GTask *task, gpointer, gpointer data, GCancellable *cancellable)
 {
   auto *task_data = static_cast<HistoryTaskUserData *>(data);
   std::shared_ptr<TransactionHistoryQuery> query = std::move(task_data->query);
+  // Release the previous query here rather than blocking the GTK thread.
   task_data->retired_query.reset();
 
   if (cancellable && g_cancellable_is_cancelled(cancellable)) {
@@ -677,9 +638,7 @@ on_history_load_task(GTask *task, gpointer, gpointer data, GCancellable *cancell
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish loading history rows on the GTK thread.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread to publish the loaded page and retain the query for later pages.
 void
 on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
 {
@@ -690,6 +649,7 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
   std::shared_ptr<TransactionHistoryWindowState> state = task_user_data ? task_user_data->state : nullptr;
   uint64_t load_id = task_user_data ? task_user_data->load_id : 0;
 
+  // A cancelled load can finish after a newer request or after the window closes.
   if (!state || state->destroyed || load_id != state->load_id) {
     return;
   }
@@ -734,9 +694,6 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
   history_render_rows(state);
 }
 
-// -----------------------------------------------------------------------------
-// Start or restart the background history load for one page of package changes.
-// -----------------------------------------------------------------------------
 void
 history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &state,
                    TransactionHistoryCursor cursor,
@@ -756,6 +713,7 @@ history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &state,
   state->cancellable = g_cancellable_new();
   ++state->load_id;
   std::shared_ptr<TransactionHistoryQuery> retired_query;
+  // Reuse the query for pagination unless Search or invalidation requires a fresh query.
   if (start_new_query || state->query_invalidated) {
     retired_query = std::move(state->query);
     state->query_invalidated = false;
@@ -779,17 +737,13 @@ history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &state,
     duration_title ? duration_title : _("Page"),
     {},
   };
-  // The task state already keeps the data needed by the worker.
-  // Do not keep the window alive while a cancelled history load finishes.
+  // Task data keeps the state alive, but the task must not keep the GTK window alive.
   GTask *task = g_task_new(nullptr, state->cancellable, on_history_load_finished, nullptr);
   g_task_set_task_data(task, task_user_data, history_task_data_free);
   g_task_run_in_thread(task, on_history_load_task);
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Mark the history window as destroyed and cancel any current load.
-// -----------------------------------------------------------------------------
 void
 on_history_window_destroy(GtkWidget *, gpointer user_data)
 {
@@ -799,6 +753,7 @@ on_history_window_destroy(GtkWidget *, gpointer user_data)
   }
 
   auto state = *state_holder;
+  // The state may outlive its widgets while a cancelled task finishes.
   state->destroyed = true;
   if (g_transaction_history_window == state->window) {
     g_transaction_history_window = nullptr;
@@ -811,9 +766,6 @@ on_history_window_destroy(GtkWidget *, gpointer user_data)
   history_release_query_on_worker(std::move(state->query));
 }
 
-// -----------------------------------------------------------------------------
-// Return the open history window state, if the history browser is open.
-// -----------------------------------------------------------------------------
 std::shared_ptr<TransactionHistoryWindowState>
 history_open_window_state()
 {
@@ -832,9 +784,6 @@ history_open_window_state()
 
 }
 
-// -----------------------------------------------------------------------------
-// Disable or restore the transaction history window while a package transaction runs.
-// -----------------------------------------------------------------------------
 void
 transaction_history_set_transaction_busy(bool busy)
 {
@@ -846,6 +795,7 @@ transaction_history_set_transaction_busy(bool busy)
   state->transaction_busy = busy;
 
   if (busy) {
+    // The transaction may change history. Do not reuse the query or publish a pending load result.
     history_cancel_active_load(state);
     ++state->load_id;
     state->query_invalidated = true;
@@ -854,6 +804,7 @@ transaction_history_set_transaction_busy(bool busy)
     return;
   }
 
+  // Restore the controls without automatically loading new history.
   history_set_loading(state, false);
   if (state->rows.empty()) {
     gtk_label_set_text(state->status_label, _("Transaction finished. Press Search to refresh transaction history."));
@@ -862,9 +813,6 @@ transaction_history_set_transaction_busy(bool busy)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Close the transaction history window if it is open.
-// -----------------------------------------------------------------------------
 void
 transaction_history_close_window()
 {
@@ -873,9 +821,6 @@ transaction_history_close_window()
   }
 }
 
-// -----------------------------------------------------------------------------
-// Open the read-only transaction history window.
-// -----------------------------------------------------------------------------
 void
 transaction_history_show_window(GtkWindow *parent)
 {

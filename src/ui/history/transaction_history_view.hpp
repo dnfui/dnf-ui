@@ -6,17 +6,11 @@
 
 #include <gtk/gtk.h>
 
-// -----------------------------------------------------------------------------
-// Open the read-only transaction history window.
-// -----------------------------------------------------------------------------
+// Present the existing history window if it is already open.
 void transaction_history_show_window(GtkWindow *parent);
 
-// -----------------------------------------------------------------------------
-// Close the transaction history window if it is open.
-// -----------------------------------------------------------------------------
+// Call during main window destruction because the history window is independent.
 void transaction_history_close_window();
 
-// -----------------------------------------------------------------------------
-// Disable or restore the transaction history window while a package transaction runs.
-// -----------------------------------------------------------------------------
+// Cancel and invalidate history loads when a transaction starts. Restore controls when it ends.
 void transaction_history_set_transaction_busy(bool busy);
