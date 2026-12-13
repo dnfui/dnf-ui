@@ -14,9 +14,7 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Find a real available update candidate from installed-row repository annotation.
-// -----------------------------------------------------------------------------
+// Find an update that is not already installed so tests can distinguish the two details contexts.
 bool
 find_update_pair_from_installed_annotation(PackageRow &installed_out, PackageRow &update_out)
 {
@@ -85,13 +83,6 @@ find_parallel_installed_versions(PackageRow &older_out, PackageRow &newer_out)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Package info tests (read-only)
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that invalid package identifiers return a friendly details message.
-// -----------------------------------------------------------------------------
 TEST_CASE("Invalid NEVRA returns friendly message")
 {
   auto info = dnf_backend_get_package_info_presentation("invalid-0-0.x86_64", PackageDetailsContext::INSTALLED_CONTEXT);
@@ -100,9 +91,6 @@ TEST_CASE("Invalid NEVRA returns friendly message")
   REQUIRE(info.fields.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that package details include the expected user-visible fields.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package info formatting contains expected fields")
 {
   reset_backend_globals();
@@ -110,6 +98,7 @@ TEST_CASE("Package info formatting contains expected fields")
   auto results = dnf_backend_get_installed_package_rows_interruptible(nullptr);
   REQUIRE(!results.empty());
 
+  // Read the original repository and installation time directly from the rpmdb for comparison.
   std::string installed_from_repo;
   std::string installed_on;
   {
@@ -154,6 +143,7 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE_FALSE(presentation.fields.empty());
   REQUIRE(presentation.fields.front().label == "Package ID");
   REQUIRE(presentation.fields.front().value == results.front().nevra);
+  // The structured fields and full text must agree, with the description stored separately.
   for (const auto &field : presentation.fields) {
     REQUIRE(field.label != "Description");
     REQUIRE(info.find(field.label + ": " + field.value + "\n") != std::string::npos);
@@ -161,9 +151,7 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(presentation.full_text.find("Description:\n" + presentation.description) != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that package details can display an explicit daemon update target.
-// -----------------------------------------------------------------------------
+// The supplied upgrade target must take precedence over locally discovered repository candidates.
 TEST_CASE("Package info formatting can use explicit upgrade details")
 {
   reset_backend_globals();
@@ -185,6 +173,7 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   REQUIRE(info.find("Package ID: " + installed_row.nevra) != std::string::npos);
   REQUIRE(info.find("Installed Version: " + installed_row.display_version()) != std::string::npos);
   REQUIRE(info.find("Upgradable Version: " + daemon_target.display_version()) != std::string::npos);
+  // Do not display a download size from another version when the exact target metadata is missing.
   REQUIRE(info.find("Download Size: ") == std::string::npos);
 
   const auto with_size = dnf_backend_get_package_info_presentation(
@@ -199,9 +188,6 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   REQUIRE(metadata.find(expected_size) != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an available package shows its repository metadata and download size.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include RPM metadata and download size")
 {
   auto results = dnf_backend_search_package_rows_interruptible(
@@ -231,9 +217,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include R
   REQUIRE(info.full_text.find(metadata) != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that selected-version details describe the exact selected NEVRA.
-// -----------------------------------------------------------------------------
+// Selected-version mode must show the selected update rather than substitute the installed version.
 TEST_CASE("Package info selected-version mode uses selected package metadata")
 {
   reset_backend_globals();
@@ -252,9 +236,7 @@ TEST_CASE("Package info selected-version mode uses selected package metadata")
   REQUIRE(info.find("Package ID: " + installed_row.nevra) == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed context keeps exact installed package metadata.
-// -----------------------------------------------------------------------------
+// Selecting an older parallel installed version must not show the newest installed version or its update.
 TEST_CASE("Package info installed context keeps exact installed version")
 {
   reset_backend_globals();
@@ -274,13 +256,6 @@ TEST_CASE("Package info installed context keeps exact installed version")
   REQUIRE(info.find("Upgradable Version: ") == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Dependency and file list tests (read-only)
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that dependency details keep all expected section headings.
-// -----------------------------------------------------------------------------
 TEST_CASE("Dependency info contains expected section headers")
 {
   reset_backend_globals();
@@ -297,9 +272,7 @@ TEST_CASE("Dependency info contains expected section headers")
   REQUIRE(deps.find("Obsoletes:") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// File requirements must use file ownership lookup instead of capabilities.
-// -----------------------------------------------------------------------------
+// Absolute file requirements need a file ownership search rather than a capability search.
 TEST_CASE("Requirement links choose the correct search mode")
 {
   REQUIRE(package_query_mode_for_requirement("/usr/share/dnfui-review/file-2") == DnfBackendSearchMode::FILES);
@@ -307,9 +280,6 @@ TEST_CASE("Requirement links choose the correct search mode")
   REQUIRE(package_query_mode_for_requirement("example >= 1") == DnfBackendSearchMode::PROVIDES);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that requirement links cover the displayed Requires entries.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed Requires entries")
 {
   reset_backend_globals();
@@ -322,6 +292,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   std::vector<int> heading_offsets;
   std::string details = dnf_backend_get_package_deps(
       results.front().nevra, PackageDetailsContext::SELECTED_VERSION, &links, &heading_offsets);
+  // GTK uses character offsets rather than byte offsets for headings and links.
   const std::vector<std::string> headings = { "Requires:", "Required By:", "Provides:", "Conflicts:", "Obsoletes:" };
   REQUIRE(heading_offsets.size() == headings.size());
   for (size_t i = 0; i < headings.size(); ++i) {
@@ -331,6 +302,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   }
   REQUIRE(details == dnf_backend_get_package_deps(results.front().nevra, PackageDetailsContext::SELECTED_VERSION));
   REQUIRE(details.find("  dnfui-link-capability\n") != std::string::npos);
+  // RPM satisfies rpmlib requirements internally. Display them without a package search link.
   REQUIRE(details.find("  rpmlib(CompressedFileNames) <= 3.0.4-1\n") != std::string::npos);
   REQUIRE(links.size() == 1);
   size_t requires_end = details.find("\n\n");
@@ -346,14 +318,12 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   const char *end = g_utf8_offset_to_pointer(details.c_str(), link.end);
   REQUIRE(std::string(start, end) == link.requirement);
 
+  // A failed lookup must clear offsets left by the previous package.
   dnf_backend_get_package_deps("invalid-0-0.x86_64", PackageDetailsContext::SELECTED_VERSION, &links, &heading_offsets);
   REQUIRE(links.empty());
   REQUIRE(heading_offsets.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that dependency details for an update row describe the currently installed package.
-// -----------------------------------------------------------------------------
 TEST_CASE("Dependency info uses installed package for update rows")
 {
   reset_backend_globals();
@@ -372,9 +342,6 @@ TEST_CASE("Dependency info uses installed package for update rows")
   REQUIRE(upgrade_deps.find("(installed packages only)") == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that file list lookup returns either content or a friendly state.
-// -----------------------------------------------------------------------------
 TEST_CASE("File list query is safe and returns valid state")
 {
   reset_backend_globals();
@@ -386,8 +353,7 @@ TEST_CASE("File list query is safe and returns valid state")
   auto files = dnf_backend_get_installed_package_files(
       results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT, 0, &file_paths);
 
-  // Either it is installed (returns file list)
-  // or not installed (returns friendly message).
+  // A missing file list differs from a valid installed package with no recorded files.
   bool is_not_installed_msg = files.find("File list available only for installed packages.") != std::string::npos;
   REQUIRE(file_paths.has_value() != is_not_installed_msg);
 
@@ -397,9 +363,6 @@ TEST_CASE("File list query is safe and returns valid state")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an installed file list provides one path per recorded file.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed file list provides individual paths")
 {
   reset_backend_globals();
@@ -417,6 +380,7 @@ TEST_CASE("Installed file list provides individual paths")
     return;
   }
 
+  // Compare whole paths so embedded newlines in filenames are not mistaken for path separators.
   size_t offset = 0;
   for (const std::string &path : *file_paths) {
     REQUIRE(files.compare(offset, path.size(), path) == 0);
@@ -428,9 +392,6 @@ TEST_CASE("Installed file list provides individual paths")
   REQUIRE(offset == files.size());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the Files tab can use an available update row to show the files from the currently installed package.
-// -----------------------------------------------------------------------------
 TEST_CASE("File list query uses installed package for update rows")
 {
   reset_backend_globals();
@@ -451,9 +412,7 @@ TEST_CASE("File list query uses installed package for update rows")
   REQUIRE(upgrade_files == installed_files);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that selected-version file lookup does not use another installed version.
-// -----------------------------------------------------------------------------
+// Selected-version mode must not show files belonging to a different installed version.
 TEST_CASE("File list selected-version mode requires exact installed package")
 {
   reset_backend_globals();
