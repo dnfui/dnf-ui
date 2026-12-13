@@ -13,9 +13,7 @@
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 #include "ui/transaction/pending_transaction_view.hpp"
 
-// -----------------------------------------------------------------------------
-// Remember selection availability separately from temporary operation restrictions.
-// -----------------------------------------------------------------------------
+// Remember which actions the selection allows even while an operation temporarily disables the buttons.
 static void
 update_selection_buttons(MainWindowUiState *widgets, const PendingTransactionSelectionActions &actions)
 {
@@ -26,9 +24,7 @@ update_selection_buttons(MainWindowUiState *widgets, const PendingTransactionSel
   window_update_action_availability(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Use the same resolved action rows for the buttons and the details badge.
-// -----------------------------------------------------------------------------
+// Use the same resolved action rows for the buttons and the details badge so they cannot disagree.
 static void
 update_selected_package_actions(MainWindowUiState *widgets,
                                 const PackageTableRow &selected,
@@ -45,9 +41,6 @@ update_selected_package_actions(MainWindowUiState *widgets,
   package_details_update_selected_status(widgets, selected, actions.rows);
 }
 
-// -----------------------------------------------------------------------------
-// Clear the details state and disable the package action buttons.
-// -----------------------------------------------------------------------------
 void
 package_selection_clear(MainWindowUiState *widgets)
 {
@@ -60,9 +53,6 @@ package_selection_clear(MainWindowUiState *widgets)
   update_selection_buttons(widgets, {});
 }
 
-// -----------------------------------------------------------------------------
-// Resolve the selected package once for details loading and transaction actions.
-// -----------------------------------------------------------------------------
 void
 package_selection_select(MainWindowUiState *widgets, const PackageTableRow &selected)
 {
@@ -71,14 +61,12 @@ package_selection_select(MainWindowUiState *widgets, const PackageTableRow &sele
   }
 
   package_details_cancel_active_load(widgets->details_requests);
+  // Share the installed package resolution so the details and available actions use the same package version.
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
   update_selected_package_actions(widgets, selected, resolution);
   package_details_load_selected_package_info(widgets, selected, resolution);
 }
 
-// -----------------------------------------------------------------------------
-// Refresh the action controls without starting another details load.
-// -----------------------------------------------------------------------------
 void
 package_selection_refresh_actions(MainWindowUiState *widgets)
 {
