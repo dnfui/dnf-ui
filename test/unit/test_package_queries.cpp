@@ -15,6 +15,7 @@
 
 namespace {
 
+// Use libdnf5's configured installonly classification rather than assume particular package names.
 std::set<std::string>
 collect_real_installonly_nevras(bool installed)
 {
@@ -80,13 +81,6 @@ find_backend_test_row_by_nevra(const std::vector<PackageRow> &rows, const std::s
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Search behavior tests (read-only repo metadata)
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that impossible package names do not produce fallback results.
-// -----------------------------------------------------------------------------
 TEST_CASE("Searching for impossible package name returns empty result")
 {
   reset_backend_globals();
@@ -97,9 +91,6 @@ TEST_CASE("Searching for impossible package name returns empty result")
   REQUIRE(results.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact search results remain a subset of contains search results.
-// -----------------------------------------------------------------------------
 TEST_CASE("Exact match results are subset of contains results")
 {
   reset_backend_globals();
@@ -116,9 +107,6 @@ TEST_CASE("Exact match results are subset of contains results")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that description search preserves all name-only matches.
-// -----------------------------------------------------------------------------
 TEST_CASE("Description search returns superset of name-only search")
 {
   reset_backend_globals();
@@ -137,9 +125,6 @@ TEST_CASE("Description search returns superset of name-only search")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cancellation stops search without returning partial rows.
-// -----------------------------------------------------------------------------
 TEST_CASE("Cancelled search returns no results")
 {
   reset_backend_globals();
@@ -154,13 +139,6 @@ TEST_CASE("Cancelled search returns no results")
   g_object_unref(cancellable);
 }
 
-// -----------------------------------------------------------------------------
-// Structured package row metadata tests
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that search rows contain the metadata needed by the table and details.
-// -----------------------------------------------------------------------------
 TEST_CASE("Structured package rows expose searchable metadata")
 {
   reset_backend_globals();
@@ -178,9 +156,6 @@ TEST_CASE("Structured package rows expose searchable metadata")
   REQUIRE(!row.display_version().empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed rows expose install reason from the rpm database.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package rows expose install reason")
 {
   reset_backend_globals();
@@ -193,9 +168,7 @@ TEST_CASE("Installed package rows expose install reason")
   }));
 }
 
-// -----------------------------------------------------------------------------
-// Installed-only queries cannot determine whether a repository copy exists.
-// -----------------------------------------------------------------------------
+// Without repository metadata, installed packages must not be classified as local-only.
 TEST_CASE("Installed-only package rows keep repository relation unknown")
 {
   reset_backend_globals();
@@ -236,6 +209,7 @@ TEST_CASE("Installed-only package rows keep repository relation unknown")
     REQUIRE(row.repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
   }
 
+  // The installed copy supplies complete metadata for an exact lookup even without repository metadata.
   bool metadata_missing = false;
   auto exact =
       dnf_backend_get_package_rows_by_nevras_interruptible({ installed.front().nevra }, nullptr, metadata_missing);
@@ -251,9 +225,7 @@ TEST_CASE("Installed-only package rows keep repository relation unknown")
   reset_backend_globals();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the unneeded view matches libdnf5 and keeps the full installed snapshot.
-// -----------------------------------------------------------------------------
+// Listing unneeded packages must not replace the full installed snapshot with a filtered subset.
 TEST_CASE("Unneeded package listing matches libdnf5 without filtering installed state")
 {
   reset_backend_globals();
@@ -261,6 +233,7 @@ TEST_CASE("Unneeded package listing matches libdnf5 without filtering installed 
   auto installed = dnf_backend_get_installed_package_rows_interruptible(nullptr);
   auto unneeded = dnf_backend_get_unneeded_package_rows_interruptible(nullptr);
 
+  // Compare against libdnf5 directly rather than reproduce its dependency classification in the test.
   std::set<std::string> expected;
   {
     auto read = BaseManager::instance().acquire_read();
@@ -279,9 +252,6 @@ TEST_CASE("Unneeded package listing matches libdnf5 without filtering installed 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a cancelled unneeded query does not replace the installed snapshot.
-// -----------------------------------------------------------------------------
 TEST_CASE("Cancelled unneeded package listing preserves installed state")
 {
   reset_backend_globals();
@@ -297,9 +267,6 @@ TEST_CASE("Cancelled unneeded package listing preserves installed state")
   g_object_unref(cancellable);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that merged search results keep one visible EVR per name and arch.
-// -----------------------------------------------------------------------------
 TEST_CASE("Search results keep one visible EVR per package name and architecture")
 {
   reset_backend_globals();
@@ -318,9 +285,6 @@ TEST_CASE("Search results keep one visible EVR per package name and architecture
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the default browse view keeps the current latest-only row contract.
-// -----------------------------------------------------------------------------
 TEST_CASE("Browse results keep one latest row per package name and architecture by default")
 {
   reset_backend_globals();
@@ -338,9 +302,6 @@ TEST_CASE("Browse results keep one latest row per package name and architecture 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that real available installonly packages keep the backend installonly flag.
-// -----------------------------------------------------------------------------
 TEST_CASE("Backend marks real available installonly packages")
 {
   reset_backend_globals();
@@ -379,9 +340,6 @@ TEST_CASE("Backend marks real available installonly packages")
   REQUIRE(metadata_row->installonly);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that real installed installonly packages keep the backend installonly flag.
-// -----------------------------------------------------------------------------
 TEST_CASE("Backend marks real installed installonly packages")
 {
   reset_backend_globals();
@@ -406,9 +364,6 @@ TEST_CASE("Backend marks real installed installonly packages")
   REQUIRE(exact_row->installonly);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version browse rows are exact package versions without duplicate NEVRAs.
-// -----------------------------------------------------------------------------
 TEST_CASE("All-version browse results keep one row per exact NEVRA")
 {
   reset_backend_globals();
@@ -424,9 +379,7 @@ TEST_CASE("All-version browse results keep one row per exact NEVRA")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the compact newest-NEVRA lookup selects the same candidates as the full row lookup.
-// -----------------------------------------------------------------------------
+// The compact NEVRA lookup must agree with the full row lookup used by latest-only queries.
 TEST_CASE("All-version browse marks the same newest available candidates as the full row lookup")
 {
   reset_backend_globals();
@@ -453,9 +406,6 @@ TEST_CASE("All-version browse marks the same newest available candidates as the 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version browse keeps installed packages visible by exact package ID.
-// -----------------------------------------------------------------------------
 TEST_CASE("All-version browse results include every installed NEVRA")
 {
   reset_backend_globals();
@@ -473,9 +423,6 @@ TEST_CASE("All-version browse results include every installed NEVRA")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version searches return exact package versions without duplicate NEVRAs.
-// -----------------------------------------------------------------------------
 TEST_CASE("All-version search results keep one row per exact NEVRA")
 {
   reset_backend_globals();
