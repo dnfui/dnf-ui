@@ -4,9 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-// -----------------------------------------------------------------------------
-// Read the memory fields from a procfs-style status snapshot.
-// -----------------------------------------------------------------------------
+// Convert the procfs memory counters from KiB to bytes.
 TEST_CASE("Resource monitor parses resident and peak memory", "[resources]")
 {
   const std::string status =
@@ -21,9 +19,7 @@ TEST_CASE("Resource monitor parses resident and peak memory", "[resources]")
   REQUIRE(sample.shared_bytes == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Reject incomplete and invalid memory fields without replacing the last sample.
-// -----------------------------------------------------------------------------
+// Incomplete or malformed memory readings must leave the previous sample intact.
 TEST_CASE("Resource monitor rejects incomplete memory snapshots", "[resources]")
 {
   ProcessMemorySample sample;
@@ -41,9 +37,7 @@ TEST_CASE("Resource monitor rejects incomplete memory snapshots", "[resources]")
   REQUIRE_FALSE(process_resources_parse_memory_status(overflow, sample));
 }
 
-// -----------------------------------------------------------------------------
 // CPU usage is normalized against the capacity of all logical processors.
-// -----------------------------------------------------------------------------
 TEST_CASE("Resource monitor calculates process CPU usage", "[resources]")
 {
   const ProcessCpuSample before { 500000000, 1000000 };
@@ -58,9 +52,6 @@ TEST_CASE("Resource monitor calculates process CPU usage", "[resources]")
   REQUIRE(process_resources_cpu_fraction(before, busy, 1) == Catch::Approx(1.0));
 }
 
-// -----------------------------------------------------------------------------
-// Read measurements on a live Linux system.
-// -----------------------------------------------------------------------------
 TEST_CASE("Resource monitor reads process counters", "[resources]")
 {
   ProcessMemorySample memory;
