@@ -142,9 +142,7 @@ history_task_data_free(gpointer data)
   delete task_data;
 }
 
-// -----------------------------------------------------------------------------
-// Setup shortcuts that are local to the transaction history window.
-// -----------------------------------------------------------------------------
+// Keep these shortcuts local to the history window.
 void
 history_setup_shortcuts(GtkWidget *window, GtkWidget *package_entry)
 {
@@ -181,10 +179,6 @@ history_setup_shortcuts(GtkWidget *window, GtkWidget *package_entry)
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), close_window);
 }
 
-// -----------------------------------------------------------------------------
-// Return the selected action filters from the checkbox menu.
-// When every action is checked, the backend can treat it as All actions.
-// -----------------------------------------------------------------------------
 std::set<TransactionHistoryAction>
 history_selected_actions(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -202,9 +196,6 @@ history_selected_actions(const std::shared_ptr<TransactionHistoryWindowState> &s
   return actions;
 }
 
-// -----------------------------------------------------------------------------
-// Show the current action filter choice on the compact menu button.
-// -----------------------------------------------------------------------------
 void
 history_update_action_menu_label(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -226,9 +217,6 @@ history_update_action_menu_label(const std::shared_ptr<TransactionHistoryWindowS
   }
 }
 
-// -----------------------------------------------------------------------------
-// Keep the All actions checkbox in sync with the individual action boxes.
-// -----------------------------------------------------------------------------
 void
 history_sync_all_actions_check(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -244,15 +232,13 @@ history_sync_all_actions_check(const std::shared_ptr<TransactionHistoryWindowSta
     }
   }
 
+  // Updating the summary checkbox must not trigger changes to the individual action filters.
   state->updating_action_checks = true;
   gtk_check_button_set_active(state->all_actions_check_button, all_selected);
   state->updating_action_checks = false;
   history_update_action_menu_label(state);
 }
 
-// -----------------------------------------------------------------------------
-// Select or clear every action checkbox from the All actions row.
-// -----------------------------------------------------------------------------
 void
 history_set_all_action_checks(const std::shared_ptr<TransactionHistoryWindowState> &state, bool active)
 {
@@ -260,6 +246,7 @@ history_set_all_action_checks(const std::shared_ptr<TransactionHistoryWindowStat
     return;
   }
 
+  // Update all checkboxes before synchronizing the summary checkbox and menu label.
   state->updating_action_checks = true;
   for (GtkCheckButton *check_button : state->action_check_buttons) {
     if (check_button) {
@@ -270,9 +257,6 @@ history_set_all_action_checks(const std::shared_ptr<TransactionHistoryWindowStat
   history_sync_all_actions_check(state);
 }
 
-// -----------------------------------------------------------------------------
-// Convert the selected result row to the backend history filter value.
-// -----------------------------------------------------------------------------
 TransactionHistoryResultFilter
 history_result_filter_from_index(guint result_index)
 {
@@ -287,9 +271,6 @@ history_result_filter_from_index(guint result_index)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the current history filter narrows the page load.
-// -----------------------------------------------------------------------------
 bool
 history_filter_is_active(const TransactionHistoryFilter &filter)
 {
@@ -298,28 +279,19 @@ history_filter_is_active(const TransactionHistoryFilter &filter)
       filter.result != TransactionHistoryResultFilter::ALL;
 }
 
-// -----------------------------------------------------------------------------
-// Return the first matching row offset for one history page.
-// -----------------------------------------------------------------------------
 TransactionHistoryCursor
 history_cursor_for_page(size_t page)
 {
   return TransactionHistoryCursor::for_page(page, kHistoryPackageRowsPerPage);
 }
 
-// -----------------------------------------------------------------------------
-// Return the one-based page number for a history cursor.
-// -----------------------------------------------------------------------------
 size_t
 history_page_for_cursor(TransactionHistoryCursor cursor)
 {
   return cursor.page(kHistoryPackageRowsPerPage);
 }
 
-// -----------------------------------------------------------------------------
-// Read the requested page without using GTK's int conversion path.
-// Very large typed values are clamped instead of rolling over.
-// -----------------------------------------------------------------------------
+// Avoid GTK's int conversion so large page numbers can be clamped without overflowing.
 size_t
 history_requested_page_from_spin_button(GtkSpinButton *spin_button)
 {
@@ -340,9 +312,6 @@ history_requested_page_from_spin_button(GtkSpinButton *spin_button)
   return static_cast<size_t>(requested_page);
 }
 
-// -----------------------------------------------------------------------------
-// Read the active history filters from the window controls.
-// -----------------------------------------------------------------------------
 HistoryFilters
 history_current_filters(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
@@ -358,6 +327,7 @@ history_current_filters(const std::shared_ptr<TransactionHistoryWindowState> &st
   filters.backend.detail_text =
       history_trim_filter_text(state->text_entry ? gtk_editable_get_text(GTK_EDITABLE(state->text_entry)) : "");
   filters.backend.actions = history_selected_actions(state);
+  // All checked means no action restriction. None checked must match no actions, not all actions.
   filters.backend.action_filter_enabled = filters.backend.actions.size() != kHistoryActionFilterValues.size();
   filters.backend.result =
       history_result_filter_from_index(state->result_dropdown ? gtk_drop_down_get_selected(state->result_dropdown) : 0);
@@ -373,9 +343,6 @@ history_current_filters(const std::shared_ptr<TransactionHistoryWindowState> &st
   return filters;
 }
 
-// -----------------------------------------------------------------------------
-// Format one transaction timestamp for display.
-// -----------------------------------------------------------------------------
 std::string
 history_time_text(int64_t timestamp)
 {
@@ -395,9 +362,6 @@ history_time_text(int64_t timestamp)
   return buffer;
 }
 
-// -----------------------------------------------------------------------------
-// Return the CSS class used for one history action.
-// -----------------------------------------------------------------------------
 const char *
 history_action_css_class(TransactionHistoryAction action)
 {

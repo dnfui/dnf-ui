@@ -11,9 +11,6 @@
 #include <ctime>
 #include <limits>
 
-// -----------------------------------------------------------------------------
-// Remove simple ASCII whitespace from both ends of a filter field.
-// -----------------------------------------------------------------------------
 std::string
 history_trim_filter_text(const char *text)
 {
@@ -33,14 +30,12 @@ history_trim_filter_text(const char *text)
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Parse a local date filter in YYYY-MM-DD format.
-// -----------------------------------------------------------------------------
 bool
 history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp, std::string &error)
 {
   std::string value = history_trim_filter_text(text);
   if (value.empty()) {
+    // An empty field leaves that end of the date range open.
     timestamp = end_of_day ? std::numeric_limits<int64_t>::max() : 0;
     return true;
   }
@@ -76,8 +71,10 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
   local.tm_hour = end_of_day ? 23 : 0;
   local.tm_min = end_of_day ? 59 : 0;
   local.tm_sec = end_of_day ? 59 : 0;
+  // Let mktime determine daylight saving time for the requested local date.
   local.tm_isdst = -1;
 
+  // mktime normalizes invalid dates, so check that the resulting date still matches the input.
   std::time_t parsed = std::mktime(&local);
   if (parsed == static_cast<std::time_t>(-1) || local.tm_year != year - 1900 || local.tm_mon != month - 1 ||
       local.tm_mday != day) {
@@ -91,9 +88,6 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Parse both date bounds and check that the selected range is valid.
-// -----------------------------------------------------------------------------
 bool
 history_parse_date_range(const char *from_text, const char *to_text, int64_t &from, int64_t &to, std::string &error)
 {
