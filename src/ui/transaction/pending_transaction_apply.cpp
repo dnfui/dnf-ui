@@ -622,7 +622,7 @@ start_apply_transaction(MainWindowUiState *widgets)
   widgets->transaction_state.preview_transaction_path.clear();
   size_t pending_count = widgets->transaction_state.preview_upgrade_all ? 0 : widgets->transaction_state.actions.size();
   td->progress_window = transaction_progress_create_window(widgets, pending_count, td->offline);
-  // The worker still needs the progress state if the user closes the progress window.
+  // The worker still needs the progress state if the GTK window is destroyed before Apply finishes.
   transaction_progress_retain(td->progress_window);
 
   transaction_progress_append(td->progress_window, _("Queued transaction request."));

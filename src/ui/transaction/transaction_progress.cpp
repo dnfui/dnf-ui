@@ -14,21 +14,9 @@
 #include <sstream>
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Transaction progress popup state
-// -----------------------------------------------------------------------------
-// The GTK widgets inside this state still belong to the main thread.
-// The state object itself can outlive the window for a short time.
-//
-// Ownership rules:
-//   - The newly created progress window starts with one reference for the live window.
-//   - The apply task keeps one reference while background work may still report progress.
-//   - Each queued main-loop progress callback keeps one temporary reference until it runs.
-//
-// Any new queued callback or long-lived background handoff of this pointer must
-// retain it before the handoff and release it after that work is done so delayed
-// callbacks never read freed state.
-// -----------------------------------------------------------------------------
+// The window owns the initial reference. The Apply task and each queued progress update own separate references.
+// The state can outlive the window, but its GTK widgets may only be accessed on the main thread.
+// Retaining the state does not keep the GTK widgets alive.
 struct TransactionProgressWindow {
   std::atomic<unsigned> ref_count { 1 };
   GtkWindow *window = nullptr;
@@ -52,9 +40,6 @@ struct ProgressUpdateData {
   TransactionApplyProgress update;
 };
 
-// -----------------------------------------------------------------------------
-// Free data owned by one queued progress message.
-// -----------------------------------------------------------------------------
 static void
 progress_append_data_free(gpointer user_data)
 {
@@ -67,9 +52,6 @@ progress_append_data_free(gpointer user_data)
   delete data;
 }
 
-// -----------------------------------------------------------------------------
-// Free data owned by one queued progress update.
-// -----------------------------------------------------------------------------
 static void
 progress_update_data_free(gpointer user_data)
 {
@@ -82,9 +64,6 @@ progress_update_data_free(gpointer user_data)
   delete data;
 }
 
-// -----------------------------------------------------------------------------
-// Append one progress line from the GTK main thread.
-// -----------------------------------------------------------------------------
 static void
 append_progress_line_on_main(TransactionProgressWindow *progress, const char *message)
 {
@@ -92,6 +71,7 @@ append_progress_line_on_main(TransactionProgressWindow *progress, const char *me
     return;
   }
 
+  // Keep late messages in the log without replacing the final transaction status.
   if (!progress->finished) {
     gtk_label_set_text(progress->stage_label, message);
   }
@@ -102,15 +82,12 @@ append_progress_line_on_main(TransactionProgressWindow *progress, const char *me
   gtk_text_buffer_insert(progress->buffer, &end, "\n", 1);
 
   gtk_text_buffer_get_end_iter(progress->buffer, &end);
+  // Scroll to a mark so GTK can find the end after laying out the newly appended text.
   GtkTextMark *mark = gtk_text_buffer_create_mark(progress->buffer, nullptr, &end, FALSE);
   gtk_text_view_scroll_mark_onscreen(progress->view, mark);
   gtk_text_buffer_delete_mark(progress->buffer, mark);
 }
 
-// -----------------------------------------------------------------------------
-// Retain one reference to the progress window state so queued main loop work
-// can safely keep using it after the caller returns.
-// -----------------------------------------------------------------------------
 TransactionProgressWindow *
 transaction_progress_retain(TransactionProgressWindow *progress)
 {
@@ -122,9 +99,6 @@ transaction_progress_retain(TransactionProgressWindow *progress)
   return progress;
 }
 
-// -----------------------------------------------------------------------------
-// Release one reference to the progress window state and delete it after the last owner is done with it.
-// -----------------------------------------------------------------------------
 void
 transaction_progress_release(TransactionProgressWindow *progress)
 {
@@ -137,9 +111,6 @@ transaction_progress_release(TransactionProgressWindow *progress)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Build the transaction popup used for streaming package install output
-// -----------------------------------------------------------------------------
 TransactionProgressWindow *
 transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_count, bool offline)
 {
@@ -173,6 +144,7 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
   if (offline) {
     title_text = _("Preparing changes for reboot");
   } else if (pending_count == 0) {
+    // Upgrade All has no count of manually marked packages.
     title_text = _("Applying package transaction");
   } else {
     title_text = dnfui_i18n_format_count(
@@ -251,6 +223,7 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
                        return;
                      }
 
+                     // Queued updates can outlive the window. Clear widget pointers before releasing its reference.
                      progress->window = nullptr;
                      progress->stage_label = nullptr;
                      progress->buffer = nullptr;
@@ -267,10 +240,7 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
   return progress;
 }
 
-// -----------------------------------------------------------------------------
-// Queue one progress line onto the GTK main loop. The caller may be a worker
-// thread, but GTK widgets must only be touched by the main thread.
-// -----------------------------------------------------------------------------
+// Copy the message and retain the state before passing work from the daemon callback to the main thread.
 static void
 append_transaction_progress_line(TransactionProgressWindow *progress, const std::string &message)
 {
@@ -300,9 +270,6 @@ append_transaction_progress_line(TransactionProgressWindow *progress, const std:
       progress_append_data_free);
 }
 
-// -----------------------------------------------------------------------------
-// Split a message into lines and queue each line for the GTK main thread.
-// -----------------------------------------------------------------------------
 void
 transaction_progress_append(TransactionProgressWindow *progress, const std::string &message)
 {
@@ -320,9 +287,6 @@ transaction_progress_append(TransactionProgressWindow *progress, const std::stri
   }
 }
 
-// -----------------------------------------------------------------------------
-// Queue one numeric progress update onto the GTK main thread.
-// -----------------------------------------------------------------------------
 void
 transaction_progress_update(TransactionProgressWindow *progress, const TransactionApplyProgress &update)
 {
@@ -341,6 +305,7 @@ transaction_progress_update(TransactionProgressWindow *progress, const Transacti
         auto *data = static_cast<ProgressUpdateData *>(user_data);
         TransactionProgressWindow *progress = data ? data->progress : nullptr;
 
+        // A delayed update must not overwrite the final progress display or touch a destroyed widget.
         if (!progress || !progress->progress_bar || progress->finished) {
           return G_SOURCE_REMOVE;
         }
@@ -362,9 +327,6 @@ transaction_progress_update(TransactionProgressWindow *progress, const Transacti
       progress_update_data_free);
 }
 
-// -----------------------------------------------------------------------------
-// Mark the popup finished. After this the user may close it.
-// -----------------------------------------------------------------------------
 void
 transaction_progress_finish(TransactionProgressWindow *progress, bool success, const std::string &summary)
 {
@@ -372,6 +334,7 @@ transaction_progress_finish(TransactionProgressWindow *progress, bool success, c
     return;
   }
 
+  // Append the summary before setting the final status, which later progress messages must not replace.
   if (!summary.empty()) {
     transaction_progress_append(progress, summary);
   }
