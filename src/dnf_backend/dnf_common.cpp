@@ -1,9 +1,6 @@
 // -----------------------------------------------------------------------------
 // src/dnf_backend/dnf_common.cpp
-// Shared libdnf5 backend model conversion helpers
-//
-// This file contains small conversions that are used across the backend implementation.
-// Keeping them separate avoids making query, details, and transaction files depend on each other's private helpers.
+// Shared libdnf5 conversions, independent of the query, details and state implementations.
 // -----------------------------------------------------------------------------
 #include "dnf_backend/dnf_internal.hpp"
 
@@ -18,9 +15,7 @@
 
 namespace dnf_backend_internal {
 
-// -----------------------------------------------------------------------------
-// Translate libdnf5 install reasons into the backend-owned row model.
-// -----------------------------------------------------------------------------
+// Keep libdnf5 install reason values out of the application-facing package model.
 static PackageInstallReason
 package_install_reason_from_libdnf(libdnf5::transaction::TransactionItemReason reason)
 {
@@ -43,11 +38,6 @@ package_install_reason_from_libdnf(libdnf5::transaction::TransactionItemReason r
   }
 }
 
-// -----------------------------------------------------------------------------
-// Convert a libdnf5 package object into the backend-owned presentation row used
-// by controllers and GTK views. This is the only place where libdnf install
-// reasons are translated into PackageInstallReason values.
-// -----------------------------------------------------------------------------
 PackageRow
 make_package_row(const libdnf5::rpm::Package &pkg, PackageRepoCandidateRelation repo_candidate_relation)
 {
@@ -61,6 +51,7 @@ make_package_row(const libdnf5::rpm::Package &pkg, PackageRepoCandidateRelation 
   row.repo = pkg.get_repo_id();
   row.summary = pkg.get_summary();
   row.install_size = pkg.get_install_size();
+  // Install reasons describe installed packages, not available candidates.
   if (pkg.is_installed()) {
     row.install_reason = package_install_reason_from_libdnf(pkg.get_reason());
   }
@@ -73,9 +64,6 @@ make_package_row(const libdnf5::rpm::Package &pkg, PackageRepoCandidateRelation 
   return row;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a package query task has been cancelled by the UI worker that owns the provided cancellable.
-// -----------------------------------------------------------------------------
 bool
 package_query_cancelled(GCancellable *cancellable)
 {
@@ -86,6 +74,7 @@ package_query_cancelled(GCancellable *cancellable)
 
 namespace {
 
+// Adapt existing strings to the getters expected by libdnf5's EVR comparison.
 struct TextEvr {
   const std::string &epoch;
   const std::string &version;
@@ -109,9 +98,6 @@ struct TextEvr {
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Convert one backend-owned install reason to stable UI text.
-// -----------------------------------------------------------------------------
 std::string
 dnf_backend_install_reason_to_string(PackageInstallReason reason)
 {
@@ -134,24 +120,19 @@ dnf_backend_install_reason_to_string(PackageInstallReason reason)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Compare two RPM epoch and version groups using the same rules as DNF.
-// -----------------------------------------------------------------------------
 int
 dnf_backend_compare_epoch_version_text(const std::string &left_epoch,
                                        const std::string &left_version,
                                        const std::string &right_epoch,
                                        const std::string &right_version)
 {
+  // Leave release empty on both sides so this comparison considers only epoch and version.
   static const std::string empty_release;
   TextEvr left { left_epoch, left_version, empty_release };
   TextEvr right { right_epoch, right_version, empty_release };
   return libdnf5::rpm::evrcmp(left, right);
 }
 
-// -----------------------------------------------------------------------------
-// Compare two RPM version strings using the same segment rules as DNF.
-// -----------------------------------------------------------------------------
 int
 dnf_backend_compare_rpm_version_text(const std::string &left, const std::string &right)
 {

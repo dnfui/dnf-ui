@@ -46,16 +46,11 @@ struct AvailableViewRows {
 
 using AvailableRowsProvider = std::function<std::map<std::string, PackageRow>(GCancellable *)>;
 
-// -----------------------------------------------------------------------------
-// Convert one libdnf5 package object to the backend-owned presentation row.
-// -----------------------------------------------------------------------------
+// Copy package data into a plain value for use outside the libdnf5 Base lock.
 PackageRow
 make_package_row(const libdnf5::rpm::Package &pkg,
                  PackageRepoCandidateRelation repo_candidate_relation = PackageRepoCandidateRelation::UNKNOWN);
 
-// -----------------------------------------------------------------------------
-// Return true when the active package query task was cancelled by the UI.
-// -----------------------------------------------------------------------------
 bool package_query_cancelled(GCancellable *cancellable);
 
 // -----------------------------------------------------------------------------
