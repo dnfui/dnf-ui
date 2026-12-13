@@ -8,9 +8,6 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Verify that only still-needed repository changes are sent to dnf5daemon.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository apply plan skips states that already match")
 {
   std::vector<RepositoryInfo> repositories {
@@ -27,9 +24,7 @@ TEST_CASE("Repository apply plan skips states that already match")
   REQUIRE(plan.disable_ids == std::vector<std::string> { "testing" });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a disappeared staged repository stops the write before it starts.
-// -----------------------------------------------------------------------------
+// A repository may disappear between staging changes and Apply. Reject the plan before any write.
 TEST_CASE("Repository apply plan rejects disappeared staged repositories")
 {
   std::vector<RepositoryInfo> repositories {
@@ -44,9 +39,6 @@ TEST_CASE("Repository apply plan rejects disappeared staged repositories")
   REQUIRE(plan.disable_ids.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify final daemon state checks both enabled and disabled requests.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository apply final state verification checks requested states")
 {
   std::vector<RepositoryInfo> repositories {
@@ -64,9 +56,6 @@ TEST_CASE("Repository apply final state verification checks requested states")
       repositories, std::vector<std::string> { "missing" }, std::vector<std::string> {}));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that BaseManager rebuild outcomes remain distinct.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository apply backend sync classification preserves Base state")
 {
   REQUIRE(repository_apply_backend_sync_result(BaseRepoState::LIVE_METADATA) ==
@@ -77,11 +66,10 @@ TEST_CASE("Repository apply backend sync classification preserves Base state")
           RepositoryBackendSyncResult::INSTALLED_ONLY);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon write outcome remains separate from later checks.
-// -----------------------------------------------------------------------------
+// Classify the reported writes independently of final state verification.
 TEST_CASE("Repository apply write outcome keeps partial writes distinct")
 {
+  // Ignore success flags for operations that were never attempted.
   RepositoryWriteResult not_attempted;
   not_attempted.enable_succeeded = false;
   not_attempted.disable_succeeded = false;

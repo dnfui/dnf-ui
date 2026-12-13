@@ -8,9 +8,6 @@
 
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Confirm success feedback distinguishes the available backend states.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository Apply feedback describes successful writes", "[repository-apply]")
 {
   RepositoryApplyResult result;
@@ -57,9 +54,7 @@ TEST_CASE("Repository Apply feedback describes successful writes", "[repository-
   }
 }
 
-// -----------------------------------------------------------------------------
-// Confirm matching repository state still reports backend rebuild results.
-// -----------------------------------------------------------------------------
+// Even when no write is needed, the local backend may need rebuilding to reflect the daemon state.
 TEST_CASE("Repository Apply feedback describes changes already applied", "[repository-apply]")
 {
   RepositoryApplyResult result;
@@ -107,9 +102,7 @@ TEST_CASE("Repository Apply feedback describes changes already applied", "[repos
   }
 }
 
-// -----------------------------------------------------------------------------
-// Confirm failed and partial writes cannot be reported as complete.
-// -----------------------------------------------------------------------------
+// Successful package data refresh does not turn a failed or partial write into a successful Apply.
 TEST_CASE("Repository Apply feedback preserves incomplete write status", "[repository-apply]")
 {
   RepositoryApplyResult result;
@@ -135,6 +128,7 @@ TEST_CASE("Repository Apply feedback preserves incomplete write status", "[repos
             _("Some repository changes were applied, but final state could not be verified."));
   }
 
+  // Even a matching final repository state does not erase the partial write outcome.
   SECTION("partial write with verified state")
   {
     result.write_outcome = RepositoryWriteOutcome::PARTIAL;
@@ -163,9 +157,7 @@ TEST_CASE("Repository Apply feedback preserves incomplete write status", "[repos
   REQUIRE(std::string(repository_view_main_status_color_for_result(result)) == "red");
 }
 
-// -----------------------------------------------------------------------------
-// Confirm that successful D-Bus writes need verified final repository state.
-// -----------------------------------------------------------------------------
+// The main window must not report success until the requested repository state is verified.
 TEST_CASE("Repository Apply feedback distinguishes verification failures", "[repository-apply]")
 {
   RepositoryApplyResult result;
