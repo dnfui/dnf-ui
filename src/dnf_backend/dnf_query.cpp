@@ -640,9 +640,6 @@ visible_rows_from_available_view(AvailableViewRows available_rows,
 
 using namespace dnf_backend_internal;
 
-// -----------------------------------------------------------------------------
-// Search merged repo and installed-only package rows and stop early when the task cancellable is set.
-// -----------------------------------------------------------------------------
 std::vector<PackageRow>
 dnf_backend_search_package_rows_interruptible(const std::string &pattern,
                                               const DnfBackendSearchOptions &search_options,
@@ -657,6 +654,7 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
     try {
       std::optional<TemporaryBaseRead> filelists_read;
       std::optional<BaseRead> normal_read;
+      // File searches need file lists that ordinary package queries do not load.
       if (search_options.mode == DnfBackendSearchMode::FILES) {
         filelists_read.emplace(BaseManager::instance().acquire_filelists_read(cancellable));
       } else {
@@ -665,9 +663,7 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
       libdnf5::Base &base = filelists_read ? *filelists_read->base : normal_read->base;
       repo_state = filelists_read ? filelists_read->repo_state : normal_read->repo_state;
       const bool repo_metadata_available = repo_state != BaseRepoState::INSTALLED_ONLY;
-      // The shared installed snapshot must contain every installed package, not
-      // only the rows that matched this search.
-      // The UI uses it later for package status, action buttons, and pending action handling.
+      // Package status, action buttons and pending actions need the full installed snapshot, not search matches.
       const DnfBackendSearchOptions snapshot_search_options {};
       installed_snapshot = collect_installed_rows(base, cancellable, snapshot_search_options);
       if (package_query_cancelled(cancellable)) {
@@ -698,9 +694,7 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
           return {};
         }
 
-        // This scan is only for installed rows that match the search term.
-        // Those rows can still appear in the visible search result when no repo candidate
-        // is shown for the same package name and architecture.
+        // Include matching installed packages even when no repository candidate matches the search.
         InstalledQueryResult filtered_installed =
             collect_installed_rows(base, cancellable, search_options, &pattern, matching_nevras);
         if (package_query_cancelled(cancellable)) {
@@ -738,16 +732,9 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Query installed packages via libdnf5 and return structured rows in one pass.
-// The exact-NEVRA cache is updated only after a complete uncancelled scan.
-// A cancelled worker cannot publish a partial installed snapshot.
-//
-// Thread-safety:
-//   The Base read lock and g_installed_mutex must never be held at the same time.
-//   Rows are collected while the Base lock is held, then the lock is
-//   released before publish_installed_snapshot acquires g_installed_mutex.
-// -----------------------------------------------------------------------------
+// Publish only complete, uncancelled installed scans.
+// Release the Base read lock before publishing, which acquires g_installed_mutex.
+// Never hold both locks at the same time.
 static std::vector<PackageRow>
 get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneeded_only)
 {
@@ -766,9 +753,7 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
 
       annotate_installed_result_with_exact_available_nevras_best_effort(base, installed, cancellable);
 
-      // Installed listing is allowed to work from the local rpmdb alone.
-      // Repo annotation adds upgrade and local-only status when repo metadata
-      // is available, but it must not make the installed list fail.
+      // Repository annotation is optional so installed packages remain visible when metadata is unavailable.
       if (read.repo_state != BaseRepoState::INSTALLED_ONLY) {
         annotate_installed_rows_with_repo_candidates_best_effort(
             installed.rows, cancellable, [&base, &installed](GCancellable *annotation_cancellable) {
@@ -782,6 +767,7 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
       refresh_installed_row_lookup(installed);
       protected_names = collect_self_protected_package_names(base);
 
+      // Use libdnf5's unneeded classification without altering the full installed snapshot.
       if (unneeded_only) {
         libdnf5::rpm::PackageQuery unneeded(base);
         unneeded.filter_installed();
@@ -822,29 +808,18 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
   return visible_rows;
 }
 
-// -----------------------------------------------------------------------------
-// List all installed packages.
-// -----------------------------------------------------------------------------
 std::vector<PackageRow>
 dnf_backend_get_installed_package_rows_interruptible(GCancellable *cancellable)
 {
   return get_installed_package_rows_interruptible(cancellable, false);
 }
 
-// -----------------------------------------------------------------------------
-// List installed packages that libdnf5 considers unneeded.
-// -----------------------------------------------------------------------------
 std::vector<PackageRow>
 dnf_backend_get_unneeded_package_rows_interruptible(GCancellable *cancellable)
 {
   return get_installed_package_rows_interruptible(cancellable, true);
 }
 
-// -----------------------------------------------------------------------------
-// Query the combined browse view via libdnf5.
-// The returned rows include the newest available candidate for each package stream.
-// Installed RPMs missing from enabled repositories are included as local-only rows.
-// -----------------------------------------------------------------------------
 std::vector<PackageRow>
 dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions &search_options,
                                                   GCancellable *cancellable)
@@ -858,8 +833,7 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
       libdnf5::Base &base = read.base;
       const bool repo_metadata_available = read.repo_state != BaseRepoState::INSTALLED_ONLY;
 
-      // Browse uses the full installed set because installed-only packages must
-      // still be visible even when no enabled repo contains them.
+      // Include installed packages even when no enabled repository contains them.
       installed = collect_installed_rows(base, cancellable, search_options);
       if (package_query_cancelled(cancellable)) {
         return {};
@@ -895,9 +869,6 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Preserve requested identities even when the repository metadata has disappeared.
-// -----------------------------------------------------------------------------
 std::vector<PackageRow>
 dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                      GCancellable *cancellable,
@@ -909,6 +880,7 @@ dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::stri
     return {};
   }
 
+  // Create identity-only rows first so unavailable metadata cannot hide requested packages.
   for (const auto &nevra : nevras) {
     if (package_query_cancelled(cancellable)) {
       return {};
@@ -976,11 +948,7 @@ dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::stri
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Return available package metadata for exact daemon-selected NEVRAs.
-// The caller has already decided which packages are upgrade targets.
-// This helper only adds metadata for those exact package IDs.
-// -----------------------------------------------------------------------------
+// The daemon determines upgrade targets. Only enrich those exact identities with repository metadata.
 std::vector<PackageRow>
 dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                    GCancellable *cancellable)
@@ -1025,10 +993,7 @@ dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::ve
   return rows;
 }
 
-// -----------------------------------------------------------------------------
-// Check repository copies of installed packages named by daemon upgrade targets.
-// Preserve the installed snapshot so a later local refresh can detect package changes.
-// -----------------------------------------------------------------------------
+// Update reinstall availability without replacing installed identities so a later local refresh can detect changes.
 void
 dnf_backend_refresh_reinstall_availability_interruptible(const std::vector<std::string> &package_names,
                                                          GCancellable *cancellable)

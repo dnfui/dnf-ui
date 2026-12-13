@@ -335,47 +335,30 @@ bool dnf_backend_is_self_protected_package_name(const std::string &name);
 // -----------------------------------------------------------------------------
 bool dnf_backend_is_self_protected_transaction_spec(const std::string &spec);
 
-// -----------------------------------------------------------------------------
-// Query all installed packages through the shared Base, with installed-only fallback when repository metadata is
-// unavailable. Repo relation is added only as an optional extra when possible.
-// -----------------------------------------------------------------------------
+// List installed packages even without repository metadata. Candidate annotation is optional.
 std::vector<PackageRow> dnf_backend_get_installed_package_rows_interruptible(GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// List installed packages no longer required by user-installed packages.
-// This is a read-only query, not an autoremove transaction.
-// -----------------------------------------------------------------------------
+// Read libdnf5's unneeded package list without performing an autoremove transaction.
 std::vector<PackageRow> dnf_backend_get_unneeded_package_rows_interruptible(GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Query the merged browse view shown by "List Packages".
-// -----------------------------------------------------------------------------
+// Merge repository and installed rows, honoring the requested latest-only or exact-version view.
 std::vector<PackageRow> dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions &search_options,
                                                                           GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Load metadata for exact package identities, keeping identities without metadata visible.
-// -----------------------------------------------------------------------------
+// Preserve requested identities without metadata and set metadata_missing if any could not be loaded.
 std::vector<PackageRow> dnf_backend_get_package_rows_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                              GCancellable *cancellable,
                                                                              bool &metadata_missing);
-// -----------------------------------------------------------------------------
-// Return available package metadata for exact daemon-selected NEVRAs.
-// This does not decide which packages are upgrades.
-// -----------------------------------------------------------------------------
+// Enrich exact daemon-selected NEVRAs without choosing or substituting upgrade targets.
 std::vector<PackageRow>
 dnf_backend_get_available_package_metadata_by_nevras_interruptible(const std::vector<std::string> &nevras,
                                                                    GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Refresh exact reinstall availability for installed packages named by daemon upgrade targets.
-// -----------------------------------------------------------------------------
+// Refresh reinstall availability for the given names without replacing the installed snapshot.
 void dnf_backend_refresh_reinstall_availability_interruptible(const std::vector<std::string> &package_names,
                                                               GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Search the merged browse view using one request-local option snapshot.
-// -----------------------------------------------------------------------------
+// Search using request-local options. Publish the full installed snapshot, not just matching rows.
 std::vector<PackageRow> dnf_backend_search_package_rows_interruptible(const std::string &pattern,
                                                                       const DnfBackendSearchOptions &search_options,
                                                                       GCancellable *cancellable,
