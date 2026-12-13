@@ -12,9 +12,6 @@
 #include "ui/common/ui_helpers.hpp"
 #include "ui/common/widgets.hpp"
 
-// -----------------------------------------------------------------------------
-// Add one transaction action to the package context menu.
-// -----------------------------------------------------------------------------
 static void
 append_context_menu_action(GtkBox *box,
                            const char *label,
@@ -33,9 +30,6 @@ append_context_menu_action(GtkBox *box,
   gtk_box_append(box, button);
 }
 
-// -----------------------------------------------------------------------------
-// Return the icon for the install-side context-menu action.
-// -----------------------------------------------------------------------------
 static const char *
 install_context_menu_icon(const PendingTransactionSelectionActions &actions)
 {
@@ -54,9 +48,6 @@ install_context_menu_icon(const PendingTransactionSelectionActions &actions)
   return "list-add-symbolic";
 }
 
-// -----------------------------------------------------------------------------
-// Show right-click actions for one package table row.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_show_context_menu(GtkWidget *anchor,
                                       MainWindowUiState *widgets,
@@ -83,6 +74,7 @@ pending_transaction_show_context_menu(GtkWidget *anchor,
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
   gtk_popover_set_child(GTK_POPOVER(popover), box);
 
+  // Use the same action rules as the main buttons, including self-protection and unmarking in Pending.
   PendingTransactionSelectionActions actions =
       pending_transaction_actions_for_selection(row.row,
                                                 row.upgrade_target(),
@@ -90,14 +82,11 @@ pending_transaction_show_context_menu(GtkWidget *anchor,
                                                 widgets->query_state.displayed_query,
                                                 widgets->transaction_state.actions);
 
-  // Match the main action buttons: install and upgrade use the available row,
-  // while remove and reinstall use the installed row.
-  // Keep the running app visible in the table, but block context-menu actions
-  // that would modify the package currently owning this executable.
   const char *install_label = pending_transaction_install_action_label(actions);
   const char *remove_label = actions.remove_is_pending ? _("Unmark Removal") : _("Mark for Removal");
   const char *reinstall_label = actions.reinstall_is_pending ? _("Unmark Reinstall") : _("Mark for Reinstall");
 
+  // Reuse the main button handlers so context-menu actions go through the same checks before changing marks.
   append_context_menu_action(GTK_BOX(box),
                              install_label,
                              install_context_menu_icon(actions),
@@ -136,6 +125,7 @@ pending_transaction_show_context_menu(GtkWidget *anchor,
                              }),
                              widgets);
 
+  // The menu is created for this invocation. Unparent it when closed rather than keep it attached to a reused cell.
   g_signal_connect(popover,
                    "closed",
                    G_CALLBACK(+[](GtkPopover *popover, gpointer) { gtk_widget_unparent(GTK_WIDGET(popover)); }),

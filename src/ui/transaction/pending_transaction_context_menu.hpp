@@ -11,9 +11,8 @@
 
 struct MainWindowUiState;
 
-// -----------------------------------------------------------------------------
-// Show the package table context menu for one row.
-// -----------------------------------------------------------------------------
+// Select row before calling this function because the action handlers operate on the current table selection.
+// The coordinates are relative to anchor.
 void pending_transaction_show_context_menu(GtkWidget *anchor,
                                            MainWindowUiState *widgets,
                                            const PackageTableRow &row,

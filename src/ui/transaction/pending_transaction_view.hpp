@@ -13,24 +13,14 @@
 struct MainWindowUiState;
 struct PendingTransactionSelectionActions;
 
-// -----------------------------------------------------------------------------
-// Keep the Pending table and footer synchronized with the current pending actions.
-// -----------------------------------------------------------------------------
+// Update the footer in every view. In Pending, remove unmarked rows without fetching metadata again.
 void pending_transaction_refresh_pending_view(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Update the Pending button without replacing an active Stop label.
-// -----------------------------------------------------------------------------
+// Leave the Stop label untouched during a Pending list request.
 void pending_transaction_update_pending_indicator(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Update the pending count and footer without changing the table.
-// -----------------------------------------------------------------------------
+// Update labels only, without changing the package table or control sensitivity.
 void pending_transaction_update_footer(MainWindowUiState *widgets);
-// -----------------------------------------------------------------------------
-// Return the label for marking or unmarking an install-side action.
-// -----------------------------------------------------------------------------
+// Use the same install, upgrade and downgrade labels in the toolbar and context menu.
 const char *pending_transaction_install_action_label(const PendingTransactionSelectionActions &actions);
-// -----------------------------------------------------------------------------
-// Update the selected package action labels from one resolved action state.
-// -----------------------------------------------------------------------------
+// Update labels and icons only. Control sensitivity is handled by window action availability.
 void pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
                                                  const PendingTransactionSelectionActions &actions);

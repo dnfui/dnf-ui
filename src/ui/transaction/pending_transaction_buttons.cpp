@@ -9,9 +9,6 @@
 #include "ui/common/widgets.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
 
-// -----------------------------------------------------------------------------
-// Return the label for marking or unmarking an install-side action.
-// -----------------------------------------------------------------------------
 const char *
 pending_transaction_install_action_label(const PendingTransactionSelectionActions &actions)
 {
@@ -24,16 +21,13 @@ pending_transaction_install_action_label(const PendingTransactionSelectionAction
   return actions.install_is_pending ? _("Unmark Install") : _("Mark for Install");
 }
 
-// -----------------------------------------------------------------------------
-// Render the labels and icons from the resolved action state.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
                                             const PendingTransactionSelectionActions &actions)
 {
   const char *install_label = pending_transaction_install_action_label(actions);
 
-  // Show only one unmark action, with install taking priority over reinstall and removal.
+  // Show only one Unmark label. Install, upgrade and downgrade take priority, followed by reinstall and removal.
   const bool reinstall_pending = !actions.install_is_pending && actions.reinstall_is_pending;
   const bool remove_pending = !actions.install_is_pending && !reinstall_pending && actions.remove_is_pending;
 
@@ -51,9 +45,6 @@ pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show the number of marked actions unless Pending is loading.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_update_pending_indicator(MainWindowUiState *widgets)
 {
@@ -61,6 +52,7 @@ pending_transaction_update_pending_indicator(MainWindowUiState *widgets)
     return;
   }
 
+  // Leave the Stop label in place while the Pending list is loading.
   if (widgets->query_state.active_request.cancellable &&
       widgets->query_state.active_request.kind == PackageListRequestKind::LIST_PENDING) {
     return;
@@ -74,9 +66,6 @@ pending_transaction_update_pending_indicator(MainWindowUiState *widgets)
   ui_helpers_set_icon_button(widgets->query.list_pending_button, "view-list-symbolic", label.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Show the current pending count and preview progress in the footer.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_update_footer(MainWindowUiState *widgets)
 {
