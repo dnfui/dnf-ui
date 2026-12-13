@@ -34,6 +34,7 @@ struct RepositoryApplyFixture {
   std::string list_error;
   std::string rebuild_error;
   unsigned int list_calls = 0;
+  // Record call order so tests can detect skipped or misplaced workflow steps.
   std::vector<std::string> calls;
   std::vector<std::string> written_enable_ids;
   std::vector<std::string> written_disable_ids;
@@ -74,15 +75,14 @@ struct RepositoryApplyFixture {
 
   RepositoryApplyResult run()
   {
+    // Fedora already matches the request. Updates and Testing need changes in the default fixture.
     return repository_apply_run({ "fedora", "updates" }, { "testing" }, dependencies());
   }
 };
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// A failed initial read must not write repositories or discard pending choices.
-// -----------------------------------------------------------------------------
+// Without a fresh repository list, leave pending choices available for retry.
 TEST_CASE("Repository Apply stops when the initial state cannot be loaded", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -109,9 +109,7 @@ TEST_CASE("Repository Apply stops when the initial state cannot be loaded", "[re
   }
 }
 
-// -----------------------------------------------------------------------------
-// Changed configuration invalidates pending choices and refreshes package data without writing.
-// -----------------------------------------------------------------------------
+// A missing repository invalidates the previously loaded state even though no write occurs.
 TEST_CASE("Repository Apply rejects disappeared repositories before writing", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -130,9 +128,7 @@ TEST_CASE("Repository Apply rejects disappeared repositories before writing", "[
   REQUIRE_FALSE(result.error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Matching daemon state still requires local package data to be rebuilt.
-// -----------------------------------------------------------------------------
+// The daemon may already match the request while local package metadata is still out of date.
 TEST_CASE("Repository Apply refreshes package data when no write is needed", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -163,9 +159,6 @@ TEST_CASE("Repository Apply refreshes package data when no write is needed", "[r
   }
 }
 
-// -----------------------------------------------------------------------------
-// Send only needed changes, then rebuild and verify through a fresh repository read.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository Apply writes needed changes and confirms the final state", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -187,9 +180,7 @@ TEST_CASE("Repository Apply writes needed changes and confirms the final state",
   REQUIRE(result.error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// No submitted write means the pending choices can remain available for retry.
-// -----------------------------------------------------------------------------
+// Calling the write helper does not mean a daemon write was attempted.
 TEST_CASE("Repository Apply preserves pending changes when no write was attempted", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -205,9 +196,6 @@ TEST_CASE("Repository Apply preserves pending changes when no write was attempte
   REQUIRE_FALSE(result.no_write_needed);
 }
 
-// -----------------------------------------------------------------------------
-// Errors before a write attempt must remain available to the user.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository Apply reports errors before a write was attempted", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -226,9 +214,7 @@ TEST_CASE("Repository Apply reports errors before a write was attempted", "[repo
   REQUIRE(result.error == fixture.write_result.error);
 }
 
-// -----------------------------------------------------------------------------
-// Later matching state must not overwrite a failed or partial daemon write result.
-// -----------------------------------------------------------------------------
+// A matching final state must not hide an earlier write failure.
 TEST_CASE("Repository Apply keeps write failures distinct from verification", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -255,12 +241,11 @@ TEST_CASE("Repository Apply keeps write failures distinct from verification", "[
   REQUIRE(result.sync_needed);
 }
 
-// -----------------------------------------------------------------------------
-// Verification covers every original choice, including those already matched before writing.
-// -----------------------------------------------------------------------------
+// Verify the original request, not just the changes sent to the daemon.
 TEST_CASE("Repository Apply verifies the complete requested state", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
+  // Fedora matched initially, so no enable request for it was sent.
   fixture.final_repositories.at(0).enabled = false;
 
   RepositoryApplyResult result = fixture.run();
@@ -273,9 +258,6 @@ TEST_CASE("Repository Apply verifies the complete requested state", "[repository
   REQUIRE_FALSE(result.error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// A backend failure must not prevent the final daemon state from being checked.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository Apply verifies writes even when the backend rebuild fails", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -292,9 +274,7 @@ TEST_CASE("Repository Apply verifies writes even when the backend rebuild fails"
   REQUIRE(result.sync_needed);
 }
 
-// -----------------------------------------------------------------------------
-// Old rows must not be presented as verified state when the final daemon read fails.
-// -----------------------------------------------------------------------------
+// IMPORTANT: The initial repository list is no longer trustworthy after an attempted write.
 TEST_CASE("Repository Apply reports unavailable verification after a write", "[repository-apply]")
 {
   RepositoryApplyFixture fixture;
@@ -321,6 +301,7 @@ TEST_CASE("Repository Apply reports unavailable verification after a write", "[r
   if (!fixture.list_error.empty()) {
     REQUIRE(result.write_outcome == RepositoryWriteOutcome::PARTIAL);
     REQUIRE(result.backend_sync_result == RepositoryBackendSyncResult::FAILED);
+    // Preserve all three failures rather than letting the last error overwrite the earlier ones.
     REQUIRE(result.error == "Disable failed Rebuild failed Verification failed");
   }
 }
