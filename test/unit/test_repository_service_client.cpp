@@ -45,6 +45,7 @@ constexpr const char *kDelayedDaemonXml = R"xml(
   </interface>
 </node>)xml";
 
+// Start a private bus so the simulated daemon cannot receive calls intended for the system daemon.
 struct PrivateRepositoryTestBus {
   GSubprocess *process = nullptr;
 
@@ -125,6 +126,7 @@ struct DelayedRepositoryDaemon {
         } else if (g_strcmp0(method, "close_session") == 0) {
           g_dbus_method_invocation_return_value(invocation, g_variant_new("(b)", TRUE));
         } else if (g_strcmp0(method, "enable_with_options") == 0) {
+          // Exceed the default 25-second timeout without needing an actual authorization prompt.
           std::this_thread::sleep_for(std::chrono::seconds(27));
           g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
         }
@@ -134,6 +136,7 @@ struct DelayedRepositoryDaemon {
       {}
     };
 
+    // Register methods on the context dispatched by the daemon worker, not the synchronous client thread.
     g_main_context_push_thread_default(context);
     manager_registration = g_dbus_connection_register_object(
         server, "/org/rpm/dnf/v0", info->interfaces[0], &table, nullptr, nullptr, &error);
@@ -222,9 +225,6 @@ find_repository(const std::vector<RepositoryInfo> &repositories, const std::stri
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify that valid repository maps become sorted plain values.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository client parser accepts valid repository list")
 {
   GVariant *repositories = repository_maps_variant({
@@ -247,9 +247,6 @@ TEST_CASE("Repository client parser accepts valid repository list")
   REQUIRE(parsed[1].enabled);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an empty repository name falls back to the ID.
-// -----------------------------------------------------------------------------
 TEST_CASE("Repository client parser falls back to ID for empty name")
 {
   GVariant *repositories = repository_maps_variant({
@@ -266,9 +263,7 @@ TEST_CASE("Repository client parser falls back to ID for empty name")
   REQUIRE(parsed[0].name == "fedora");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that malformed daemon repository objects are rejected.
-// -----------------------------------------------------------------------------
+// Identity and enabled state must not be inferred from missing or incorrectly typed fields.
 TEST_CASE("Repository client parser rejects missing identity and enabled state")
 {
   std::vector<RepositoryInfo> parsed;
@@ -307,9 +302,7 @@ TEST_CASE("Repository client parser rejects missing identity and enabled state")
   REQUIRE(parsed.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that duplicate repository IDs are rejected.
-// -----------------------------------------------------------------------------
+// Reject the whole list rather than use an ambiguous repository ID for later writes.
 TEST_CASE("Repository client parser rejects duplicate repository IDs")
 {
   GVariant *repositories = repository_maps_variant({
@@ -326,12 +319,11 @@ TEST_CASE("Repository client parser rejects duplicate repository IDs")
   REQUIRE(parsed.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that repository writes can wait beyond the default D-Bus timeout.
-// -----------------------------------------------------------------------------
+// Interactive authorization can take longer than the default D-Bus timeout.
 TEST_CASE("Repository client waits for a delayed write reply", "[.slow]")
 {
   DelayedRepositoryDaemon daemon;
+  // Redirect the system bus client to the private daemon for this test.
   ScopedEnvVar system_bus("DBUS_SYSTEM_BUS_ADDRESS", daemon.address.c_str());
 
   auto started = std::chrono::steady_clock::now();
@@ -344,9 +336,7 @@ TEST_CASE("Repository client waits for a delayed write reply", "[.slow]")
   REQUIRE(elapsed >= std::chrono::seconds(25));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that repository enable and disable changes persist through fresh daemon sessions.
-// -----------------------------------------------------------------------------
+// IMPORTANT: This opt-in test changes real repository configuration. Use a dedicated test repository.
 TEST_CASE("Repository client applies changes through fresh daemon sessions", "[dnf5daemon]")
 {
   require_repository_client_test_enabled();
@@ -357,6 +347,8 @@ TEST_CASE("Repository client applies changes through fresh daemon sessions", "[d
   std::vector<RepositoryInfo> initial = list_repositories_or_fail();
   const RepositoryInfo *initial_repo = find_repository(initial, repo_id);
   REQUIRE(initial_repo);
+  // The test expects a disabled repository and restores that state on success.
+  // An assertion failure after enabling it may leave it enabled.
   REQUIRE_FALSE(initial_repo->enabled);
 
   RepositoryWriteResult enable_result = repository_service_client_apply_changes({ repo_id }, {});
