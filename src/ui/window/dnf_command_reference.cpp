@@ -14,6 +14,7 @@ struct CommandEntry {
   const char *description;
 };
 
+// Borrow the open window so reopening the reference presents the same instance.
 GtkWindow *g_command_reference_window = nullptr;
 
 void
@@ -71,6 +72,7 @@ dnf_command_reference_show(GtkWindow *parent)
   g_command_reference_window = dialog;
   gtk_window_set_title(dialog, _("DNF5 Command Reference"));
   gtk_window_set_default_size(dialog, 760, 620);
+  // Associate the reference with the application without making it a modal or transient dialog.
   if (GtkApplication *app = gtk_window_get_application(parent)) {
     gtk_window_set_application(dialog, app);
   }
@@ -162,9 +164,6 @@ dnf_command_reference_show(GtkWindow *parent)
   gtk_window_present(dialog);
 }
 
-// -----------------------------------------------------------------------------
-// Close the command reference when the main application window closes.
-// -----------------------------------------------------------------------------
 void
 dnf_command_reference_close_window()
 {
