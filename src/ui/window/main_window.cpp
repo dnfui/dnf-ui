@@ -29,9 +29,6 @@
 #include <memory>
 #include <string>
 
-// -----------------------------------------------------------------------------
-// Function forward declarations
-// -----------------------------------------------------------------------------
 static GtkWidget *create_window(GtkApplication *app);
 static gboolean toggle_stateful_window_action(GtkWidget *widget, const char *action_name);
 static void setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets);
@@ -43,9 +40,6 @@ static void connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState
 static void show_pending_quit_dialog(MainWindowUiState *widgets);
 static gboolean on_main_window_close_request(GtkWindow *window, gpointer user_data);
 
-// -----------------------------------------------------------------------------
-// Create main application window
-// -----------------------------------------------------------------------------
 static GtkWidget *
 create_window(GtkApplication *app)
 {
@@ -56,9 +50,6 @@ create_window(GtkApplication *app)
   return window;
 }
 
-// -----------------------------------------------------------------------------
-// Toggle one stateful window action by name.
-// -----------------------------------------------------------------------------
 static gboolean
 toggle_stateful_window_action(GtkWidget *widget, const char *action_name)
 {
@@ -83,13 +74,9 @@ toggle_stateful_window_action(GtkWidget *widget, const char *action_name)
   return TRUE;
 }
 
-// -----------------------------------------------------------------------------
-// Setup window keyboard shortcuts
-// -----------------------------------------------------------------------------
 static void
 setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 {
-  // Keyboard shortcuts for closing the window and common package browsing actions.
   GtkEventController *shortcuts = GTK_EVENT_CONTROLLER(gtk_shortcut_controller_new());
   gtk_widget_add_controller(window, shortcuts);
 
@@ -98,17 +85,14 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
     return TRUE;
   };
 
-  // Close with Ctrl+Q.
   GtkShortcut *close_shortcut_q = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_q, GDK_CONTROL_MASK),
                                                    gtk_callback_action_new(shortcut_callback, NULL, NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), close_shortcut_q);
 
-  // Close with Ctrl+W.
   GtkShortcut *close_shortcut_w = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_w, GDK_CONTROL_MASK),
                                                    gtk_callback_action_new(shortcut_callback, NULL, NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), close_shortcut_w);
 
-  // Focus search with Ctrl+F.
   GtkShortcut *focus_search = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_f, GDK_CONTROL_MASK),
                                                gtk_callback_action_new(
                                                    +[](GtkWidget *, GVariant *, gpointer user_data) -> gboolean {
@@ -121,7 +105,7 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
 
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), focus_search);
 
-  // Mark listed upgrades or unneeded packages with Ctrl+A while the table has focus.
+  // Handle Ctrl+A before the table consumes it. Outside the table, leave normal text selection shortcuts alone.
   GtkEventController *mark_listed_packages = GTK_EVENT_CONTROLLER(gtk_event_controller_key_new());
   gtk_event_controller_set_propagation_phase(mark_listed_packages, GTK_PHASE_CAPTURE);
   g_signal_connect(
@@ -161,6 +145,7 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
       widgets);
   gtk_widget_add_controller(window, mark_listed_packages);
 
+  // Use the existing window actions so keyboard shortcuts follow the same rules as menu commands.
   GtkShortcut *clear_list = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_l, GDK_CONTROL_MASK),
                                              gtk_callback_action_new(
                                                  +[](GtkWidget *widget, GVariant *, gpointer) -> gboolean {
@@ -170,7 +155,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                                                  NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), clear_list);
 
-  // Export Package List with Ctrl+E.
   GtkShortcut *export_package_list =
       gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_e, GDK_CONTROL_MASK),
                        gtk_callback_action_new(
@@ -181,7 +165,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                            NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), export_package_list);
 
-  // Apply pending transactions from the keyboard.
   auto apply_transactions_callback = +[](GtkWidget *widget, GVariant *, gpointer) -> gboolean {
     return gtk_widget_activate_action(widget, "win.apply-transactions", NULL);
   };
@@ -195,7 +178,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                        gtk_callback_action_new(apply_transactions_callback, NULL, NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), apply_transactions_keypad);
 
-  // Toggle Package Info Panel with Ctrl+I.
   GtkShortcut *toggle_info = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_i, GDK_CONTROL_MASK),
                                               gtk_callback_action_new(
                                                   +[](GtkWidget *widget, GVariant *, gpointer) -> gboolean {
@@ -205,7 +187,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                                                   NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), toggle_info);
 
-  // Toggle History Panel with Ctrl+H.
   GtkShortcut *toggle_history = gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_h, GDK_CONTROL_MASK),
                                                  gtk_callback_action_new(
                                                      +[](GtkWidget *widget, GVariant *, gpointer) -> gboolean {
@@ -215,7 +196,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                                                      NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), toggle_history);
 
-  // Open Transaction History with Ctrl+Shift+H.
   GtkShortcut *transaction_history = gtk_shortcut_new(
       gtk_keyval_trigger_new(GDK_KEY_H, static_cast<GdkModifierType>(GDK_CONTROL_MASK | GDK_SHIFT_MASK)),
       gtk_callback_action_new(
@@ -226,7 +206,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
           NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), transaction_history);
 
-  // Open Repositories with Ctrl+Shift+R.
   GtkShortcut *repositories = gtk_shortcut_new(
       gtk_keyval_trigger_new(GDK_KEY_R, static_cast<GdkModifierType>(GDK_CONTROL_MASK | GDK_SHIFT_MASK)),
       gtk_callback_action_new(
@@ -237,7 +216,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
           NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), repositories);
 
-  // Refresh repositories with F5.
   GtkShortcut *refresh_repositories =
       gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_F5, static_cast<GdkModifierType>(0)),
                        gtk_callback_action_new(
@@ -250,9 +228,6 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), refresh_repositories);
 }
 
-// -----------------------------------------------------------------------------
-// Connect package table interactions to the application controllers.
-// -----------------------------------------------------------------------------
 static void
 connect_package_table_callbacks(MainWindowUiState *widgets)
 {
@@ -272,14 +247,10 @@ connect_package_table_callbacks(MainWindowUiState *widgets)
       };
 }
 
-// -----------------------------------------------------------------------------
-// Setup GTK CSS styling
-// -----------------------------------------------------------------------------
 static void
 setup_css()
 {
   GtkCssProvider *css = gtk_css_provider_new();
-  // The few custom style rules are kept next to the widgets they style.
   gtk_css_provider_load_from_string(
       css,
       ".status-bar { padding: 6px 8px; border-radius: 6px; } "
@@ -612,18 +583,12 @@ setup_css()
   g_object_unref(css);
 }
 
-// -----------------------------------------------------------------------------
-// Read repository operation state before updating main window controls.
-// -----------------------------------------------------------------------------
 void
 window_update_action_availability(MainWindowUiState *widgets)
 {
   window_apply_action_availability(widgets, repository_refresh_is_running(), repository_refresh_is_stopping());
 }
 
-// -----------------------------------------------------------------------------
-// Initialize widget state after construction
-// -----------------------------------------------------------------------------
 static void
 initialize_ui_state(MainWindowUiState *widgets)
 {
@@ -631,9 +596,6 @@ initialize_ui_state(MainWindowUiState *widgets)
   package_table_fill_package_view(&widgets->table, std::vector<PackageRow> {}, widgets->results.selected_nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Update the history toggle whenever the panel is shown or hidden.
-// -----------------------------------------------------------------------------
 static void
 on_history_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *button)
 {
@@ -642,9 +604,6 @@ on_history_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *b
   gtk_accessible_update_state(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_STATE_EXPANDED, visible, -1);
 }
 
-// -----------------------------------------------------------------------------
-// Update the info toggle whenever the panel is shown or hidden.
-// -----------------------------------------------------------------------------
 static void
 on_info_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *button)
 {
@@ -653,9 +612,6 @@ on_info_panel_visibility_changed(GtkWidget *panel, GParamSpec *, GtkButton *butt
   gtk_accessible_update_state(GTK_ACCESSIBLE(button), GTK_ACCESSIBLE_STATE_EXPANDED, visible, -1);
 }
 
-// -----------------------------------------------------------------------------
-// Connect all GTK signals and callbacks
-// -----------------------------------------------------------------------------
 static void
 connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
 {
@@ -666,6 +622,7 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
   menu_widgets.columns_button = ui->columns_button;
   main_menu_connect_actions(menu_widgets, widgets);
 
+  // Follow actual panel visibility, including automatic hiding, rather than only responding to toggle clicks.
   g_signal_connect_object(ui->vbox_history,
                           "notify::visible",
                           G_CALLBACK(on_history_panel_visibility_changed),
@@ -749,6 +706,7 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
                    G_CALLBACK(package_details_on_details_page_changed),
                    widgets);
 
+  // Dependency links use the regular search controls and must respect their availability during other operations.
   widgets->results.details.requirement_search_available = [widgets]() {
     return gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.options_button));
   };
@@ -761,13 +719,9 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
     package_query_on_search_button_clicked(nullptr, widgets);
   };
 
-  // Intercept window close when pending or running transaction work needs attention.
   g_signal_connect(ui->window, "close-request", G_CALLBACK(on_main_window_close_request), widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Show a confirmation dialog before closing the app with unapplied changes.
-// -----------------------------------------------------------------------------
 static void
 show_pending_quit_dialog(MainWindowUiState *widgets)
 {
@@ -850,6 +804,7 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
                    "clicked",
                    G_CALLBACK(+[](GtkButton *button, gpointer user_data) {
                      MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);
+                     // The next close request must not ask for confirmation again.
                      widgets->window_state.allow_close_with_pending = true;
 
                      GtkRoot *dialog_root = gtk_widget_get_root(GTK_WIDGET(button));
@@ -875,9 +830,6 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
   gtk_window_present(dialog);
 }
 
-// -----------------------------------------------------------------------------
-// Handle close requests that need confirmation or must wait for apply to finish.
-// -----------------------------------------------------------------------------
 static gboolean
 on_main_window_close_request(GtkWindow *window, gpointer user_data)
 {
@@ -906,6 +858,7 @@ on_main_window_close_request(GtkWindow *window, gpointer user_data)
     return FALSE;
   }
 
+  // Repeated close requests must not open another confirmation dialog.
   if (!widgets->window_state.pending_quit_dialog_open) {
     show_pending_quit_dialog(widgets);
   }
@@ -913,12 +866,10 @@ on_main_window_close_request(GtkWindow *window, gpointer user_data)
   return TRUE;
 }
 
-// -----------------------------------------------------------------------------
-// Connect window cleanup.
-// -----------------------------------------------------------------------------
 static void
 connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
 {
+  // The main window owns a shared reference until destruction. Background tasks can retain the state longer.
   auto *held_widgets = new std::shared_ptr<MainWindowUiState>(std::move(widgets));
 
   g_signal_connect(window,
@@ -926,6 +877,7 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
                    G_CALLBACK(+[](GtkWidget *, gpointer data) {
                      auto *held_widgets = static_cast<std::shared_ptr<MainWindowUiState> *>(data);
                      MainWindowUiState *widgets = held_widgets->get();
+                     // Mark the window destroyed before cancellation to prevent late updates to its widgets.
                      widgets->window_state.destroyed = true;
                      if (widgets->window_state.backend_warmup_source_id != 0) {
                        g_source_remove(widgets->window_state.backend_warmup_source_id);
@@ -953,9 +905,6 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
                    held_widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Create and initialize the main application window
-// -----------------------------------------------------------------------------
 MainWindow
 main_window_create(GtkApplication *app)
 {
@@ -966,7 +915,6 @@ main_window_create(GtkApplication *app)
   main_window_build_layout(&ui, main_menu_create(), *widgets);
   connect_package_table_callbacks(widgets.get());
 
-  // Open the local package filter with Ctrl+Shift+F.
   const char *filter_accels[] = { "<Control><Shift>f", nullptr };
   gtk_application_set_accels_for_action(app, "win.filter-results", filter_accels);
   setup_shortcuts(ui.window, GTK_WIDGET(widgets->query.entry), widgets.get());

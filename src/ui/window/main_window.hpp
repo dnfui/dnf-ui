@@ -11,11 +11,8 @@ struct MainWindowUiState;
 
 struct MainWindow {
   GtkWidget *window = nullptr;
-  // Non-owning pointer used by startup code before window destruction.
+  // Borrowed from the main window. Startup code must not use it after window destruction.
   MainWindowUiState *widgets = nullptr;
 };
 
-// -----------------------------------------------------------------------------
-// Build the main window and return its handles.
-// -----------------------------------------------------------------------------
 MainWindow main_window_create(GtkApplication *app);
