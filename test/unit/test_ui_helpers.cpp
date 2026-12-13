@@ -200,7 +200,7 @@ TEST_CASE("Search entry moves to its own row at narrow widths", "[gtk]")
   g_object_unref(row);
 }
 
-// Changing the search button to Stop must not cause the row to wrap or unwrap.
+// Starting or stopping a search must preserve the layout at the wrap threshold.
 TEST_CASE("Search row width stays stable while searching", "[gtk]")
 {
   if (!test_gtk_display_available()) {
