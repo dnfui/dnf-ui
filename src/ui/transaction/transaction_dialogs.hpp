@@ -15,22 +15,18 @@ struct TransactionPreview;
 
 using TransactionApplyCallback = void (*)(MainWindowUiState *widgets);
 
-// -----------------------------------------------------------------------------
-// Show a transaction error dialog with optional details.
-// -----------------------------------------------------------------------------
+// The details remain selectable for copying into a bug report. A null icon_name omits the icon.
 void transaction_dialogs_show_error_dialog(MainWindowUiState *widgets,
                                            const char *title,
                                            const char *intro,
                                            const std::string &details,
                                            const char *icon_name = nullptr);
-// -----------------------------------------------------------------------------
-// Show the resolved transaction summary before apply.
-// -----------------------------------------------------------------------------
+// Call on the GTK main thread with the complete resolved preview, which is not retained by the dialog.
+// on_apply runs on explicit approval before the dialog is destroyed. Otherwise on_cancel runs on destruction,
+// unless the main window has already been destroyed. The callbacks may be null.
 void transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                                              const TransactionPreview &preview,
                                              TransactionApplyCallback on_apply,
                                              TransactionApplyCallback on_cancel);
-// -----------------------------------------------------------------------------
-// Ask before discarding DNF's stored offline transaction, regardless of its origin.
-// -----------------------------------------------------------------------------
+// Confirm removal even if another application prepared the offline transaction. Call on_discard only on approval.
 void transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApplyCallback on_discard);

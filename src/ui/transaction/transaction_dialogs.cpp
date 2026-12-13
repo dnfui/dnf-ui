@@ -15,6 +15,7 @@
 #include <memory>
 #include <vector>
 
+// Keep the window state alive until the dialog and its callbacks are gone, even if the main window is destroyed.
 struct SummaryDialogApplyData {
   std::shared_ptr<MainWindowUiState> widgets;
   TransactionApplyCallback on_apply;
@@ -22,9 +23,6 @@ struct SummaryDialogApplyData {
   bool apply_requested;
 };
 
-// -----------------------------------------------------------------------------
-// Free data owned by the transaction summary dialog callback.
-// -----------------------------------------------------------------------------
 static void
 summary_dialog_apply_data_free(gpointer p)
 {
@@ -32,10 +30,7 @@ summary_dialog_apply_data_free(gpointer p)
   delete data;
 }
 
-// -----------------------------------------------------------------------------
-// Record when a transaction confirmation dialog owns the main window.
-// Other windows, such as transaction history, should still be usable.
-// -----------------------------------------------------------------------------
+// Track confirmation separately from Apply so closing the dialog cannot unlock an active transaction.
 static void
 set_confirmation_dialog_open(MainWindowUiState *widgets, bool open)
 {
@@ -43,9 +38,6 @@ set_confirmation_dialog_open(MainWindowUiState *widgets, bool open)
   window_update_main_window_sensitivity(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Format the resolved disk space change for the transaction summary dialog.
-// -----------------------------------------------------------------------------
 static std::string
 format_transaction_space_change(long long delta_bytes)
 {
@@ -68,9 +60,6 @@ format_transaction_space_change(long long delta_bytes)
   return line;
 }
 
-// -----------------------------------------------------------------------------
-// Append one resolved transaction section to the confirmation dialog.
-// -----------------------------------------------------------------------------
 static void
 append_transaction_summary_section(GtkBox *parent,
                                    const char *title,
@@ -107,6 +96,7 @@ append_transaction_summary_section(GtkBox *parent,
     GtkWidget *label = gtk_label_new(item.c_str());
     gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
     gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+    // Allow copying package names without adding every package label to keyboard navigation.
     gtk_label_set_selectable(GTK_LABEL(label), TRUE);
     gtk_widget_set_focusable(label, FALSE);
     gtk_box_append(GTK_BOX(items_box), label);
@@ -129,9 +119,6 @@ append_transaction_package_summary_section(GtkBox *parent,
   append_transaction_summary_section(parent, title, labels, icon_name, fallback_icon_name);
 }
 
-// -----------------------------------------------------------------------------
-// Show the final confirmation dialog before starting the package transaction.
-// -----------------------------------------------------------------------------
 void
 transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                                         const TransactionPreview &preview,
@@ -176,6 +163,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
   gtk_box_append(GTK_BOX(outer), intro);
 
+  // Explain the reboot requirement before confirmation so the user knows that Apply will only prepare changes.
   if (preview.requires_offline) {
     GtkWidget *notice_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_box_append(GTK_BOX(outer), notice_box);
@@ -216,7 +204,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                                        "dialog-information-symbolic");
   }
 
-  // Show the resolved backend changes, not only the packages marked manually.
+  // Show every resolved package change from dnf5daemon, including changes the user did not mark.
   append_transaction_package_summary_section(
       GTK_BOX(contents), _("To be installed"), preview.install, "list-add-symbolic", "document-new-symbolic");
   append_transaction_package_summary_section(GTK_BOX(contents),
@@ -231,6 +219,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                                              preview.reinstall,
                                              "document-revert-symbolic",
                                              "view-refresh-symbolic");
+  // Separate unrequested removals so they are easy to identify before approving the transaction.
   std::vector<std::string> selected_removals;
   std::vector<std::string> additional_removals;
   for (const auto &package : preview.remove) {
@@ -332,6 +321,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                    G_CALLBACK(+[](GtkWidget *widget, gpointer) {
                      SummaryDialogApplyData *data = static_cast<SummaryDialogApplyData *>(
                          g_object_get_data(G_OBJECT(widget), "summary-dialog-apply-data"));
+                     // Release only the confirmation lock. Apply may already hold its own window lock.
                      if (data && data->widgets) {
                        set_confirmation_dialog_open(data->widgets.get(), false);
                      }
@@ -340,6 +330,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                        return;
                      }
 
+                     // Cancel and window close share this path. The caller releases the unused daemon session.
                      data->on_cancel(data->widgets.get());
                    }),
                    nullptr);
@@ -351,6 +342,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
                      if (!data || data->apply_requested) {
                        return;
                      }
+                     // Record approval before invoking Apply so dialog destruction cannot cancel the request.
                      data->apply_requested = true;
                      GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
                      if (data->widgets && !data->widgets->window_state.destroyed && data->on_apply) {
@@ -365,9 +357,7 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   gtk_window_present(dialog);
 }
 
-// -----------------------------------------------------------------------------
-// Confirm removal of the stored DNF transaction without claiming ownership of it.
-// -----------------------------------------------------------------------------
+// The stored offline transaction may have been prepared by another application.
 void
 transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApplyCallback on_discard)
 {
@@ -425,6 +415,7 @@ transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApply
                      if (data->apply_requested) {
                        return;
                      }
+                     // Start the discard operation before closing the dialog so its Apply lock is already set.
                      data->apply_requested = true;
                      GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
                      if (!data->widgets->window_state.destroyed && data->on_apply) {
@@ -437,9 +428,6 @@ transaction_dialogs_confirm_discard(MainWindowUiState *widgets, TransactionApply
   gtk_window_present(dialog);
 }
 
-// -----------------------------------------------------------------------------
-// Show a modal dialog with selectable transaction error details.
-// -----------------------------------------------------------------------------
 void
 transaction_dialogs_show_error_dialog(MainWindowUiState *widgets,
                                       const char *title,
@@ -499,7 +487,7 @@ transaction_dialogs_show_error_dialog(MainWindowUiState *widgets,
   gtk_widget_set_vexpand(scroller, TRUE);
   gtk_box_append(GTK_BOX(outer), scroller);
 
-  // Use a text view so solver and transaction output can be selected and copied.
+  // Keep the full error output selectable so users can copy it for troubleshooting.
   GtkWidget *view = gtk_text_view_new();
   gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
   gtk_text_view_set_monospace(GTK_TEXT_VIEW(view), TRUE);
