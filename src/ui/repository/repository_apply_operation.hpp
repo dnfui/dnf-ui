@@ -11,6 +11,7 @@
 #include <vector>
 
 struct RepositoryApplyResult {
+  // The caller must refresh its package view, even when no daemon write was needed.
   bool sync_needed = false;
   bool no_write_needed = false;
   RepositoryWriteOutcome write_outcome = RepositoryWriteOutcome::NOT_ATTEMPTED;
@@ -22,9 +23,7 @@ struct RepositoryApplyResult {
   std::string error;
 };
 
-// -----------------------------------------------------------------------------
 // Supply all three operations when testing without daemon writes or a backend rebuild.
-// -----------------------------------------------------------------------------
 struct RepositoryApplyDependencies {
   std::function<bool(std::vector<RepositoryInfo> &, std::string &)> list_repositories;
   std::function<RepositoryWriteResult(const std::vector<std::string> &, const std::vector<std::string> &)>
@@ -32,16 +31,11 @@ struct RepositoryApplyDependencies {
   std::function<BaseRepoState()> rebuild_backend;
 };
 
-// -----------------------------------------------------------------------------
-// Apply requested repository states and verify the result through the service clients.
 // Runs synchronously without cancellation. Call from a worker thread.
-// -----------------------------------------------------------------------------
 RepositoryApplyResult repository_apply_run(const std::vector<std::string> &desired_enable_ids,
                                            const std::vector<std::string> &desired_disable_ids);
 
-// -----------------------------------------------------------------------------
-// Run the same workflow with explicitly supplied repository and backend operations.
-// -----------------------------------------------------------------------------
+// Same synchronous workflow using the supplied operations instead of the real services.
 RepositoryApplyResult repository_apply_run(const std::vector<std::string> &desired_enable_ids,
                                            const std::vector<std::string> &desired_disable_ids,
                                            const RepositoryApplyDependencies &dependencies);
