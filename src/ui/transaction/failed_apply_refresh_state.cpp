@@ -4,9 +4,6 @@
 // -----------------------------------------------------------------------------
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
-// -----------------------------------------------------------------------------
-// Wait for an older query or start reloading after the Base rebuild ends.
-// -----------------------------------------------------------------------------
 FailedApplyRefreshAction
 failed_apply_refresh_after_rebuild(FailedApplyRefreshState &state, bool success, bool query_active)
 {
@@ -14,6 +11,7 @@ failed_apply_refresh_after_rebuild(FailedApplyRefreshState &state, bool success,
     return FailedApplyRefreshAction::NONE;
   }
 
+  // Cancelling a query does not immediately clear its active request. Wait for its completion before continuing.
   if (query_active) {
     state = success ? FailedApplyRefreshState::WAITING_FOR_QUERY : FailedApplyRefreshState::WAITING_AFTER_FAILURE;
     return FailedApplyRefreshAction::NONE;
@@ -28,9 +26,6 @@ failed_apply_refresh_after_rebuild(FailedApplyRefreshState &state, bool success,
   return FailedApplyRefreshAction::FINISH;
 }
 
-// -----------------------------------------------------------------------------
-// Continue after an older query or the refreshed view finishes loading.
-// -----------------------------------------------------------------------------
 FailedApplyRefreshAction
 failed_apply_refresh_after_query(FailedApplyRefreshState &state)
 {
@@ -38,6 +33,7 @@ failed_apply_refresh_after_query(FailedApplyRefreshState &state)
   case FailedApplyRefreshState::WAITING_FOR_QUERY:
     state = FailedApplyRefreshState::RELOADING;
     return FailedApplyRefreshAction::RELOAD;
+  // After a failed rebuild, finish without reloading. After a reload, the new query has finished.
   case FailedApplyRefreshState::WAITING_AFTER_FAILURE:
   case FailedApplyRefreshState::RELOADING:
     state = FailedApplyRefreshState::IDLE;
@@ -47,9 +43,6 @@ failed_apply_refresh_after_query(FailedApplyRefreshState &state)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Finish recovery if the current view did not start a query.
-// -----------------------------------------------------------------------------
 FailedApplyRefreshAction
 failed_apply_refresh_after_reload_start(FailedApplyRefreshState &state, bool query_active)
 {
