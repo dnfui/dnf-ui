@@ -16,16 +16,9 @@
 // Request repository file-list metadata before the Base loads enabled repositories.
 void base_manager_enable_filelists_metadata(libdnf5::Base &base);
 
-// -----------------------------------------------------------------------------
-// Lock guard helpers for thread-safe Base access.
-// libdnf Base queries are serialized because PackageQuery work can touch
-// shared Base internals even for read-only UI operations.
-// -----------------------------------------------------------------------------
+// Hold an exclusive lock because even read-only PackageQuery operations can modify Base internals.
 class BaseGuard {
   public:
-  // -----------------------------------------------------------------------------
-  // Take ownership of a BaseManager lock.
-  // -----------------------------------------------------------------------------
   explicit BaseGuard(std::unique_lock<std::mutex> &&l)
       : lock(std::move(l))
   {
@@ -39,28 +32,24 @@ class BaseGuard {
   std::unique_lock<std::mutex> lock;
 };
 
-// Result of one repository rebuild attempt.
-// LIVE_METADATA means a normal online refresh succeeded.
-// CACHED_METADATA means live refresh failed but cached repo metadata loaded.
-// INSTALLED_ONLY means both repo-backed paths failed and only the local rpmdb remains.
+// Metadata available to a Base after loading.
+// LIVE_METADATA means normal repository loading succeeded.
+// CACHED_METADATA means repository metadata was loaded in cache-only mode.
+// INSTALLED_ONLY means only the local rpmdb was loaded.
 enum class BaseRepoState {
   LIVE_METADATA,
   CACHED_METADATA,
   INSTALLED_ONLY,
 };
 
-// -----------------------------------------------------------------------------
-// Serialized read access bundle with Base reference and lock guard.
-// -----------------------------------------------------------------------------
+// Keep the guard alive for the entire query. Do not retain references to the Base after releasing it.
 struct BaseRead {
   libdnf5::Base &base;
   BaseGuard guard;
   BaseRepoState repo_state;
 };
 
-// -----------------------------------------------------------------------------
-// Serialized access bundle for a short-lived Base that is not cached globally.
-// -----------------------------------------------------------------------------
+// Own a temporary Base without replacing the cached Base. Destroy it before releasing the guard.
 struct TemporaryBaseRead {
   std::shared_ptr<libdnf5::Base> base;
   BaseGuard guard;
@@ -82,9 +71,7 @@ enum class BaseRefreshMode {
   FORCE_METADATA_CHECK,
 };
 
-// -----------------------------------------------------------------------------
-// Raised when a caller cancels a repository rebuild.
-// -----------------------------------------------------------------------------
+// Distinguish cancellation from a failed load or query.
 class BaseOperationCancelled : public std::runtime_error {
   public:
   explicit BaseOperationCancelled(const std::string &message)
@@ -96,110 +83,64 @@ class BaseOperationCancelled : public std::runtime_error {
 // Text reported by libdnf while repository metadata is being downloaded.
 using BaseProgressCallback = std::function<void(const std::string &)>;
 
-// -----------------------------------------------------------------------------
-// Shared access point for the cached libdnf5 Base instance.
-// -----------------------------------------------------------------------------
 class BaseManager {
   public:
-  // -----------------------------------------------------------------------------
-  // Return the process-wide BaseManager instance.
-  // -----------------------------------------------------------------------------
   static BaseManager &instance();
 
-  // -----------------------------------------------------------------------------
-  // Return serialized read access to the cached Base with its lock guard.
-  // -----------------------------------------------------------------------------
+  // Acquire the cached Base, initializing it on demand, and hold the lock until the returned guard is destroyed.
   BaseRead acquire_read();
-  // -----------------------------------------------------------------------------
-  // Return serialized read access, stopping while waiting or initializing Base.
-  // The caller keeps the cancellable alive until the call returns.
-  // -----------------------------------------------------------------------------
+  // Same access, with cancellation while waiting for the lock or initializing the Base.
+  // Keep the cancellable alive until the call returns.
   BaseRead acquire_read(GCancellable *cancellable);
-  // -----------------------------------------------------------------------------
-  // Return serialized access to a temporary Base with repository file lists.
-  // The caller keeps the cancellable alive until the call returns.
-  // -----------------------------------------------------------------------------
+  // Load file lists in a temporary Base without replacing the cached Base. Hold the lock through the query.
+  // Keep the cancellable alive until the call returns.
   TemporaryBaseRead acquire_filelists_read(GCancellable *cancellable);
-  // -----------------------------------------------------------------------------
-  // Build a temporary Base that includes repository changelog metadata.
-  // -----------------------------------------------------------------------------
+  // Build a private Base with repository changelog metadata. Serialize construction and destruction, not queries.
+  // Release the last reference outside any BaseManager guard.
   std::shared_ptr<libdnf5::Base> build_changelog_base();
-  // -----------------------------------------------------------------------------
-  // Return serialized access to a temporary Base that reads only the local rpmdb.
-  // -----------------------------------------------------------------------------
+  // Read only the rpmdb under the manager lock without invalidating the cached Base.
   TemporaryBaseRead acquire_system_only_read();
-  // -----------------------------------------------------------------------------
-  // Drop the cached Base and return serialized access to a temporary system-only Base.
-  // -----------------------------------------------------------------------------
+  // Invalidate the cached Base and read the rpmdb under one lock without advancing the generation.
   TemporaryBaseRead acquire_system_only_read_after_dropping_cached_base();
-  // -----------------------------------------------------------------------------
-  // Build a private Base for long read-only history scans.
-  // -----------------------------------------------------------------------------
+  // Build a private system-only Base so history scans do not hold the manager lock.
+  // Construction and destruction are serialized. Release the last reference outside any BaseManager guard.
   std::shared_ptr<libdnf5::Base> build_transaction_history_base();
 
-  // -----------------------------------------------------------------------------
-  // Return the current Base generation counter.
-  // -----------------------------------------------------------------------------
+  // Changes on rebuild, not on memory-only cache drops or lazy initialization.
   uint64_t current_generation() const
   {
     return generation.load(std::memory_order_relaxed);
   }
 
-  // -----------------------------------------------------------------------------
-  // Return the repo state of the cached Base.
-  // -----------------------------------------------------------------------------
+  // Last published repository state, even if the cached Base has since been dropped.
   BaseRepoState current_repo_state() const;
 
-  // -----------------------------------------------------------------------------
-  // Rebuild the cached Base from repository metadata with fallback.
-  // The caller keeps the cancellable alive until the call returns.
-  // -----------------------------------------------------------------------------
+  // Replace the cached Base and advance the generation only on success. Keep the old Base on failure.
+  // Keep the cancellable alive until the call returns.
   BaseRepoState rebuild(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
                         GCancellable *cancellable = nullptr,
                         BaseProgressCallback progress_callback = {});
-  // -----------------------------------------------------------------------------
-  // Drop the cached Base so the next backend operation rebuilds it on demand.
-  // Explicit list clearing may also trim free heap memory when no Base remains.
-  // The caller keeps the cancellable alive until the call returns.
-  // -----------------------------------------------------------------------------
+  // Free cached metadata without changing the generation. The next normal query initializes the Base on demand.
+  // Explicit list clearing may trim free heap memory even when no Base remains.
+  // A cancelled release leaves the cached Base intact if cancellation is observed before the drop.
+  // Keep the cancellable alive until the call returns.
   void drop_cached_base(GCancellable *cancellable = nullptr, bool trim_when_empty = false);
 
 #ifdef DNFUI_BUILD_TESTS
-  // -----------------------------------------------------------------------------
-  // Initialize a system-only Base when no Base exists yet.
-  // -----------------------------------------------------------------------------
+  // Seed the cached Base from the rpmdb only if no cached Base exists.
   void initialize_system_only_base_for_tests();
-  // -----------------------------------------------------------------------------
-  // Return true when a cached Base exists.
-  // -----------------------------------------------------------------------------
   bool has_cached_base_for_tests() const;
-  // -----------------------------------------------------------------------------
-  // Drop cached backend state for test setup.
-  // -----------------------------------------------------------------------------
+  // Drop the cached Base and reset the generation between tests.
   void reset_for_tests();
 #endif
 
   private:
-  // -----------------------------------------------------------------------------
-  // Construct the singleton BaseManager.
-  // -----------------------------------------------------------------------------
   BaseManager() = default;
-  // -----------------------------------------------------------------------------
-  // Prevent copying the singleton BaseManager.
-  // -----------------------------------------------------------------------------
   BaseManager(const BaseManager &) = delete;
-  // -----------------------------------------------------------------------------
-  // Prevent assigning the singleton BaseManager.
-  // -----------------------------------------------------------------------------
   BaseManager &operator=(const BaseManager &) = delete;
 
-  // -----------------------------------------------------------------------------
-  // Build a Base initialized from the local rpmdb only.
-  // -----------------------------------------------------------------------------
   std::shared_ptr<libdnf5::Base> build_initialized_system_only_base();
-  // -----------------------------------------------------------------------------
-  // Initialize the cached Base when it has not been built yet.
-  // -----------------------------------------------------------------------------
+  // The caller must hold base_mutex while initializing the cached Base.
   void ensure_base_initialized(GCancellable *cancellable = nullptr);
 
   std::shared_ptr<libdnf5::Base> base_ptr;
@@ -207,6 +148,6 @@ class BaseManager {
 
   std::atomic<uint64_t> generation { 0 };
 
-  // Serializes Base queries, rebuilds, and Base destruction.
+  // Protects cached Base state and serializes Base construction, destruction and guarded queries.
   mutable std::mutex base_mutex;
 };

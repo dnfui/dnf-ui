@@ -549,9 +549,6 @@ trim_free_heap()
 #endif
 }
 
-// -----------------------------------------------------------------------------
-// Keep one temporary Base alive while its serialized lock guard is held.
-// -----------------------------------------------------------------------------
 TemporaryBaseRead::TemporaryBaseRead(std::shared_ptr<libdnf5::Base> &&base_ptr,
                                      BaseGuard &&base_guard,
                                      BaseRepoState state)
@@ -566,13 +563,11 @@ TemporaryBaseRead::~TemporaryBaseRead()
   if (!base) {
     return;
   }
+  // Destroy the Base before the guard releases the manager lock.
   base.reset();
   trim_free_heap();
 }
 
-// -----------------------------------------------------------------------------
-// Return the single BaseManager used by the process.
-// -----------------------------------------------------------------------------
 BaseManager &
 BaseManager::instance()
 {
@@ -580,9 +575,6 @@ BaseManager::instance()
   return mgr;
 }
 
-// -----------------------------------------------------------------------------
-// Return the repository state of the current Base.
-// -----------------------------------------------------------------------------
 BaseRepoState
 BaseManager::current_repo_state() const
 {
@@ -590,41 +582,27 @@ BaseManager::current_repo_state() const
   return repo_state;
 }
 
-// -----------------------------------------------------------------------------
-// Return serialized read access to the current Base.
-// -----------------------------------------------------------------------------
 BaseRead
 BaseManager::acquire_read()
 {
-  // Keep the lock exclusive for the whole libdnf Base operation.
-  // PackageQuery work can touch shared Base internals even when the caller only reads data.
   std::unique_lock<std::mutex> lock(base_mutex);
   if (!base_ptr) {
     ensure_base_initialized();
   }
   if (!base_ptr) {
-    // Never return a null Base reference.
     throw std::runtime_error("DNF backend not initialized (Base is null).");
   }
 
   return { *base_ptr, BaseGuard(std::move(lock)), repo_state };
 }
 
-// -----------------------------------------------------------------------------
-// Return serialized read access, but stop if the caller cancels while waiting.
-// -----------------------------------------------------------------------------
 BaseRead
 BaseManager::acquire_read(GCancellable *cancellable)
 {
-  // Keep the lock exclusive for the whole libdnf Base operation.
-  // PackageQuery work can touch shared Base internals even when the caller only reads data.
-  //
-  // lock() would wait here without checking Stop.
-  // Use short try_lock waits so a package list worker can stop while another Base operation is still running.
+  // Poll the lock so Stop can cancel a query waiting behind another Base operation.
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
     throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
-    // Avoid busy waiting while another worker owns BaseManager.
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
 
@@ -634,16 +612,12 @@ BaseManager::acquire_read(GCancellable *cancellable)
   }
   throw_if_base_operation_cancelled(cancellable, "Package query was cancelled.");
   if (!base_ptr) {
-    // Never return a null Base reference.
     throw std::runtime_error("DNF backend not initialized (Base is null).");
   }
 
   return { *base_ptr, BaseGuard(std::move(lock)), repo_state };
 }
 
-// -----------------------------------------------------------------------------
-// Return serialized access to a temporary Base for file searches.
-// -----------------------------------------------------------------------------
 TemporaryBaseRead
 BaseManager::acquire_filelists_read(GCancellable *cancellable)
 {
@@ -660,9 +634,6 @@ BaseManager::acquire_filelists_read(GCancellable *cancellable)
   return TemporaryBaseRead(std::move(filelists_base.base), BaseGuard(std::move(lock)), filelists_base.repo_state);
 }
 
-// -----------------------------------------------------------------------------
-// Return serialized access to a temporary Base that reads only the local rpmdb.
-// -----------------------------------------------------------------------------
 TemporaryBaseRead
 BaseManager::acquire_system_only_read()
 {
@@ -675,12 +646,10 @@ BaseManager::acquire_system_only_read()
   return TemporaryBaseRead(std::move(built_base), BaseGuard(std::move(lock)), BaseRepoState::INSTALLED_ONLY);
 }
 
-// -----------------------------------------------------------------------------
-// Drop the cached Base and return serialized access to a temporary system-only Base.
-// -----------------------------------------------------------------------------
 TemporaryBaseRead
 BaseManager::acquire_system_only_read_after_dropping_cached_base()
 {
+  // Hold the same lock through invalidation and the rpmdb scan so no other worker can recreate the cached Base.
   std::unique_lock<std::mutex> lock(base_mutex);
   base_ptr.reset();
   trim_free_heap();
@@ -693,11 +662,6 @@ BaseManager::acquire_system_only_read_after_dropping_cached_base()
   return TemporaryBaseRead(std::move(built_base), BaseGuard(std::move(lock)), BaseRepoState::INSTALLED_ONLY);
 }
 
-// -----------------------------------------------------------------------------
-// Build a private Base for long read-only history scans.
-// The manager lock protects Base construction and destruction, but not the scan.
-// This keeps normal package queries from waiting behind a long history search.
-// -----------------------------------------------------------------------------
 std::shared_ptr<libdnf5::Base>
 BaseManager::build_transaction_history_base()
 {
@@ -715,10 +679,6 @@ BaseManager::build_transaction_history_base()
   });
 }
 
-// -----------------------------------------------------------------------------
-// Build a temporary Base that includes repository changelog metadata.
-// Base construction and destruction stay serialized with other Base work.
-// -----------------------------------------------------------------------------
 std::shared_ptr<libdnf5::Base>
 BaseManager::build_changelog_base()
 {
@@ -736,14 +696,10 @@ BaseManager::build_changelog_base()
   });
 }
 
-// -----------------------------------------------------------------------------
-// Rebuild the cached Base after repository refresh or transaction work.
-// -----------------------------------------------------------------------------
 BaseRepoState
 BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, BaseProgressCallback progress_callback)
 {
-  // Allow only one Base rebuild at a time.
-  // Check Stop while waiting for another Base operation to release the lock.
+  // Allow Stop while waiting for another Base operation to finish.
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
     throw_if_rebuild_cancelled(cancellable);
@@ -752,9 +708,7 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
 
   throw_if_rebuild_cancelled(cancellable);
 
-  // Build the replacement first so a refresh failure does not discard the last usable Base.
-  // Offline fallback keeps the UI query paths working from cached
-  // metadata or, as a last resort, from the local rpmdb only.
+  // Keep the last usable Base until a replacement has loaded successfully, including any offline fallback.
   BuiltBase rebuilt = build_base_with_offline_fallback(refresh_mode, cancellable, std::move(progress_callback));
   if (!rebuilt.base) {
     throw std::runtime_error("Repository rebuild failed (Base is null).");
@@ -763,15 +717,11 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
   base_ptr = rebuilt.base;
   repo_state = rebuilt.repo_state;
 
-  // Publish the generation change only after the new Base is ready so readers
-  // never drop their cached results without a replacement snapshot to use.
+  // Advance the generation only after publishing the replacement so readers can reject outdated query results.
   generation.fetch_add(1, std::memory_order_relaxed);
   return rebuilt.repo_state;
 }
 
-// -----------------------------------------------------------------------------
-// Drop the cached Base so memory-heavy metadata does not stay resident after short-lived backend work.
-// -----------------------------------------------------------------------------
 void
 BaseManager::drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
 {
@@ -785,7 +735,7 @@ BaseManager::drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
       }
 
-      // A new query may have started while the release was waiting for the lock.
+      // A newer query may have cancelled this release while it was waiting for the lock.
       if (g_cancellable_is_cancelled(cancellable)) {
         return;
       }
@@ -803,9 +753,6 @@ BaseManager::drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Initialize a system-only Base for tests that need a cached Base without repository metadata.
-// -----------------------------------------------------------------------------
 void
 BaseManager::initialize_system_only_base_for_tests()
 {
@@ -817,18 +764,12 @@ BaseManager::initialize_system_only_base_for_tests()
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Build a Base that reads only the local installed package database.
-// -----------------------------------------------------------------------------
 std::shared_ptr<libdnf5::Base>
 BaseManager::build_initialized_system_only_base()
 {
   return build_base_for_mode(RepoLoadMode::SYSTEM_ONLY, BaseRefreshMode::NORMAL, nullptr, {}).base;
 }
 
-// -----------------------------------------------------------------------------
-// Create the shared Base while the caller holds the manager lock.
-// -----------------------------------------------------------------------------
 void
 BaseManager::ensure_base_initialized(GCancellable *cancellable)
 {
@@ -840,9 +781,6 @@ BaseManager::ensure_base_initialized(GCancellable *cancellable)
 }
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Return true when a cached Base exists.
-// -----------------------------------------------------------------------------
 bool
 BaseManager::has_cached_base_for_tests() const
 {
@@ -850,9 +788,6 @@ BaseManager::has_cached_base_for_tests() const
   return base_ptr != nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Clear cached Base state between tests.
-// -----------------------------------------------------------------------------
 void
 BaseManager::reset_for_tests()
 {
