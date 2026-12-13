@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Main window layout tests
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -13,9 +12,7 @@
 
 #include <memory>
 
-// -----------------------------------------------------------------------------
-// Keep the full window usable when the controls need more room than is available.
-// -----------------------------------------------------------------------------
+// Only the overflowing controls should scroll. The package table and Apply controls remain outside that scroller.
 TEST_CASE("Main window controls scroll on small displays", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -24,6 +21,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
 
   const gboolean overlay_scrolling = GENERATE(TRUE, FALSE);
   CAPTURE(overlay_scrolling);
+  // Exercise both scrollbar modes and restore the original GTK setting after each run.
   GtkSettings *settings = gtk_settings_get_default();
   struct RestoreOverlayScrolling {
     GtkSettings *settings;
@@ -166,9 +164,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   check_group_width(GTK_WIDGET(ui.columns_button));
 }
 
-// -----------------------------------------------------------------------------
-// Show the pending count independently from preview progress.
-// -----------------------------------------------------------------------------
+// The pending count must remain visible during preview preparation.
 TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -225,6 +221,7 @@ TEST_CASE("Pending footer shows marked changes and preview progress", "[gtk]")
   pending_transaction_update_footer(&widgets);
   CHECK(label(widgets.query.list_pending_button) == dnfui_i18n_format_count(1, "Pending (%zu)", "Pending (%zu)"));
 
+  // Updating the pending count must not overwrite Stop while the pending list is loading.
   widgets.query_state.active_request.cancellable = g_cancellable_new();
   widgets.query_state.active_request.kind = PackageListRequestKind::LIST_PENDING;
   ui_helpers_set_icon_button(widgets.query.list_pending_button, "process-stop-symbolic", _("Stop"));
