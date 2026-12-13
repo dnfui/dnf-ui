@@ -1,8 +1,4 @@
 // SPDX-License-Identifier: MIT
-// -----------------------------------------------------------------------------
-// Config file tests
-// Covers saved key value pairs and fallback behavior for invalid saved values.
-// -----------------------------------------------------------------------------
 #include <catch2/catch_test_macros.hpp>
 
 #include "config.hpp"
@@ -19,9 +15,7 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Keep config tests away from the user's real config directory.
-// -----------------------------------------------------------------------------
+// Use a separate config directory so tests cannot overwrite the user's settings.
 std::filesystem::path
 test_config_dir()
 {
@@ -39,18 +33,13 @@ test_config_dir()
   return dir;
 }
 
-// -----------------------------------------------------------------------------
-// Return the config file used by the tests.
-// -----------------------------------------------------------------------------
 std::filesystem::path
 test_config_file()
 {
   return test_config_dir() / "dnfui.conf";
 }
 
-// -----------------------------------------------------------------------------
-// Remove the test config file before each test.
-// -----------------------------------------------------------------------------
+// Restore the directory if a failure test replaced it with a file.
 void
 reset_test_config_file()
 {
@@ -63,9 +52,6 @@ reset_test_config_file()
   std::filesystem::remove_all(test_config_file().string() + ".tmp", error);
 }
 
-// -----------------------------------------------------------------------------
-// Return the default visible package table column ids from the shared metadata.
-// -----------------------------------------------------------------------------
 std::set<std::string>
 default_visible_package_table_columns()
 {
@@ -81,9 +67,6 @@ default_visible_package_table_columns()
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify that saving a config map writes the same values that loading reads back.
-// -----------------------------------------------------------------------------
 TEST_CASE("Config map save and load roundtrip")
 {
   reset_test_config_file();
@@ -101,9 +84,7 @@ TEST_CASE("Config map save and load roundtrip")
   REQUIRE(loaded == saved);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that save failure does not throw when the config directory path is blocked by a file.
-// -----------------------------------------------------------------------------
+// A blocked config directory must cause a failed save rather than an exception.
 TEST_CASE("Config save returns false when config parent is a file")
 {
   reset_test_config_file();
@@ -123,9 +104,7 @@ TEST_CASE("Config save returns false when config parent is a file")
   REQUIRE_FALSE(error);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that save failure leaves the previous config file intact.
-// -----------------------------------------------------------------------------
+// A failed temporary write must leave the previous saved settings intact.
 TEST_CASE("Config save keeps previous file when temporary write fails")
 {
   reset_test_config_file();
@@ -143,9 +122,7 @@ TEST_CASE("Config save keeps previous file when temporary write fails")
   REQUIRE(loaded["window_width"] == "1280");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that comments and malformed lines do not become config keys.
-// -----------------------------------------------------------------------------
+// Split at the first equals sign so values may contain additional equals signs.
 TEST_CASE("Config loader ignores comments and malformed lines")
 {
   reset_test_config_file();
@@ -168,9 +145,6 @@ TEST_CASE("Config loader ignores comments and malformed lines")
   REQUIRE(loaded["another"] == "two=parts");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the divider position falls back when the config file is missing.
-// -----------------------------------------------------------------------------
 TEST_CASE("Config paned position uses default when missing")
 {
   reset_test_config_file();
@@ -178,9 +152,6 @@ TEST_CASE("Config paned position uses default when missing")
   REQUIRE(config_load_paned_position() == 300);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that invalid divider positions are ignored.
-// -----------------------------------------------------------------------------
 TEST_CASE("Config paned position ignores invalid saved values")
 {
   reset_test_config_file();
@@ -189,9 +160,6 @@ TEST_CASE("Config paned position ignores invalid saved values")
   REQUIRE(config_load_paned_position() == 300);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a valid divider position is restored.
-// -----------------------------------------------------------------------------
 TEST_CASE("Config paned position restores valid saved value")
 {
   reset_test_config_file();
@@ -200,9 +168,6 @@ TEST_CASE("Config paned position restores valid saved value")
   REQUIRE(config_load_paned_position() == 640);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that package table columns use the default visibility when no setting exists.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns use default visibility when missing")
 {
   reset_test_config_file();
@@ -216,9 +181,6 @@ TEST_CASE("Package table columns use default visibility when missing")
   REQUIRE(visible.count("unknown-column") == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that saved hidden package table columns are restored.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns restore saved hidden ids")
 {
   reset_test_config_file();
@@ -231,9 +193,6 @@ TEST_CASE("Package table columns restore saved hidden ids")
   REQUIRE(visible.count("release") == 1);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unknown package table column ids are ignored.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns ignore unknown hidden ids")
 {
   reset_test_config_file();
@@ -246,9 +205,6 @@ TEST_CASE("Package table columns ignore unknown hidden ids")
   REQUIRE(visible.count("unknown-column") == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that saving visible package table columns stores hidden ids.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns save visible ids as hidden settings")
 {
   reset_test_config_file();
@@ -263,9 +219,6 @@ TEST_CASE("Package table columns save visible ids as hidden settings")
   REQUIRE(config.count("package_table_columns") == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the final visible package table column cannot be hidden.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns keep one column visible")
 {
   std::set<std::string> visible = { "package" };
@@ -278,9 +231,6 @@ TEST_CASE("Package table columns keep one column visible")
   REQUIRE(visible == std::set<std::string>({ "version" }));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unknown package table column ids cannot change visibility.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns reject unknown visibility changes")
 {
   std::set<std::string> visible = { "package" };
@@ -289,9 +239,7 @@ TEST_CASE("Package table columns reject unknown visibility changes")
   REQUIRE(visible == std::set<std::string>({ "package" }));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the old visible-column key is migrated to the hidden-column key.
-// -----------------------------------------------------------------------------
+// Migration must preserve the visible columns and remove the obsolete config key.
 TEST_CASE("Package table columns migrate old visible settings")
 {
   reset_test_config_file();
@@ -305,9 +253,6 @@ TEST_CASE("Package table columns migrate old visible settings")
   REQUIRE(config.count("package_table_columns") == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that resetting package table columns restores the default set.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table columns reset to defaults")
 {
   reset_test_config_file();
@@ -318,9 +263,7 @@ TEST_CASE("Package table columns reset to defaults")
   REQUIRE(package_table_load_visible_column_ids() == default_visible_package_table_columns());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that column save failures preserve the previous visibility settings.
-// -----------------------------------------------------------------------------
+// Both a failed visibility change and a failed reset must preserve the saved settings.
 TEST_CASE("Package table columns report a failed save")
 {
   reset_test_config_file();
