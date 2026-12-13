@@ -35,9 +35,6 @@
 #include <utility>
 #include <vector>
 
-// Data owned by the apply task.
-// The worker uses transaction_path to call the service, and progress_window receives text lines while the service
-// applies.
 struct ApplyTaskData {
   MainWindowUiState *widgets = nullptr;
   std::string transaction_path;
@@ -46,7 +43,6 @@ struct ApplyTaskData {
   bool offline = false;
 };
 
-// Data passed to the transaction preview worker.
 struct PreviewTaskData {
   MainWindowUiState *widgets = nullptr;
   TransactionRequest request;
@@ -62,9 +58,6 @@ elapsed_ms_since(gint64 started_at_us)
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Free data owned by one apply task.
-// -----------------------------------------------------------------------------
 static void
 apply_task_data_free(gpointer p)
 {
@@ -77,28 +70,22 @@ apply_task_data_free(gpointer p)
     transaction_service_client_release_request_async(d->transaction_path);
   }
 
-  // Drop the task reference. Queued progress callbacks retain the window state
-  // separately until their GTK update has run.
+  // Queued progress updates hold their own references until the GTK callbacks have finished.
   transaction_progress_release(d->progress_window);
   delete d;
 }
 
-// -----------------------------------------------------------------------------
-// Free data owned by one preview task.
-// -----------------------------------------------------------------------------
 static void
 preview_task_data_free(gpointer p)
 {
   PreviewTaskData *d = static_cast<PreviewTaskData *>(p);
+  // Release the session here if the preview failed or was discarded before reaching the confirmation dialog.
   if (d && !d->transaction_path.empty()) {
     transaction_service_client_release_request_async(d->transaction_path);
   }
   delete d;
 }
 
-// -----------------------------------------------------------------------------
-// Release any prepared service preview because the pending actions changed.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_invalidate_service_preview(MainWindowUiState *widgets)
 {
@@ -107,7 +94,7 @@ pending_transaction_invalidate_service_preview(MainWindowUiState *widgets)
   }
 
   if (!widgets->transaction_state.preview_transaction_path.empty()) {
-    // Drop the prepared service request without waiting on D-Bus from GTK.
+    // Release the session asynchronously so GTK does not wait for D-Bus.
     transaction_service_client_release_request_async(widgets->transaction_state.preview_transaction_path);
   }
 
@@ -116,9 +103,6 @@ pending_transaction_invalidate_service_preview(MainWindowUiState *widgets)
   widgets->transaction_state.preview_requires_offline = false;
 }
 
-// -----------------------------------------------------------------------------
-// Close a prepared preview from the summary dialog without applying it.
-// -----------------------------------------------------------------------------
 static void
 pending_transaction_cancel_service_preview(MainWindowUiState *widgets)
 {
@@ -128,9 +112,7 @@ pending_transaction_cancel_service_preview(MainWindowUiState *widgets)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Treat local package state as uncertain after Apply has been sent to dnf5daemon.
-// -----------------------------------------------------------------------------
+// A live Apply can change installed packages even when the daemon reports failure.
 static void
 mark_package_state_uncertain_after_apply(MainWindowUiState *widgets)
 {
@@ -144,9 +126,7 @@ mark_package_state_uncertain_after_apply(MainWindowUiState *widgets)
   package_query_clear_displayed_upgradeable_table(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Clear package data that may describe the system before an attempted Apply.
-// -----------------------------------------------------------------------------
+// Do not leave potentially outdated package rows visible when the rebuild fails.
 static void
 clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const char *status_message)
 {
@@ -160,9 +140,6 @@ clear_package_view_after_apply_refresh_failure(MainWindowUiState *widgets, const
   ui_helpers_set_status(widgets->query.status_label, status_message, "red");
 }
 
-// -----------------------------------------------------------------------------
-// Restore package controls after failed Apply recovery finishes.
-// -----------------------------------------------------------------------------
 static void
 finish_failed_apply_refresh(MainWindowUiState *widgets)
 {
@@ -170,13 +147,11 @@ finish_failed_apply_refresh(MainWindowUiState *widgets)
   window_update_action_availability(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Reload the package view after failed Apply recovery rebuilds the Base.
-// -----------------------------------------------------------------------------
 static void
 start_failed_apply_reload(MainWindowUiState *widgets)
 {
   package_query_reload_current_view(widgets);
+  // Reloading an empty view may not start a query, so recovery cannot always wait for a completion callback.
   FailedApplyRefreshAction action = failed_apply_refresh_after_reload_start(
       widgets->transaction_state.failed_apply_refresh_state, package_query_has_active_package_list_request(widgets));
   if (action == FailedApplyRefreshAction::FINISH) {
@@ -186,9 +161,6 @@ start_failed_apply_reload(MainWindowUiState *widgets)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Continue failed Apply recovery after an older query or the reload finishes.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_package_query_finished(MainWindowUiState *widgets)
 {
@@ -210,18 +182,12 @@ pending_transaction_on_package_query_finished(MainWindowUiState *widgets)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the status text shown while a preview request is running.
-// -----------------------------------------------------------------------------
 const char *
 pending_transaction_preview_busy_message()
 {
   return _("Wait for the current transaction preview to finish.");
 }
 
-// -----------------------------------------------------------------------------
-// Return the status text shown when the daemon resolved no transaction changes.
-// -----------------------------------------------------------------------------
 static const char *
 empty_preview_status_message(const TransactionRequest &request)
 {
@@ -232,27 +198,18 @@ empty_preview_status_message(const TransactionRequest &request)
   return _("No transaction changes were returned.");
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a preview request is running.
-// -----------------------------------------------------------------------------
 bool
 pending_transaction_preview_is_busy(MainWindowUiState *widgets)
 {
   return widgets && widgets->transaction_state.preview_request_in_progress;
 }
 
-// -----------------------------------------------------------------------------
-// Return the status text shown while an apply request is running.
-// -----------------------------------------------------------------------------
 const char *
 pending_transaction_apply_busy_message()
 {
   return _("Wait for the current transaction to finish.");
 }
 
-// -----------------------------------------------------------------------------
-// Return true when an apply request is running.
-// -----------------------------------------------------------------------------
 bool
 pending_transaction_apply_is_busy(MainWindowUiState *widgets)
 {
@@ -261,9 +218,6 @@ pending_transaction_apply_is_busy(MainWindowUiState *widgets)
        widgets->transaction_state.failed_apply_refresh_state != FailedApplyRefreshState::IDLE);
 }
 
-// -----------------------------------------------------------------------------
-// Report work that blocks pending action changes and transaction previews.
-// -----------------------------------------------------------------------------
 bool
 pending_transaction_report_busy(MainWindowUiState *widgets)
 {
@@ -291,9 +245,6 @@ pending_transaction_report_busy(MainWindowUiState *widgets)
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Enable or disable controls while a preview request is running.
-// -----------------------------------------------------------------------------
 static void
 set_preview_request_busy_state(MainWindowUiState *widgets, bool busy)
 {
@@ -306,9 +257,6 @@ set_preview_request_busy_state(MainWindowUiState *widgets, bool busy)
   window_update_action_availability(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Keep the prepared-update cue separate from the transient status label.
-// -----------------------------------------------------------------------------
 static void
 set_prepared_updates_indicator_visible(MainWindowUiState *widgets, bool visible)
 {
@@ -316,15 +264,13 @@ set_prepared_updates_indicator_visible(MainWindowUiState *widgets, bool visible)
     return;
   }
 
+  // A confirmed change must take precedence over any older status check still running.
   ++widgets->window_state.prepared_updates_revision;
   if (widgets->window_state.prepared_updates_banner) {
     gtk_widget_set_visible(widgets->window_state.prepared_updates_banner, visible);
   }
 }
 
-// -----------------------------------------------------------------------------
-// Refresh prepared-update state without blocking startup or replacing status text.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_refresh_prepared_updates_indicator(MainWindowUiState *widgets)
 {
@@ -373,9 +319,7 @@ pending_transaction_refresh_prepared_updates_indicator(MainWindowUiState *widget
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Discard stored updates without changing installed state or current package marks.
-// -----------------------------------------------------------------------------
+// Discarding an offline transaction leaves installed packages and the user's current marks unchanged.
 static void
 discard_prepared_updates_async(MainWindowUiState *widgets)
 {
@@ -388,6 +332,7 @@ discard_prepared_updates_async(MainWindowUiState *widgets)
     return;
   }
 
+  // Use the Apply restrictions while the daemon removes the stored offline transaction.
   pending_transaction_invalidate_service_preview(widgets);
   widgets->transaction_state.apply_in_progress = true;
   window_update_action_availability(widgets);
@@ -453,9 +398,6 @@ pending_transaction_discard_prepared_updates(MainWindowUiState *widgets)
   transaction_dialogs_confirm_discard(widgets, discard_prepared_updates_async);
 }
 
-// -----------------------------------------------------------------------------
-// Finish the post-transaction repository rebuild.
-// -----------------------------------------------------------------------------
 static void
 rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -497,11 +439,10 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 #endif
 
-  // Transaction follow-up rebuilds produce a new Base generation.
-  // Cached search result rows must be discarded before the next search.
+  // A search may have populated the cache while the Base was being rebuilt.
   package_query_clear_search_cache();
 
-  // Repopulate the currently visible package view so rows removed by the transaction disappear without a manual reload.
+  // After failed Apply, let an older cancelled query finish before reloading the rebuilt package list.
   if (widgets->transaction_state.failed_apply_refresh_state != FailedApplyRefreshState::IDLE) {
     FailedApplyRefreshAction action =
         failed_apply_refresh_after_rebuild(widgets->transaction_state.failed_apply_refresh_state,
@@ -516,14 +457,10 @@ rebuild_after_tx_finished(GObject *, GAsyncResult *res, gpointer user_data)
   package_query_start_upgrade_indicator_refresh(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Rebuild repository data after a transaction completes.
-// -----------------------------------------------------------------------------
 static void
 rebuild_after_tx_async(MainWindowUiState *widgets)
 {
-  // Once the post-transaction rebuild begins, stop serving cached search results from the pre-transaction Base
-  // generation.
+  // Do not serve cached search results from before the transaction while the rebuild is running.
   package_query_clear_search_cache();
 
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
@@ -537,9 +474,6 @@ rebuild_after_tx_async(MainWindowUiState *widgets)
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Clear pending actions and restore the transaction controls after successful Apply.
-// -----------------------------------------------------------------------------
 static void
 clear_pending_actions_after_apply(MainWindowUiState *widgets)
 {
@@ -557,9 +491,6 @@ clear_pending_actions_after_apply(MainWindowUiState *widgets)
   package_selection_refresh_actions(widgets);
 }
 
-// -----------------------------------------------------------------------------
-// Finish Apply on the GTK thread.
-// -----------------------------------------------------------------------------
 static void
 on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -573,11 +504,11 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   GError *error = nullptr;
   gboolean success = g_task_propagate_boolean(task, &error);
 
-  // Release this task's spinner slot.
   widgets_spinner_release(widgets->query);
   widgets->transaction_state.apply_in_progress = false;
   transaction_history_set_transaction_busy(false);
 
+  // Offline preparation has not changed installed packages, so there is no package data to rebuild yet.
   if (success && td && td->offline) {
     transaction_progress_finish(
         td->progress_window,
@@ -597,7 +528,6 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 
     ui_helpers_set_status(widgets->query.status_label, _("Transaction successful."), "green");
 
-    // Rebuild repository data and refresh package state in the background.
     rebuild_after_tx_async(widgets);
   } else {
     std::string details = error ? error->message : _("Transaction failed.");
@@ -623,8 +553,9 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     transaction_progress_finish(td ? td->progress_window : nullptr, false, details);
     mark_package_state_uncertain_after_apply(widgets);
     pending_transaction_invalidate_service_preview(widgets);
-    // Progress signals can be lost even if the RPM transaction started.
+    // A missing transaction-started signal does not prove that RPM left the system unchanged.
     widgets->transaction_state.failed_apply_refresh_state = FailedApplyRefreshState::REBUILDING;
+    // Keep the spinner visible throughout recovery, including any subsequent package query.
     widgets_spinner_acquire(widgets->query);
     package_query_cancel_active_package_list_request(widgets);
     widgets->transaction_state.actions.clear();
@@ -641,16 +572,12 @@ on_apply_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Apply the prepared transaction on the worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_apply_task(GTask *t, gpointer, gpointer task_data, GCancellable *cancellable)
 {
   ApplyTaskData *td = static_cast<ApplyTaskData *>(task_data);
   std::string err;
-  // This callback runs on the apply worker thread when the client receives a service Progress signal.
-  // transaction_progress_append queues the actual GTK update onto the main thread.
+  // The daemon client calls these progress handlers from the worker. They queue GTK updates on the main thread.
   bool ok = transaction_service_client_apply_started_request(
       td->transaction_path,
       [td](const std::string &message) { transaction_progress_append(td->progress_window, message); },
@@ -669,10 +596,6 @@ on_apply_task(GTask *t, gpointer, gpointer task_data, GCancellable *cancellable)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Start applying the transaction after the user confirms the summary.
-// The service streams progress back through the callback passed to the client.
-// -----------------------------------------------------------------------------
 static void
 start_apply_transaction(MainWindowUiState *widgets)
 {
@@ -694,14 +617,12 @@ start_apply_transaction(MainWindowUiState *widgets)
   ApplyTaskData *td = new ApplyTaskData;
   td->widgets = widgets;
   td->offline = widgets->transaction_state.preview_requires_offline;
-  // Apply now owns this dnf5daemon session path.
-  // Pending action changes must not release it while the daemon is applying the transaction.
+  // Transfer ownership of the session to the Apply task so invalidating a preview cannot release it during Apply.
   td->transaction_path = std::move(widgets->transaction_state.preview_transaction_path);
   widgets->transaction_state.preview_transaction_path.clear();
   size_t pending_count = widgets->transaction_state.preview_upgrade_all ? 0 : widgets->transaction_state.actions.size();
   td->progress_window = transaction_progress_create_window(widgets, pending_count, td->offline);
-  // Keep the progress state alive while the apply worker may still receive service progress.
-  // Closing the window only removes the GTK widgets.
+  // The worker still needs the progress state if the user closes the progress window.
   transaction_progress_retain(td->progress_window);
 
   transaction_progress_append(td->progress_window, _("Queued transaction request."));
@@ -725,9 +646,6 @@ start_apply_transaction(MainWindowUiState *widgets)
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Finish the transaction preview on the GTK thread.
-// -----------------------------------------------------------------------------
 static void
 on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
 {
@@ -748,8 +666,7 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
   if (!success || !td) {
     const char *status_message = error && error->message ? error->message : _("Unable to prepare transaction preview.");
     DNFUI_TRACE("Transaction preview request failed error=%s", status_message);
-    // A preview can fail because another process prepared an offline
-    // transaction while this window was open. Refresh the persistent cue.
+    // Another process may have prepared an offline transaction while DNF UI was open.
     pending_transaction_refresh_prepared_updates_indicator(widgets);
     ui_helpers_set_status(widgets->query.status_label, status_message, "red");
     transaction_dialogs_show_error_dialog(widgets,
@@ -760,8 +677,8 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  // A successful preview passed the offline-state guard, so any older
-  // prepared-update cue is stale (for example after external cleanup).
+  // Preview success means the daemon had no prepared offline transaction when checked.
+  // Clear an old banner if another tool has discarded the transaction.
   set_prepared_updates_indicator_visible(widgets, false);
 
   if (td->preview.empty()) {
@@ -795,6 +712,7 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
+  // Keep the resolved daemon session for confirmation instead of preparing a different transaction on Apply.
   widgets->transaction_state.preview_transaction_path = std::move(td->transaction_path);
   td->transaction_path.clear();
   widgets->transaction_state.preview_upgrade_all = td->request.upgrade_all;
@@ -807,9 +725,6 @@ on_preview_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
       widgets, td->preview, start_apply_transaction, pending_transaction_cancel_service_preview);
 }
 
-// -----------------------------------------------------------------------------
-// Prepare the transaction preview on the worker thread.
-// -----------------------------------------------------------------------------
 static void
 on_preview_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancellable)
 {
@@ -866,9 +781,6 @@ on_preview_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancell
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Prepare a service-backed transaction preview and show the confirmation dialog.
-// -----------------------------------------------------------------------------
 static void
 start_preview_request(MainWindowUiState *widgets, TransactionRequest request)
 {
@@ -900,9 +812,6 @@ start_preview_request(MainWindowUiState *widgets, TransactionRequest request)
   g_object_unref(c);
 }
 
-// -----------------------------------------------------------------------------
-// Prepare a transaction preview for all package upgrades.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_upgrade_all_button_clicked(GtkButton *, gpointer user_data)
 {
@@ -928,9 +837,6 @@ pending_transaction_on_upgrade_all_button_clicked(GtkButton *, gpointer user_dat
   start_preview_request(widgets, std::move(request));
 }
 
-// -----------------------------------------------------------------------------
-// Prepare a transaction preview and ask the user to confirm it.
-// -----------------------------------------------------------------------------
 void
 pending_transaction_on_apply_button_clicked(GtkButton *, gpointer user_data)
 {
