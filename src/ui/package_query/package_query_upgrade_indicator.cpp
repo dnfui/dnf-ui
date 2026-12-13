@@ -2,7 +2,8 @@
 // package_query_upgrade_indicator.cpp
 // Upgrade count refresh for the List Upgradable button
 //
-// Check for upgrades without loading repository metadata or replacing the displayed package list.
+// Let dnf5daemon check for upgrades without loading repository metadata into DNF UI's backend.
+// Leave the displayed package list unchanged.
 // -----------------------------------------------------------------------------
 #include "ui/package_query/package_query_controller_internal.hpp"
 

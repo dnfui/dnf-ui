@@ -61,7 +61,7 @@ package_selection_select(MainWindowUiState *widgets, const PackageTableRow &sele
   }
 
   package_details_cancel_active_load(widgets->details_requests);
-  // Share the installed package resolution so the details and available actions use the same package version.
+  // Resolve the installed package once so details and transaction actions use the same installed package information.
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(selected.row);
   update_selected_package_actions(widgets, selected, resolution);
   package_details_load_selected_package_info(widgets, selected, resolution);

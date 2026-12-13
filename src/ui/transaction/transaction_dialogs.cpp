@@ -30,6 +30,7 @@ summary_dialog_apply_data_free(gpointer p)
   delete data;
 }
 
+// Restrict only the main window so other windows, such as transaction history, remain usable.
 // Track confirmation separately from Apply so closing the dialog cannot unlock an active transaction.
 static void
 set_confirmation_dialog_open(MainWindowUiState *widgets, bool open)

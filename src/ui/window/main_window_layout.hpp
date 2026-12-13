@@ -23,5 +23,5 @@ struct AppWidgets {
   GtkWidget *info_toggle_button = NULL;
 };
 
-// Construct the widget tree. Controllers connect their application callbacks after layout creation.
+// Construct the widget tree. Application callbacks are connected in main_window.cpp.
 void main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState &widgets);
