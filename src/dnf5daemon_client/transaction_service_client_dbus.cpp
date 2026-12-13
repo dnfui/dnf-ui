@@ -165,11 +165,7 @@ upgrade_target_list_options()
   return g_variant_new("a{sv}", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return session options for manual repository refresh.
-// The refresh code expires metadata itself before loading repos again.
-// Do not let open_session load old repository data first.
-// -----------------------------------------------------------------------------
+// Open the session without loading repositories so old metadata is not loaded before cache expiration.
 GVariant *
 refresh_session_options()
 {
@@ -247,10 +243,6 @@ apply_options_parameters(bool offline)
   return g_variant_new("(a{sv})", &options);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when D-Bus reports that dnf5daemon is missing or cannot start.
-// Other daemon errors are kept unchanged so useful details are not hidden.
-// -----------------------------------------------------------------------------
 bool
 daemon_is_unavailable_error(GError *error)
 {
@@ -265,19 +257,13 @@ daemon_is_unavailable_error(GError *error)
       g_error_matches(error, G_DBUS_ERROR, G_DBUS_ERROR_SPAWN_SERVICE_NOT_FOUND);
 }
 
-// -----------------------------------------------------------------------------
-// Return true when D-Bus rejects access to the daemon service.
-// This can happen if the daemon package or its policy is broken.
-// -----------------------------------------------------------------------------
 bool
 daemon_is_access_denied_error(GError *error)
 {
   return error && g_error_matches(error, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED);
 }
 
-// -----------------------------------------------------------------------------
-// Return one daemon error message without the GDBus remote-error prefix.
-// -----------------------------------------------------------------------------
+// Strip the D-Bus error prefix from a copy so callers retain the original error.
 std::string
 daemon_error_text(GError *error)
 {
@@ -292,10 +278,8 @@ daemon_error_text(GError *error)
   return message;
 }
 
-// -----------------------------------------------------------------------------
-// Return true for the daemon error raised when repository data cannot be loaded.
-// Package changes are resolved by dnf5daemon, so even remove requests need the daemon repository state.
-// -----------------------------------------------------------------------------
+// Match the daemon error name and message before replacing it with repository recovery advice.
+// Even removal-only requests depend on the daemon's repository state, not the local package list.
 bool
 daemon_cannot_load_repositories_error(GError *error)
 {
@@ -316,9 +300,7 @@ daemon_cannot_load_repositories_error(GError *error)
   return daemon_message == "Cannot load repositories." || daemon_message == "Cannot load repositories";
 }
 
-// -----------------------------------------------------------------------------
-// Return a useful preparation error while preserving other daemon messages.
-// -----------------------------------------------------------------------------
+// Explain how to recover from unavailable repository data. Preserve other errors for diagnosis.
 std::string
 daemon_prepare_error_message(GError *error, const char *fallback)
 {
@@ -333,10 +315,6 @@ daemon_prepare_error_message(GError *error, const char *fallback)
   return fallback;
 }
 
-// -----------------------------------------------------------------------------
-// Build the user-facing error shown when dnf5daemon cannot apply a preview.
-// The daemon message is kept because it often contains the real failure reason.
-// -----------------------------------------------------------------------------
 std::string
 daemon_apply_error_message(GError *error)
 {
@@ -347,6 +325,7 @@ daemon_apply_error_message(GError *error)
              "then prepare the preview again.");
   }
 
+  // An unsuccessful Apply reply does not guarantee that no packages changed. Keep daemon details for diagnosis.
   std::string message = _("The approved transaction did not complete. Refresh package data and prepare the preview "
                           "again before retrying.");
 
@@ -359,9 +338,6 @@ daemon_apply_error_message(GError *error)
   return message;
 }
 
-// -----------------------------------------------------------------------------
-// Ask dnf5daemon for human-readable resolver problems.
-// -----------------------------------------------------------------------------
 std::string
 daemon_transaction_problems(GDBusConnection *connection, const std::string &transaction_path)
 {
@@ -401,9 +377,6 @@ daemon_transaction_problems(GDBusConnection *connection, const std::string &tran
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Return false when the caller cancelled the repository refresh.
-// -----------------------------------------------------------------------------
 bool
 refresh_cancelled(GCancellable *cancellable, std::string &error_out)
 {
@@ -414,19 +387,13 @@ refresh_cancelled(GCancellable *cancellable, std::string &error_out)
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// dnf5daemon reports a missing cache directory as a clean failure.
-// For Refresh Repositories, a missing cache is already clean.
-// -----------------------------------------------------------------------------
+// The daemon reports a missing cache directory as a cleanup failure, but there is nothing to expire.
 bool
 daemon_clean_missing_cache_error(const std::string &error)
 {
   return error.find("Cannot iterate the cache directory") != std::string::npos;
 }
 
-// -----------------------------------------------------------------------------
-// Call one dnf5daemon Base method that returns success and an error string.
-// -----------------------------------------------------------------------------
 bool
 call_daemon_base_status_method(GDBusConnection *connection,
                                const std::string &transaction_path,
@@ -466,9 +433,6 @@ call_daemon_base_status_method(GDBusConnection *connection,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Clean one daemon cache type, accepting a missing cache directory as empty cache.
-// -----------------------------------------------------------------------------
 bool
 call_daemon_base_clean_method(GDBusConnection *connection,
                               const std::string &transaction_path,
@@ -497,9 +461,6 @@ call_daemon_base_clean_method(GDBusConnection *connection,
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Call one dnf5daemon Base method that returns only success.
-// -----------------------------------------------------------------------------
 bool
 call_daemon_base_success_method(GDBusConnection *connection,
                                 const std::string &transaction_path,
@@ -829,9 +790,6 @@ transaction_service_client_start_upgrade_all_transaction_request(GDBusConnection
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Refresh dnf5daemon repository metadata for the manual Refresh Repositories action.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_refresh_repositories(std::string &error_out, GCancellable *cancellable)
 {
@@ -851,6 +809,8 @@ transaction_service_client_refresh_repositories(std::string &error_out, GCancell
     return false;
   }
 
+  // Expire the cache before resetting the Base and loading repositories again.
+  // Check cancellation between each step to avoid starting more work after Stop.
   bool ok = true;
   if (refresh_cancelled(cancellable, error_out)) {
     ok = false;
