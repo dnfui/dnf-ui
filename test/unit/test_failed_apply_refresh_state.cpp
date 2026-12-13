@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: MIT
-// -----------------------------------------------------------------------------
-// Failed Apply refresh state tests
-// Covers rebuild and query completion in either order.
-// -----------------------------------------------------------------------------
+// Cover both completion orders of the rebuild and the older package query.
 #include <catch2/catch_test_macros.hpp>
 
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
-// -----------------------------------------------------------------------------
-// Wait for a cancelled query before reloading the rebuilt package view.
-// -----------------------------------------------------------------------------
+// Cancellation does not mean the older query has finished. Wait for completion before reloading.
 TEST_CASE("Failed Apply refresh waits for an older package query")
 {
   FailedApplyRefreshState state = FailedApplyRefreshState::REBUILDING;
@@ -23,9 +18,7 @@ TEST_CASE("Failed Apply refresh waits for an older package query")
   REQUIRE(state == FailedApplyRefreshState::IDLE);
 }
 
-// -----------------------------------------------------------------------------
 // Reload immediately when the older query finishes before the rebuild.
-// -----------------------------------------------------------------------------
 TEST_CASE("Failed Apply refresh reloads after a completed rebuild")
 {
   FailedApplyRefreshState state = FailedApplyRefreshState::REBUILDING;
@@ -37,9 +30,7 @@ TEST_CASE("Failed Apply refresh reloads after a completed rebuild")
   REQUIRE(state == FailedApplyRefreshState::IDLE);
 }
 
-// -----------------------------------------------------------------------------
-// Wait for a cancelled query before finishing after rebuild failure.
-// -----------------------------------------------------------------------------
+// Even when the rebuild fails, wait for the cancelled query to finish.
 TEST_CASE("Failed Apply refresh waits after rebuild failure")
 {
   FailedApplyRefreshState state = FailedApplyRefreshState::REBUILDING;
@@ -50,9 +41,7 @@ TEST_CASE("Failed Apply refresh waits after rebuild failure")
   REQUIRE(state == FailedApplyRefreshState::IDLE);
 }
 
-// -----------------------------------------------------------------------------
 // Finish immediately when the rebuild fails without an older query.
-// -----------------------------------------------------------------------------
 TEST_CASE("Failed Apply refresh finishes after rebuild failure")
 {
   FailedApplyRefreshState state = FailedApplyRefreshState::REBUILDING;
