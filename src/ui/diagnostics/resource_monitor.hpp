@@ -6,12 +6,8 @@
 
 #include <gtk/gtk.h>
 
-// -----------------------------------------------------------------------------
-// Show the non-modal resource monitor or present the existing window.
-// -----------------------------------------------------------------------------
+// Present a single non-modal monitor that remains usable while the main window is busy.
 void resource_monitor_show_window(GtkWindow *parent);
 
-// -----------------------------------------------------------------------------
-// Close the monitor if it is open.
-// -----------------------------------------------------------------------------
+// Call during main window destruction because the monitor is an independent window.
 void resource_monitor_close_window();

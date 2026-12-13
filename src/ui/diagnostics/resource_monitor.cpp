@@ -39,11 +39,9 @@ struct ResourceMonitorState {
   std::uint64_t memory_scale = 256ULL * 1024 * 1024;
 };
 
+// Borrow the open window so the menu can present it again without starting another monitor.
 static GtkWindow *g_resource_monitor_window = nullptr;
 
-// -----------------------------------------------------------------------------
-// Append a labelled value to a vertical section.
-// -----------------------------------------------------------------------------
 static GtkLabel *
 append_resource_value(GtkWidget *section, const char *title)
 {
@@ -60,9 +58,6 @@ append_resource_value(GtkWidget *section, const char *title)
   return GTK_LABEL(value);
 }
 
-// -----------------------------------------------------------------------------
-// Format a byte count using binary units.
-// -----------------------------------------------------------------------------
 static void
 set_memory_value(GtkLabel *label, std::uint64_t bytes)
 {
@@ -71,9 +66,6 @@ set_memory_value(GtkLabel *label, std::uint64_t bytes)
   g_free(text);
 }
 
-// -----------------------------------------------------------------------------
-// Read and update the two bars. This runs only while the window is open.
-// -----------------------------------------------------------------------------
 static gboolean
 update_resource_monitor(gpointer user_data)
 {
@@ -81,6 +73,7 @@ update_resource_monitor(gpointer user_data)
 
   ProcessMemorySample memory;
   if (process_resources_read_memory(memory)) {
+    // Expand the scale as needed but do not shrink it, so falling memory usage remains visible on the same scale.
     while (state->memory_scale < memory.resident_bytes &&
            state->memory_scale <= std::numeric_limits<std::uint64_t>::max() / 2) {
       state->memory_scale *= 2;
@@ -105,6 +98,7 @@ update_resource_monitor(gpointer user_data)
 
   ProcessCpuSample cpu;
   if (process_resources_read_cpu(cpu)) {
+    // CPU usage needs two samples because the process clock reports cumulative CPU time.
     if (state->have_previous_cpu) {
       const double usage =
           process_resources_cpu_fraction(state->previous_cpu, cpu, static_cast<unsigned int>(g_get_num_processors()));
@@ -118,6 +112,7 @@ update_resource_monitor(gpointer user_data)
     state->previous_cpu = cpu;
     state->have_previous_cpu = true;
   } else {
+    // Start a new sampling interval after a failed reading rather than using an older sample.
     state->have_previous_cpu = false;
     gtk_label_set_text(state->cpu, _("Unavailable"));
     gtk_progress_bar_set_fraction(state->cpu_bar, 0.0);
@@ -132,9 +127,7 @@ update_resource_monitor(gpointer user_data)
   return G_SOURCE_CONTINUE;
 }
 
-// -----------------------------------------------------------------------------
-// Copy the readings currently shown in the window.
-// -----------------------------------------------------------------------------
+// Copy the displayed readings and their timestamp together instead of taking a new sample.
 static void
 on_resource_monitor_copy_clicked(GtkButton *button, gpointer user_data)
 {
@@ -170,9 +163,7 @@ on_resource_monitor_copy_clicked(GtkButton *button, gpointer user_data)
   g_string_free(snapshot, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Stop periodic sampling before the window state is released.
-// -----------------------------------------------------------------------------
+// Remove the timer before releasing its callback data or the widgets it accesses.
 static void
 on_resource_monitor_destroy(GtkWidget *, gpointer user_data)
 {
@@ -186,9 +177,6 @@ on_resource_monitor_destroy(GtkWidget *, gpointer user_data)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show a single non-modal monitor alongside the main window.
-// -----------------------------------------------------------------------------
 void
 resource_monitor_show_window(GtkWindow *parent)
 {
@@ -210,6 +198,7 @@ resource_monitor_show_window(GtkWindow *parent)
     gtk_window_set_application(window, gtk_window_get_application(parent));
   }
 
+  // The monitor window owns the state. The timer and signal callbacks borrow it.
   g_object_set_data_full(G_OBJECT(window), "dnfui-resource-monitor-state", state, [](gpointer p) {
     delete static_cast<ResourceMonitorState *>(p);
   });
@@ -230,6 +219,7 @@ resource_monitor_show_window(GtkWindow *parent)
   gtk_box_append(GTK_BOX(window_box), scrolled);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), root);
 
+  // Read system information once per window rather than repeating it on every timer tick.
   const SystemInfo system = system_info_read();
   GtkWidget *system_frame = gtk_frame_new(_("System Information"));
   gtk_box_append(GTK_BOX(root), system_frame);
@@ -317,14 +307,12 @@ resource_monitor_show_window(GtkWindow *parent)
   g_signal_connect(copy_button, "clicked", G_CALLBACK(on_resource_monitor_copy_clicked), state);
   gtk_box_append(GTK_BOX(window_box), copy_button);
 
+  // Show the first readings immediately. Sample periodically only while this monitor is open.
   update_resource_monitor(state);
   state->timer_id = g_timeout_add(500, update_resource_monitor, state);
   gtk_window_present(window);
 }
 
-// -----------------------------------------------------------------------------
-// Close the resource monitor when the main application window closes.
-// -----------------------------------------------------------------------------
 void
 resource_monitor_close_window()
 {
