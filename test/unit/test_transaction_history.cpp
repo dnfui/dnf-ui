@@ -10,9 +10,6 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Verify that transaction history actions have user-facing labels.
-// -----------------------------------------------------------------------------
 TEST_CASE("Transaction history actions have labels")
 {
   REQUIRE(dnf_backend_transaction_history_action_to_string(TransactionHistoryAction::INSTALL) == "Install");
@@ -20,9 +17,7 @@ TEST_CASE("Transaction history actions have labels")
   REQUIRE(dnf_backend_transaction_history_action_to_string(TransactionHistoryAction::REMOVE) == "Remove");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that history cursors map between row offsets and one-based pages.
-// -----------------------------------------------------------------------------
+// Page numbers start at one, but row offsets start at zero.
 TEST_CASE("Transaction history cursor maps pages to row offsets")
 {
   TransactionHistoryCursor first_page = TransactionHistoryCursor::for_page(1, 100);
@@ -34,9 +29,7 @@ TEST_CASE("Transaction history cursor maps pages to row offsets")
   REQUIRE(later_page.page(100) == 75);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that rows retained by one history query can serve earlier and later pages.
-// -----------------------------------------------------------------------------
+// Reuse the same query rows for each page, including a partially filled last page.
 TEST_CASE("Transaction history query rows serve requested pages")
 {
   std::vector<TransactionHistoryPackageRow> rows(250);
@@ -70,9 +63,7 @@ TEST_CASE("Transaction history query rows serve requested pages")
   REQUIRE_FALSE(last_page.has_more);
 }
 
-// -----------------------------------------------------------------------------
-// A partial query result keeps Older available while more history can be scanned.
-// -----------------------------------------------------------------------------
+// Keep Older available when the scan is incomplete, even if all collected rows have been shown.
 TEST_CASE("Transaction history query reports unscanned rows")
 {
   std::vector<TransactionHistoryPackageRow> rows(100);
@@ -84,9 +75,6 @@ TEST_CASE("Transaction history query reports unscanned rows")
   REQUIRE(page.has_more);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that history filtering compares UTF-8 text case-insensitively.
-// -----------------------------------------------------------------------------
 TEST_CASE("Transaction history filter uses UTF-8 case folding")
 {
   REQUIRE(dnf_backend_history_text_matches_filter_for_tests("Ångström", "ång"));
@@ -94,9 +82,7 @@ TEST_CASE("Transaction history filter uses UTF-8 case folding")
   REQUIRE_FALSE(dnf_backend_history_text_matches_filter_for_tests("Ångström", "mun"));
 }
 
-// -----------------------------------------------------------------------------
-// Exact history matching uses the complete package name.
-// -----------------------------------------------------------------------------
+// Exact matching still ignores case, but must exclude related package names.
 TEST_CASE("Transaction history exact match excludes related package names")
 {
   TransactionHistoryFilter filter;
@@ -114,9 +100,7 @@ TEST_CASE("Transaction history exact match excludes related package names")
   REQUIRE(dnf_backend_history_package_matches_filter_for_tests("Straße", filter));
 }
 
-// -----------------------------------------------------------------------------
-// The backend glob keeps name searches case-insensitive and treats punctuation literally.
-// -----------------------------------------------------------------------------
+// The backend glob must preserve case-insensitive matching and treat glob metacharacters literally.
 TEST_CASE("Transaction history package name prefilter preserves search text")
 {
   TransactionHistoryFilter filter;
@@ -129,13 +113,11 @@ TEST_CASE("Transaction history package name prefilter preserves search text")
   filter.package_text = "a*?[]";
   REQUIRE(dnf_backend_history_package_name_glob_for_tests(filter) == "[aA][*][?][[][]]");
 
+  // Non-ASCII names must bypass the backend glob prefilter.
   filter.package_text = "Å";
   REQUIRE_FALSE(dnf_backend_history_package_name_glob_for_tests(filter));
 }
 
-// -----------------------------------------------------------------------------
-// Verify whitespace handling shared by the history filter entries.
-// -----------------------------------------------------------------------------
 TEST_CASE("Transaction history filters trim surrounding text", "[history-filters]")
 {
   REQUIRE(history_trim_filter_text("  firefox  ") == "firefox");
@@ -145,9 +127,7 @@ TEST_CASE("Transaction history filters trim surrounding text", "[history-filters
   REQUIRE(history_trim_filter_text(nullptr).empty());
 }
 
-// -----------------------------------------------------------------------------
-// Empty date bounds must not restrict the history query.
-// -----------------------------------------------------------------------------
+// Use unrestricted bounds when the corresponding date fields are empty.
 TEST_CASE("Transaction history dates accept optional bounds", "[history-filters]")
 {
   int64_t from = -1;
@@ -170,9 +150,7 @@ TEST_CASE("Transaction history dates accept optional bounds", "[history-filters]
   REQUIRE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// A single selected date includes its first and last second in local time.
-// -----------------------------------------------------------------------------
+// Both bounds are inclusive and refer to local time, not UTC.
 TEST_CASE("Transaction history dates include the complete local day", "[history-filters]")
 {
   int64_t from = 0;
@@ -204,9 +182,7 @@ TEST_CASE("Transaction history dates include the complete local day", "[history-
   REQUIRE(to_local.tm_sec == 59);
 }
 
-// -----------------------------------------------------------------------------
-// Keep malformed dates distinct from reversed but valid date ranges.
-// -----------------------------------------------------------------------------
+// Invalid dates and reversed ranges must produce different validation messages.
 TEST_CASE("Transaction history dates reject invalid ranges", "[history-filters]")
 {
   int64_t from = 0;
