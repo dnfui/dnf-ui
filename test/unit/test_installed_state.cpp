@@ -308,9 +308,6 @@ TEST_CASE("Only newest parallel installed row exposes repository update")
   REQUIRE(newest_resolution.installed_row.nevra == newest_row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed package resolution returns one coherent installed-state result.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package resolution reports exact installed rows")
 {
   reset_backend_globals();
@@ -332,9 +329,6 @@ TEST_CASE("Installed package resolution reports exact installed rows")
   REQUIRE(resolution.installed_row.nevra == row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed package resolution reports available rows.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package resolution reports available rows")
 {
   reset_backend_globals();
@@ -353,9 +347,6 @@ TEST_CASE("Installed package resolution reports available rows")
   REQUIRE_FALSE(resolution.has_installed_row);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed package resolution reports available updates.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package resolution reports upgradeable rows")
 {
   reset_backend_globals();
@@ -381,9 +372,6 @@ TEST_CASE("Installed package resolution reports upgradeable rows")
   REQUIRE(resolution.installed_row.nevra == installed_row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed package resolution reports older available rows.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package resolution reports downgradeable rows")
 {
   reset_backend_globals();
@@ -409,9 +397,6 @@ TEST_CASE("Installed package resolution reports downgradeable rows")
   REQUIRE(resolution.installed_row.nevra == installed_row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed package resolution reports local-only exact installed rows.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed package resolution reports local-only rows")
 {
   reset_backend_globals();
@@ -434,9 +419,6 @@ TEST_CASE("Installed package resolution reports local-only rows")
   REQUIRE(resolution.installed_row.nevra == row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that install-state sorting keeps installed-like rows before available.
-// -----------------------------------------------------------------------------
 TEST_CASE("Default install state sort keeps installed rows first")
 {
   REQUIRE(dnf_backend_get_install_state_sort_rank(PackageInstallState::INSTALLED) <
@@ -449,9 +431,7 @@ TEST_CASE("Default install state sort keeps installed rows first")
           dnf_backend_get_install_state_sort_rank(PackageInstallState::AVAILABLE));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact installed checks use the NEVRA snapshot, not name matching.
-// -----------------------------------------------------------------------------
+// Matching the package name and architecture is not enough to establish that a specific version is installed.
 TEST_CASE("Exact installed checks use the cached installed NEVRA snapshot")
 {
   reset_backend_globals();
@@ -470,9 +450,7 @@ TEST_CASE("Exact installed checks use the cached installed NEVRA snapshot")
   REQUIRE_FALSE(dnf_backend_resolve_installed_package(different_row).exact_installed);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that available upgrade candidates can resolve their installed row.
-// -----------------------------------------------------------------------------
+// The available update must resolve to the installed version even though their NEVRAs differ.
 TEST_CASE("Installed row lookup resolves upgrade candidates by name and architecture")
 {
   reset_backend_globals();
@@ -495,9 +473,6 @@ TEST_CASE("Installed row lookup resolves upgrade candidates by name and architec
   REQUIRE(resolution.installed_row.nevra == installed_row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that repo annotation records exact repository availability.
-// -----------------------------------------------------------------------------
 TEST_CASE("Installed row annotation records exact available package")
 {
   reset_backend_globals();
@@ -521,9 +496,7 @@ TEST_CASE("Installed row annotation records exact available package")
   REQUIRE(installed_row.repo_candidate_exact_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a newer candidate does not count as exact reinstall availability.
-// -----------------------------------------------------------------------------
+// Reinstall requires the exact installed NEVRA to be available, not just a newer version of the same package.
 TEST_CASE("Installed row annotation rejects newer candidate as exact available package")
 {
   reset_backend_globals();
@@ -549,9 +522,7 @@ TEST_CASE("Installed row annotation rejects newer candidate as exact available p
   REQUIRE_FALSE(installed_row.repo_candidate_exact_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that newest-candidate annotation keeps a previously known exact match.
-// -----------------------------------------------------------------------------
+// A newer candidate must not erase reinstall availability established by an exact NEVRA lookup.
 TEST_CASE("Installed row annotation preserves exact availability with newer candidate")
 {
   reset_backend_globals();
@@ -578,9 +549,7 @@ TEST_CASE("Installed row annotation preserves exact availability with newer cand
   REQUIRE(installed_row.repo_candidate_exact_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that visible-candidate annotation keeps exact availability from a separate query.
-// -----------------------------------------------------------------------------
+// A filtered candidate list may omit the installed version even when a separate query found an exact match.
 TEST_CASE("Installed row annotation preserves exact availability without visible candidate")
 {
   reset_backend_globals();
@@ -600,9 +569,7 @@ TEST_CASE("Installed row annotation preserves exact availability without visible
   REQUIRE(installed_row.repo_candidate_exact_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that failed repo annotation does not make installed rows unusable.
-// -----------------------------------------------------------------------------
+// Failed repository lookup must leave the relation unknown rather than classify installed packages as local-only.
 TEST_CASE("Annotation fallback keeps installed rows usable when repo lookup fails")
 {
   reset_backend_globals();
