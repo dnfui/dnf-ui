@@ -303,23 +303,18 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
   return base;
 }
 
-// -----------------------------------------------------------------------------
-// Mark repository metadata caches as expired before loading repos.
-// This follows DNF's documented expire-cache behavior.
-// -----------------------------------------------------------------------------
+// Follow DNF's expire-cache behavior: mark cached metadata for a freshness check rather than deleting it.
 static void
 expire_repository_metadata_cache(libdnf5::Base &base)
 {
   const std::filesystem::path cachedir { base.get_config().get_cachedir_option().get_value() };
   DNFUI_TRACE("BaseManager repository cache expiration start cachedir=%s", cachedir.string().c_str());
 
-  // Expiring the cache makes the next repo load check whether repository metadata needs to be refreshed.
   std::error_code iter_error;
   const std::filesystem::directory_iterator cache_dirs(cachedir, iter_error);
 
   if (iter_error) {
-    // A missing cache directory is fine on a fresh system or after cleanup.
-    // Other errors should be visible in logs, but should not stop the refresh.
+    // A fresh system or a cleaned cache may have no directory yet. Log other errors and continue loading.
     if (iter_error != std::errc::no_such_file_or_directory) {
       dnfui_log(DnfuiLogLevel::WARNING,
                 "Failed to read repository cache directory " + cachedir.string() + ": " + iter_error.message());
@@ -350,9 +345,7 @@ expire_repository_metadata_cache(libdnf5::Base &base)
       cache.write_attribute(libdnf5::repo::RepoCache::ATTRIBUTE_EXPIRED);
       DNFUI_TRACE("BaseManager marked repository cache expired path=%s", path.c_str());
     } catch (const std::exception &e) {
-      // Keep going. A failed expire attempt should not make the app unusable.
-      // The following repo load can still succeed, or the existing fallback
-      // path can use cached metadata or installed packages only.
+      // Expiration failure must not prevent a normal load or fallback to cached metadata or the rpmdb.
       dnfui_log(DnfuiLogLevel::WARNING,
                 "Failed to expire repository cache " + path + ": " +
                     libdnf5::format(e, libdnf5::FormatDetailLevel::WithDomainAndName));
@@ -363,16 +356,13 @@ expire_repository_metadata_cache(libdnf5::Base &base)
   DNFUI_TRACE("BaseManager finished repository metadata cache expiration attempt");
 }
 
-// -----------------------------------------------------------------------------
-// Load repository data for one already configured Base. Startup fallback should
-// only trigger when this step fails for the full repo set.
-// -----------------------------------------------------------------------------
 static void
 load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable)
 {
   auto repo_sack = base.get_repo_sack();
 
 #ifdef DNFUI_BUILD_TESTS
+  // Simulate load failures to exercise fallback without relying on network availability.
   if (mode == RepoLoadMode::FULL) {
     const char *force_failure = std::getenv("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE");
     if (force_failure && std::string(force_failure) == "1") {
@@ -386,6 +376,7 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable
   }
 #endif
 
+  // Check Stop before loading and again after libdnf returns, even if loading succeeded.
   throw_if_rebuild_cancelled(cancellable);
   DNFUI_TRACE("BaseManager load repos start mode=%d", static_cast<int>(mode));
   if (mode == RepoLoadMode::SYSTEM_ONLY) {
@@ -399,9 +390,6 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Build one Base and load repository data for the requested mode.
-// -----------------------------------------------------------------------------
 static BuiltBase
 build_base_for_mode(RepoLoadMode mode,
                     BaseRefreshMode refresh_mode,
@@ -424,6 +412,7 @@ build_base_for_mode(RepoLoadMode mode,
   if (has_download_callbacks) {
     download_callbacks_reset.emplace(*result.base);
   }
+  // Force a freshness check only during normal repository loading, not during cache-only recovery.
   if (mode == RepoLoadMode::FULL && refresh_mode == BaseRefreshMode::FORCE_METADATA_CHECK) {
     throw_if_rebuild_cancelled(cancellable);
     expire_repository_metadata_cache(*result.base);
@@ -439,10 +428,8 @@ build_base_for_mode(RepoLoadMode mode,
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Load file lists only for file searches and retain the normal cached Base.
-// Offline file searches require a complete cached file list.
-// -----------------------------------------------------------------------------
+// File searches use a separate Base so ordinary queries retain their existing cached metadata.
+// Do not fall back to installed-only data because file search requires complete repository file lists.
 static BuiltBase
 build_filelists_base(GCancellable *cancellable)
 {
@@ -451,6 +438,7 @@ build_filelists_base(GCancellable *cancellable)
   } catch (const BaseOperationCancelled &) {
     throw;
   } catch (const std::exception &error) {
+    // libdnf may report cancellation as a load error. Do not retry after Stop.
     throw_if_rebuild_cancelled(cancellable);
     DNFUI_TRACE("BaseManager file search repo load failed, trying cached filelists: %s", error.what());
   }
@@ -471,10 +459,7 @@ build_filelists_base(GCancellable *cancellable)
   throw std::runtime_error(_("File search needs file lists that are unavailable in the cached repository metadata."));
 }
 
-// -----------------------------------------------------------------------------
-// Return true when at least one enabled repository loaded primary metadata.
-// An empty cache can otherwise appear to load successfully when repositories are skipped.
-// -----------------------------------------------------------------------------
+// A cache-only load can succeed without loading any repositories if unavailable repositories are skipped.
 static bool
 has_loaded_available_repo_metadata(libdnf5::Base &base)
 {
@@ -489,10 +474,7 @@ has_loaded_available_repo_metadata(libdnf5::Base &base)
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Try the normal live repo load first, then cached metadata, then finally
-// installed-package-only mode so the app stays usable when the network is down.
-// -----------------------------------------------------------------------------
+// Keep ordinary package queries usable offline, even if only installed packages can be loaded.
 static BuiltBase
 build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
                                  GCancellable *cancellable = nullptr,
@@ -503,7 +485,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
     return build_base_for_mode(
         RepoLoadMode::FULL, refresh_mode, cancellable, progress_callback, load_changelog_metadata);
   } catch (const BaseOperationCancelled &) {
-    // Stop is not a repo load failure. Do not continue into fallback modes.
+    // Cancellation must end the operation rather than start another load attempt.
     DNFUI_TRACE("BaseManager live repo load stopped before fallback");
     throw;
   } catch (const std::exception &repo_error) {
@@ -514,6 +496,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
                   libdnf5::format(repo_error, libdnf5::FormatDetailLevel::WithDomainAndName));
     DNFUI_TRACE("BaseManager live repo load failed, trying cached metadata fallback: %s", repo_error.what());
 
+    // Prefer the system cache because the configured cache may contain only a subset of enabled repositories.
     for (const RepoLoadMode mode :
          { RepoLoadMode::CACHE_ONLY_METADATA, RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA }) {
       const char *cache_source = mode == RepoLoadMode::CACHE_ONLY_METADATA ? "system" : "configured";
@@ -526,7 +509,6 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
                   std::string("Loaded repository metadata from the ") + cache_source + " cache.");
         return cached;
       } catch (const BaseOperationCancelled &) {
-        // Stop is not a cache load failure. Do not continue into fallback modes.
         DNFUI_TRACE("BaseManager cached repo load stopped before fallback");
         throw;
       } catch (const std::exception &cache_error) {
@@ -545,7 +527,6 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
       dnfui_log(DnfuiLogLevel::MESSAGE, "Loaded installed packages without repository metadata.");
       return installed;
     } catch (const BaseOperationCancelled &) {
-      // Stop is not a system load failure.
       DNFUI_TRACE("BaseManager system-only load stopped");
       throw;
     } catch (const std::exception &fallback_error) {
@@ -559,9 +540,7 @@ build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode:
   }
 }
 
-// -----------------------------------------------------------------------------
-// Ask glibc to return free heap pages after dropping large libdnf metadata.
-// -----------------------------------------------------------------------------
+// Return unused heap pages to the system after releasing large libdnf metadata allocations on glibc.
 static void
 trim_free_heap()
 {
