@@ -5,9 +5,7 @@
 #include "i18n.hpp"
 #include "ui/package_query/package_query_view.hpp"
 
-// -----------------------------------------------------------------------------
-// Verify the real search controls supply the options for each search mode.
-// -----------------------------------------------------------------------------
+// Exercise search options through the actual GTK controls.
 TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -74,6 +72,7 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   CHECK_FALSE(options.exact_match);
   CHECK(std::string(gtk_entry_get_placeholder_text(view.entry)) == _("File path or filename..."));
 
+  // Package search options are restored after switching back from another mode.
   gtk_check_button_set_active(view.packages_mode, TRUE);
   CHECK(gtk_check_button_get_active(view.packages_mode));
   CHECK_FALSE(gtk_check_button_get_active(view.provides_mode));
@@ -99,9 +98,6 @@ TEST_CASE("Package query view handles search modes and clearing text", "[gtk]")
   g_object_unref(row);
 }
 
-// -----------------------------------------------------------------------------
-// Verify history deduplication, headings, and clearing through the view.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package query view owns search history", "[gtk]")
 {
   if (!test_gtk_display_available()) {
@@ -112,6 +108,7 @@ TEST_CASE("Package query view owns search history", "[gtk]")
   GtkWidget *sidebar = package_query_view_create_history(view);
   g_object_ref_sink(sidebar);
 
+  // Ignore empty terms and move repeated searches to the top without adding duplicates.
   package_query_view_add_history(view, "");
   package_query_view_add_history(view, "first");
   package_query_view_add_history(view, "second");
