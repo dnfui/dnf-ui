@@ -24,9 +24,6 @@ namespace {
 
 constexpr size_t kHistoryTransactionChunkSize = 128;
 
-// -----------------------------------------------------------------------------
-// Stop history loading when the caller has cancelled the worker task.
-// -----------------------------------------------------------------------------
 void
 throw_if_history_cancelled(GCancellable *cancellable)
 {
@@ -35,9 +32,6 @@ throw_if_history_cancelled(GCancellable *cancellable)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Convert libdnf5 transaction action to the backend value model.
-// -----------------------------------------------------------------------------
 TransactionHistoryAction
 history_action_from_libdnf(libdnf5::transaction::TransactionItemAction action)
 {
@@ -63,18 +57,12 @@ history_action_from_libdnf(libdnf5::transaction::TransactionItemAction action)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return true when libdnf5 marks the transaction as completed successfully.
-// -----------------------------------------------------------------------------
 bool
 history_transaction_succeeded(libdnf5::transaction::Transaction &transaction)
 {
   return transaction.get_state() == libdnf5::transaction::TransactionState::OK;
 }
 
-// -----------------------------------------------------------------------------
-// Convert one matching libdnf5 history package to the UI-facing row model.
-// -----------------------------------------------------------------------------
 TransactionHistoryPackageRow
 make_history_row(libdnf5::transaction::Transaction &transaction,
                  libdnf5::transaction::Package &package,
@@ -95,9 +83,7 @@ make_history_row(libdnf5::transaction::Transaction &transaction,
   return row;
 }
 
-// -----------------------------------------------------------------------------
-// Return UTF-8 case-folded text for history filtering.
-// -----------------------------------------------------------------------------
+// Use Unicode case folding rather than ASCII lowercasing for history searches.
 std::string
 history_filter_text(const std::string &text)
 {
@@ -111,9 +97,7 @@ history_filter_text(const std::string &text)
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Normalize filter text once before scanning history rows.
-// -----------------------------------------------------------------------------
+// Fold filter text once so only the candidate text needs folding during the scan.
 TransactionHistoryFilter
 normalize_history_filter(TransactionHistoryFilter filter)
 {
@@ -122,9 +106,6 @@ normalize_history_filter(TransactionHistoryFilter filter)
   return filter;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one transaction matches the selected result filter.
-// -----------------------------------------------------------------------------
 bool
 history_transaction_matches_result(bool succeeded, TransactionHistoryResultFilter result)
 {
@@ -139,18 +120,12 @@ history_transaction_matches_result(bool succeeded, TransactionHistoryResultFilte
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one text value contains the normalized filter text.
-// -----------------------------------------------------------------------------
 bool
 history_text_contains_filter(const std::string &text, const std::string &filter_text)
 {
   return history_filter_text(text).find(filter_text) != std::string::npos;
 }
 
-// -----------------------------------------------------------------------------
-// Match one history package against the package name filter.
-// -----------------------------------------------------------------------------
 bool
 history_package_matches_name_filter(const std::string &name, const TransactionHistoryFilter &filter)
 {
@@ -165,10 +140,8 @@ history_package_matches_name_filter(const std::string &name, const TransactionHi
   return history_text_contains_filter(name, filter.package_text);
 }
 
-// -----------------------------------------------------------------------------
-// Build a case-insensitive glob for the libdnf5 package-name filter.
-// Unicode searches keep the full scan so case folding remains correct.
-// -----------------------------------------------------------------------------
+// Use a case-insensitive glob to narrow the libdnf5 query for ASCII search terms.
+// Unicode searches require the full scan to preserve case-folded matches.
 std::optional<std::string>
 history_package_name_glob(const TransactionHistoryFilter &filter)
 {
@@ -188,6 +161,7 @@ history_package_name_glob(const TransactionHistoryFilter &filter)
     pattern = "*";
   }
 
+  // Treat glob metacharacters in the search term as literal text.
   for (unsigned char character : normalized_text) {
     if (character >= 'a' && character <= 'z') {
       pattern += '[';
@@ -213,10 +187,7 @@ history_package_name_glob(const TransactionHistoryFilter &filter)
   return pattern;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one history package matches the current package-level filters.
-// The transaction-level filters are checked before this function is called.
-// -----------------------------------------------------------------------------
+// The caller checks transaction-level filters before inspecting individual packages.
 bool
 history_package_matches_filter(libdnf5::transaction::Package &package,
                                const TransactionHistoryFilter &filter,
@@ -242,10 +213,7 @@ history_package_matches_filter(libdnf5::transaction::Package &package,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Sort history transactions newest first before scanning package rows.
-// Transaction IDs keep the order consistent across batches when system time changes.
-// -----------------------------------------------------------------------------
+// Sort by transaction ID rather than timestamp to keep the order consistent when system time changes.
 void
 sort_history_transactions_newest_first(std::vector<libdnf5::transaction::Transaction> &transactions)
 {
@@ -254,10 +222,7 @@ sort_history_transactions_newest_first(std::vector<libdnf5::transaction::Transac
   });
 }
 
-// -----------------------------------------------------------------------------
-// Return one page from the matching rows discovered so far.
-// The caller scans until one row beyond the requested page is available or history is exhausted.
-// -----------------------------------------------------------------------------
+// The caller scans one row beyond the requested page, unless history is exhausted.
 TransactionHistoryPage
 history_page_from_rows(const std::vector<TransactionHistoryPackageRow> &rows,
                        bool scan_complete,
@@ -284,10 +249,8 @@ history_page_from_rows(const std::vector<TransactionHistoryPackageRow> &rows,
 
 }
 
-// -----------------------------------------------------------------------------
-// Reusable state for one applied transaction history filter.
-// Only backend workers access libdnf5 objects. Matching rows are plain values.
-// -----------------------------------------------------------------------------
+// Retain the private Base, scan position and matching rows across pages of one applied filter.
+// Only backend workers access libdnf5 objects. Returned rows are plain values.
 class TransactionHistoryQuery {
   public:
   TransactionHistoryQuery(std::shared_ptr<libdnf5::Base> query_base,
@@ -301,12 +264,14 @@ class TransactionHistoryQuery {
 
   TransactionHistoryPage page(TransactionHistoryCursor cursor, size_t max_package_rows, GCancellable *cancellable)
   {
+    // A cancelled page request may still be running when another request reuses this query.
     std::lock_guard<std::mutex> lock(mutex);
     throw_if_history_cancelled(cancellable);
     if (max_package_rows == 0) {
       return history_page_from_rows(rows, scan_complete, cursor, max_package_rows);
     }
 
+    // Look one row ahead to determine whether another page exists without scanning all history.
     size_t required_rows = cursor.row_offset;
     size_t remaining = std::numeric_limits<size_t>::max() - required_rows;
     size_t requested_rows = max_package_rows < remaining ? max_package_rows + 1 : remaining;
@@ -324,6 +289,7 @@ class TransactionHistoryQuery {
       return;
     }
 
+    // Read transaction IDs from the end of the list to visit the newest transactions first.
     const size_t chunk_end = transaction_ids.size() - transaction_offset;
     loaded_chunk_size = std::min(kHistoryTransactionChunkSize, chunk_end);
     const size_t chunk_begin = chunk_end - loaded_chunk_size;
@@ -362,8 +328,10 @@ class TransactionHistoryQuery {
       return;
     }
 
+    // Defer reading the description unless a detail filter or matching package needs it.
     bool description_loaded = !filter.detail_text.empty();
     std::string description = description_loaded ? transaction.get_description() : "";
+    // Collect rows separately so cancellation cannot leave a partly scanned transaction in the retained rows.
     std::vector<TransactionHistoryPackageRow> transaction_rows;
     auto packages = transaction.get_packages();
     for (auto &package : packages) {
@@ -447,9 +415,6 @@ dnf_backend_transaction_history_page_for_tests(const std::vector<TransactionHist
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Convert one transaction history action to user-facing text.
-// -----------------------------------------------------------------------------
 std::string
 dnf_backend_transaction_history_action_to_string(TransactionHistoryAction action)
 {
@@ -474,9 +439,6 @@ dnf_backend_transaction_history_action_to_string(TransactionHistoryAction action
   }
 }
 
-// -----------------------------------------------------------------------------
-// Create one reusable transaction history query for an applied filter.
-// -----------------------------------------------------------------------------
 std::shared_ptr<TransactionHistoryQuery>
 dnf_backend_create_transaction_history_query(const TransactionHistoryFilter &filter, GCancellable *cancellable)
 {
@@ -492,7 +454,7 @@ dnf_backend_create_transaction_history_query(const TransactionHistoryFilter &fil
   if (pattern && !transaction_ids.empty()) {
     std::vector<libdnf5::transaction::Transaction> transactions = history->list_transactions(transaction_ids);
     throw_if_history_cancelled(cancellable);
-    // Include Unicode names because case folding can match an ASCII search term.
+    // Include Unicode names because they may fold to ASCII. Check actual matches during the row scan.
     history->filter_transactions_by_pkg_names(transactions, { *pattern, "*[^ -~]*" });
     throw_if_history_cancelled(cancellable);
 
@@ -508,9 +470,6 @@ dnf_backend_create_transaction_history_query(const TransactionHistoryFilter &fil
       std::move(base), std::move(normalized_filter), std::move(transaction_ids));
 }
 
-// -----------------------------------------------------------------------------
-// Return one page from a reusable transaction history query.
-// -----------------------------------------------------------------------------
 TransactionHistoryPage
 dnf_backend_list_transaction_history_page(const std::shared_ptr<TransactionHistoryQuery> &query,
                                           TransactionHistoryCursor cursor,

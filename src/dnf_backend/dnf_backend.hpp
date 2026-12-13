@@ -159,11 +159,7 @@ struct InstalledPackageResolution {
   bool has_installed_name = false;
 };
 
-// -----------------------------------------------------------------------------
-// Read-only transaction history model.
-// The UI uses this to inspect past package changes without depending on
-// libdnf5 transaction classes.
-// -----------------------------------------------------------------------------
+// Read-only history values let the UI inspect past package changes without using libdnf5 transaction objects.
 enum class TransactionHistoryAction {
   INSTALL,
   UPGRADE,
@@ -187,11 +183,9 @@ struct TransactionHistoryPackageRow {
 };
 
 struct TransactionHistoryCursor {
+  // Row offsets are zero-based, but page numbers start at one.
   size_t row_offset = 0;
 
-  // -----------------------------------------------------------------------------
-  // Return the cursor for one one-based page number.
-  // -----------------------------------------------------------------------------
   static TransactionHistoryCursor for_page(size_t page, size_t rows_per_page)
   {
     TransactionHistoryCursor cursor;
@@ -201,9 +195,6 @@ struct TransactionHistoryCursor {
     return cursor;
   }
 
-  // -----------------------------------------------------------------------------
-  // Return the one-based page number for this cursor.
-  // -----------------------------------------------------------------------------
   size_t page(size_t rows_per_page) const
   {
     if (rows_per_page == 0) {
@@ -225,6 +216,7 @@ struct TransactionHistoryFilter {
   std::string detail_text;
   int64_t from = 0;
   int64_t to = std::numeric_limits<int64_t>::max();
+  // When enabled, an empty action set matches nothing. When disabled, all actions are allowed.
   bool action_filter_enabled = false;
   std::set<TransactionHistoryAction> actions;
   TransactionHistoryResultFilter result = TransactionHistoryResultFilter::ALL;
@@ -243,46 +235,27 @@ enum class PackageDetailsContext {
   SELECTED_VERSION,
 };
 
-// -----------------------------------------------------------------------------
-// Convert one transaction history action to user-facing text.
-// -----------------------------------------------------------------------------
 std::string dnf_backend_transaction_history_action_to_string(TransactionHistoryAction action);
 
-// -----------------------------------------------------------------------------
-// Create one reusable transaction history query for an applied filter.
-// -----------------------------------------------------------------------------
+// Create a query for one applied filter on a worker thread.
+// Release its last reference on a worker thread because destroying the private Base may block.
 std::shared_ptr<TransactionHistoryQuery>
 dnf_backend_create_transaction_history_query(const TransactionHistoryFilter &filter, GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Return one page from a reusable transaction history query.
-// Rows found while advancing through history remain available to later page requests.
-// -----------------------------------------------------------------------------
+// Load a page on a worker thread. Previously discovered rows remain available to later requests.
 TransactionHistoryPage dnf_backend_list_transaction_history_page(const std::shared_ptr<TransactionHistoryQuery> &query,
                                                                  TransactionHistoryCursor cursor,
                                                                  size_t max_package_rows,
                                                                  GCancellable *cancellable);
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Return true when one history text value matches the same case-insensitive filter used by history searches.
-// -----------------------------------------------------------------------------
 bool dnf_backend_history_text_matches_filter_for_tests(const std::string &text, const std::string &filter_text);
 
-// -----------------------------------------------------------------------------
-// Return true when a package name matches the history package filter.
-// -----------------------------------------------------------------------------
 bool dnf_backend_history_package_matches_filter_for_tests(const std::string &name,
                                                           const TransactionHistoryFilter &filter);
 
-// -----------------------------------------------------------------------------
-// Return the libdnf5 package-name glob for a history filter when available.
-// -----------------------------------------------------------------------------
 std::optional<std::string> dnf_backend_history_package_name_glob_for_tests(const TransactionHistoryFilter &filter);
 
-// -----------------------------------------------------------------------------
-// Return one page from rows already discovered by a history query.
-// -----------------------------------------------------------------------------
 TransactionHistoryPage
 dnf_backend_transaction_history_page_for_tests(const std::vector<TransactionHistoryPackageRow> &rows,
                                                bool scan_complete,
