@@ -25,9 +25,7 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Supply an enabled plugin that cannot be loaded without changing system configuration.
-// -----------------------------------------------------------------------------
+// Create an isolated configuration for a plugin that cannot be loaded.
 struct UnloadablePluginConfig {
   std::filesystem::path directory;
 
@@ -53,13 +51,6 @@ struct UnloadablePluginConfig {
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// BaseManager safety & generation tests
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Verify that rebuilding the package base advances the generation marker.
-// -----------------------------------------------------------------------------
 TEST_CASE("BaseManager generation increments on rebuild")
 {
   auto &mgr = BaseManager::instance();
@@ -73,9 +64,7 @@ TEST_CASE("BaseManager generation increments on rebuild")
   REQUIRE(after > before);
 }
 
-// -----------------------------------------------------------------------------
-// A stopped rebuild must finish while another operation still owns the Base lock.
-// -----------------------------------------------------------------------------
+// Stop must cancel a rebuild waiting for the lock without waiting for the current reader to finish.
 TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock")
 {
   ProviderRepositoryFixture fixture;
@@ -104,6 +93,7 @@ TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock"
       return false;
     });
 
+    // Observe cancellation while the read guard is still held.
     REQUIRE(started.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
     REQUIRE(rebuild.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout);
     g_cancellable_cancel(cancel_requested);
@@ -115,6 +105,7 @@ TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock"
   REQUIRE_THROWS_AS(manager.acquire_read(cancel_requested), BaseOperationCancelled);
   REQUIRE_THROWS_AS(manager.acquire_filelists_read(cancel_requested), BaseOperationCancelled);
   REQUIRE_THROWS_AS(manager.rebuild(BaseRefreshMode::NORMAL, cancel_requested), BaseOperationCancelled);
+  // A cancelled rebuild must leave the published Base and repository state unchanged.
   REQUIRE(manager.current_generation() == original_generation);
   {
     auto read = manager.acquire_read();
@@ -126,9 +117,6 @@ TEST_CASE("BaseManager rebuild can be cancelled while waiting for the Base lock"
   }
 }
 
-// -----------------------------------------------------------------------------
-// A cancelled search must finish while another operation still holds the Base lock.
-// -----------------------------------------------------------------------------
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Cancelled searches finish before the Base lock is released")
 {
   auto &manager = BaseManager::instance();
@@ -169,6 +157,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Cancelled searches finish before th
     cancelled_status = result.wait_for(std::chrono::seconds(2));
   }
 
+  // Release the guard before joining the worker, even if cancellation failed to unblock it.
   const auto rows = result.get();
 
   REQUIRE(start_status == std::future_status::ready);
@@ -178,14 +167,12 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Cancelled searches finish before th
   REQUIRE(dnf_backend_installed_snapshot_size_for_tests() == 0);
   REQUIRE(manager.current_generation() == original_generation);
 
-  // A cancelled query must not prevent the next query from completing.
+  // Retry without cancellation to check that the backend remains usable.
   const auto retry_rows = dnf_backend_search_package_rows_interruptible(term, options, nullptr);
   REQUIRE_FALSE(retry_rows.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unloadable plugins cannot break local package data after an upgrade.
-// -----------------------------------------------------------------------------
+// After an upgrade, an incompatible plugin must not prevent DNF UI from reading package data.
 TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
 {
   ProviderRepositoryFixture fixture;
@@ -194,7 +181,7 @@ TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
   auto &mgr = BaseManager::instance();
   mgr.reset_for_tests();
 
-  // Verify that this configuration really fails when libdnf5 plugins are enabled.
+  // Confirm the fixture actually fails with plugins enabled before testing DNF UI's plugin-free reads.
   {
     libdnf5::Base base;
     base.load_config();
@@ -235,9 +222,7 @@ TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
   mgr.reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that dropping cached backend memory does not mark package data stale.
-// -----------------------------------------------------------------------------
+// Releasing memory alone must not invalidate previously displayed package data.
 TEST_CASE("BaseManager cache drop keeps generation stable")
 {
   auto &mgr = BaseManager::instance();
@@ -250,9 +235,7 @@ TEST_CASE("BaseManager cache drop keeps generation stable")
   REQUIRE(mgr.current_generation() == before);
 }
 
-// -----------------------------------------------------------------------------
-// A superseded release must not discard the Base used by a newer request.
-// -----------------------------------------------------------------------------
+// A newer request may cancel a pending cache drop to retain the Base it needs.
 TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Base lock")
 {
   auto &manager = BaseManager::instance();
@@ -289,7 +272,7 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
   REQUIRE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 
-  // Also check cancellation before the worker starts and normal uncancelled release.
+  // A drop requested with an already cancelled token must also retain the Base.
   manager.drop_cached_base(cancel, true);
   REQUIRE(manager.has_cached_base_for_tests());
   auto uncancelled = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
@@ -303,9 +286,7 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
   REQUIRE(manager.current_generation() == generation);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed-state refresh reads cannot race with cached Base recreation.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Dropping the cached Base and reading installed state must hold the same lock.
 TEST_CASE("BaseManager system-only refresh read drops cached Base before holding the lock")
 {
   auto &mgr = BaseManager::instance();
@@ -338,6 +319,7 @@ TEST_CASE("BaseManager system-only refresh read drops cached Base before holding
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     REQUIRE(reader_started.load(std::memory_order_relaxed));
+    // Normal queries must not recreate the cached Base until the installed-state read releases its guard.
     REQUIRE(normal_reader.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout);
   }
 
