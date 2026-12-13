@@ -625,6 +625,7 @@ package_details_view_create(PackageDetailsView &view)
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled_details), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 
   GtkWidget *details_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_widget_add_css_class(details_box, "view");
   gtk_widget_set_margin_start(details_box, 10);
   gtk_widget_set_margin_end(details_box, 10);
   gtk_widget_set_margin_top(details_box, 10);
