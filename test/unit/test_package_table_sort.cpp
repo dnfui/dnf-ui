@@ -54,9 +54,7 @@ compare_table_test_rows(PackageTableTestState &state,
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Verify that package objects own their metadata whether rows are copied or moved.
-// -----------------------------------------------------------------------------
+// Package objects must own their metadata whether rows are copied or moved.
 TEST_CASE("Package table objects preserve copied and moved package rows")
 {
   reset_backend_globals();
@@ -82,9 +80,6 @@ TEST_CASE("Package table objects preserve copied and moved package rows")
   g_object_unref(moved);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that local filtering matches package names and summaries.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table quick filter matches name and summary without case sensitivity")
 {
   PackageRow row = make_table_test_row("kernel-debug-1.0-1.x86_64", "Kernel-Debug", "1.0", "1", "x86_64");
@@ -98,9 +93,7 @@ TEST_CASE("Package table quick filter matches name and summary without case sens
   REQUIRE(package_table_quick_filter_matches(row, nullptr));
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Size displays installed bytes and distinguishes zero from unknown.
-// -----------------------------------------------------------------------------
+// An unknown size is blank, but a known size of zero must still be displayed.
 TEST_CASE("Package table Size column displays install size")
 {
   reset_backend_globals();
@@ -124,9 +117,7 @@ TEST_CASE("Package table Size column displays install size")
   REQUIRE(package_table_column_text(item, PackageColumnKind::SIZE) == expected);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Size follows the installed version in compact and daemon upgrade views.
-// -----------------------------------------------------------------------------
+// Compact and daemon upgrade rows show the installed size, while exact rows show their own size.
 TEST_CASE("Package table Size column uses installed size for upgrade rows")
 {
   reset_backend_globals();
@@ -159,9 +150,7 @@ TEST_CASE("Package table Size column uses installed size for upgrade rows")
   REQUIRE(package_table_column_text(daemon_item, PackageColumnKind::SIZE) == installed_expected);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Size sorts by bytes instead of formatted strings.
-// -----------------------------------------------------------------------------
+// Compare bytes rather than formatted size strings. Unknown sizes sort first in ascending order.
 TEST_CASE("Package table Size sorter compares numeric values")
 {
   reset_backend_globals();
@@ -178,10 +167,7 @@ TEST_CASE("Package table Size sorter compares numeric values")
   REQUIRE(compare_table_test_rows(state, unknown, small, PackageColumnKind::SIZE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the package table Version column matches the Details tab Version
-// field and does not include the package release.
-// -----------------------------------------------------------------------------
+// Keep the Version column consistent with the Details tab by excluding the release.
 TEST_CASE("Package table Version column shows only package version")
 {
   reset_backend_globals();
@@ -192,9 +178,7 @@ TEST_CASE("Package table Version column shows only package version")
   REQUIRE(package_table_column_text(item, PackageColumnKind::VERSION) == "1.2.3");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an available update row still shows the installed package version.
-// -----------------------------------------------------------------------------
+// A compact update row shows the installed version in the Version column.
 TEST_CASE("Package table Version column uses installed version for update rows")
 {
   reset_backend_globals();
@@ -210,9 +194,6 @@ TEST_CASE("Package table Version column uses installed version for update rows")
   REQUIRE(package_table_column_text(item, PackageColumnKind::VERSION) == "1.2.3");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an available update row shows the version that would be installed.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update column uses candidate version for update rows")
 {
   reset_backend_globals();
@@ -228,9 +209,7 @@ TEST_CASE("Package table Update column uses candidate version for update rows")
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION) == "1.2.4");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an all-version update row displays its exact selected version.
-// -----------------------------------------------------------------------------
+// An available row in all-version mode shows its own metadata and leaves the update columns empty.
 TEST_CASE("Package table all-version update row displays selected version")
 {
   reset_backend_globals();
@@ -252,9 +231,7 @@ TEST_CASE("Package table all-version update row displays selected version")
   REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == update.repo);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an exact installed row in all-version mode shows its update columns.
-// -----------------------------------------------------------------------------
+// In all-version mode, the installed row still shows its update candidate.
 TEST_CASE("Package table all-version installed row displays update candidate")
 {
   reset_backend_globals();
@@ -290,9 +267,6 @@ TEST_CASE("Package table all-version installed row displays update candidate")
   REQUIRE(package_table_column_text(update_item, PackageColumnKind::UPDATE_RELEASE).empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a non upgradable row leaves the Update column empty.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update column is empty for normal rows")
 {
   reset_backend_globals();
@@ -304,9 +278,7 @@ TEST_CASE("Package table Update column is empty for normal rows")
   REQUIRE_FALSE(item.display_values);
 }
 
-// -----------------------------------------------------------------------------
 // Reusing a row without an update must discard its previous display values.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table clears display values when an update is no longer shown")
 {
   reset_backend_globals();
@@ -343,9 +315,6 @@ TEST_CASE("Package table clears display values when an update is no longer shown
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_VERSION).empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an older available version shows the selected package version.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table downgradeable row displays selected version")
 {
   reset_backend_globals();
@@ -363,9 +332,7 @@ TEST_CASE("Package table downgradeable row displays selected version")
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_RELEASE).empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an intermediate newer version shows the selected package version.
-// -----------------------------------------------------------------------------
+// A newer version that is not the latest candidate must retain its own version and release.
 TEST_CASE("Package table intermediate update row displays selected version")
 {
   reset_backend_globals();
@@ -383,9 +350,6 @@ TEST_CASE("Package table intermediate update row displays selected version")
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_RELEASE).empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the Release column shows the package release.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Release column shows package release")
 {
   reset_backend_globals();
@@ -397,9 +361,7 @@ TEST_CASE("Package table Release column shows package release")
   REQUIRE(package_table_column_text(item, PackageColumnKind::RELEASE) == "1.fc44");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact installed rows display themselves when another installed EVR exists.
-// -----------------------------------------------------------------------------
+// Do not substitute another installed version's metadata for an exact installed row.
 TEST_CASE("Package table exact installed row displays its own version")
 {
   reset_backend_globals();
@@ -418,9 +380,7 @@ TEST_CASE("Package table exact installed row displays its own version")
   REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == older.repo);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed-list rows keep installed and update releases separate.
-// -----------------------------------------------------------------------------
+// Keep the installed version and release separate from those of the update candidate.
 TEST_CASE("Package table release columns handle installed rows with update candidates")
 {
   reset_backend_globals();
@@ -445,9 +405,7 @@ TEST_CASE("Package table release columns handle installed rows with update candi
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_RELEASE) == "1.fc44");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed-list rows show the repo that provides the update.
-// -----------------------------------------------------------------------------
+// An installed row with an update shows the candidate repository rather than its installed repository.
 TEST_CASE("Package table Repo column uses candidate repo for installed update rows")
 {
   reset_backend_globals();
@@ -470,9 +428,6 @@ TEST_CASE("Package table Repo column uses candidate repo for installed update ro
   REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == "updates");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an available update row can show the release that would be installed.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Release column uses candidate release for update rows")
 {
   reset_backend_globals();
@@ -488,9 +443,6 @@ TEST_CASE("Package table Update Release column uses candidate release for update
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_RELEASE) == "1.fc44");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an available update row shows the repository that provides the update.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Repo column uses candidate repo for update rows")
 {
   reset_backend_globals();
@@ -509,9 +461,8 @@ TEST_CASE("Package table Repo column uses candidate repo for update rows")
   REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == "updates");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon upgrade rows use daemon target values for update columns.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Use the daemon target for update values and repository, even when local metadata disagrees.
+// Leave the installed version and release empty if no installed row is known.
 TEST_CASE("Package table update columns use daemon upgrade target")
 {
   reset_backend_globals();
@@ -542,9 +493,7 @@ TEST_CASE("Package table update columns use daemon upgrade target")
   REQUIRE(package_table_column_text(item, PackageColumnKind::REPO) == "daemon-repo");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon upgrade rows keep installed and target versions separate.
-// -----------------------------------------------------------------------------
+// Installed metadata supplies the current version and release, not the daemon target.
 TEST_CASE("Package table daemon upgrade rows use installed version when available")
 {
   reset_backend_globals();
@@ -577,9 +526,6 @@ TEST_CASE("Package table daemon upgrade rows use installed version when availabl
   REQUIRE(package_table_column_text(item, PackageColumnKind::UPDATE_RELEASE) == "2.fc44");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Version sorting uses values stored on the package items.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Version sorter uses stored item values")
 {
   reset_backend_globals();
@@ -591,9 +537,7 @@ TEST_CASE("Package table Version sorter uses stored item values")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Version sorting follows RPM version rules instead of plain text order.
-// -----------------------------------------------------------------------------
+// RPM ordering places 1.2.9 before 1.2.10, unlike plain text ordering.
 TEST_CASE("Package table Version sorter uses RPM version order")
 {
   reset_backend_globals();
@@ -607,9 +551,7 @@ TEST_CASE("Package table Version sorter uses RPM version order")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Version sorting includes the RPM epoch, not only the visible version text.
-// -----------------------------------------------------------------------------
+// Epoch takes precedence over the displayed version when sorting.
 TEST_CASE("Package table Version sorter uses RPM epoch order")
 {
   reset_backend_globals();
@@ -621,9 +563,7 @@ TEST_CASE("Package table Version sorter uses RPM epoch order")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Version sorting follows RPM pre-release ordering.
-// -----------------------------------------------------------------------------
+// RPM sorts a tilde pre-release before the corresponding final version.
 TEST_CASE("Package table Version sorter handles RPM pre-release marker")
 {
   reset_backend_globals();
@@ -635,9 +575,7 @@ TEST_CASE("Package table Version sorter handles RPM pre-release marker")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Version sorting does not use Release as a hidden sort key.
-// -----------------------------------------------------------------------------
+// Equal epoch and version values fall back to package name, not release.
 TEST_CASE("Package table Version sorter ignores Release")
 {
   reset_backend_globals();
@@ -651,9 +589,6 @@ TEST_CASE("Package table Version sorter ignores Release")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) > 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Update Version sorting uses values stored on the package items.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Version sorter uses stored item values")
 {
   reset_backend_globals();
@@ -669,9 +604,7 @@ TEST_CASE("Package table Update Version sorter uses stored item values")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Update Version sorting does not use Update Release as a hidden sort key.
-// -----------------------------------------------------------------------------
+// Equal update epoch and version values fall back to package name, not update release.
 TEST_CASE("Package table Update Version sorter ignores Update Release")
 {
   reset_backend_globals();
@@ -687,9 +620,6 @@ TEST_CASE("Package table Update Version sorter ignores Update Release")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) > 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Update Version sorting includes the candidate RPM epoch.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Version sorter uses candidate epoch")
 {
   reset_backend_globals();
@@ -708,9 +638,6 @@ TEST_CASE("Package table Update Version sorter uses candidate epoch")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon upgrade rows keep daemon target epochs for Update Version sorting.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Version sorter uses daemon target epoch")
 {
   reset_backend_globals();
@@ -756,9 +683,6 @@ TEST_CASE("Package table Update Version sorter uses daemon target epoch")
   REQUIRE(result < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that rows without update values sort before rows with update values.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Version sorter keeps absent values first")
 {
   reset_backend_globals();
@@ -773,9 +697,7 @@ TEST_CASE("Package table Update Version sorter keeps absent values first")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Release sorting follows RPM version rules instead of plain text order.
-// -----------------------------------------------------------------------------
+// Release uses RPM ordering too, so 2.fc44 sorts before 10.fc44.
 TEST_CASE("Package table Release sorter uses RPM version order")
 {
   reset_backend_globals();
@@ -789,9 +711,6 @@ TEST_CASE("Package table Release sorter uses RPM version order")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Release sorting follows RPM pre-release ordering.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Release sorter handles RPM pre-release marker")
 {
   reset_backend_globals();
@@ -803,9 +722,6 @@ TEST_CASE("Package table Release sorter handles RPM pre-release marker")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Release sorting does not use Version or epoch as hidden sort keys.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Release sorter ignores Version and epoch")
 {
   reset_backend_globals();
@@ -817,9 +733,6 @@ TEST_CASE("Package table Release sorter ignores Version and epoch")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Update Release sorting follows RPM version rules.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Release sorter uses RPM version order")
 {
   reset_backend_globals();
@@ -835,9 +748,6 @@ TEST_CASE("Package table Update Release sorter uses RPM version order")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Update Release sorting does not use Update Version as a hidden sort key.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Update Release sorter ignores Update Version")
 {
   reset_backend_globals();
@@ -855,9 +765,6 @@ TEST_CASE("Package table Update Release sorter ignores Update Version")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::UPDATE_RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Repository sorting uses values stored on the package items.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table Repo sorter uses stored item values")
 {
   reset_backend_globals();
@@ -871,9 +778,7 @@ TEST_CASE("Package table Repo sorter uses stored item values")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::REPO) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that Repo sorting follows the displayed update repository.
-// -----------------------------------------------------------------------------
+// Sort by the displayed candidate repository rather than the installed repository.
 TEST_CASE("Package table Repo sorter uses the candidate repository")
 {
   reset_backend_globals();
@@ -899,9 +804,6 @@ TEST_CASE("Package table Repo sorter uses the candidate repository")
   REQUIRE(compare_table_test_rows(state, right, left, PackageColumnKind::REPO) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that equal column values fall back to package name and then NEVRA.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table sorter falls back to name and NEVRA")
 {
   reset_backend_globals();
@@ -917,9 +819,7 @@ TEST_CASE("Package table sorter falls back to name and NEVRA")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that RPM-equal version text still uses the normal fallback order.
-// -----------------------------------------------------------------------------
+// RPM considers 1.02 and 1.2 equal. Use package name to break the tie.
 TEST_CASE("Package table sorter falls back after RPM-equal Version values")
 {
   reset_backend_globals();
@@ -931,9 +831,7 @@ TEST_CASE("Package table sorter falls back after RPM-equal Version values")
   REQUIRE(compare_table_test_rows(state, left, right, PackageColumnKind::VERSION) > 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an exact installed row sorts by its own EVR.
-// -----------------------------------------------------------------------------
+// Another installed version of the same package must not supply this row's sort values.
 TEST_CASE("Package table sorter uses exact installed row EVR")
 {
   reset_backend_globals();
@@ -950,9 +848,7 @@ TEST_CASE("Package table sorter uses exact installed row EVR")
   REQUIRE(compare_table_test_rows(state, older, comparison, PackageColumnKind::VERSION) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that compact update rows sort by the installed epoch and release.
-// -----------------------------------------------------------------------------
+// Version and Release sorting must use the installed values shown in the compact row.
 TEST_CASE("Package table compact row sorter uses the projected installed EVR")
 {
   reset_backend_globals();
@@ -972,9 +868,6 @@ TEST_CASE("Package table compact row sorter uses the projected installed EVR")
   REQUIRE(compare_table_test_rows(state, update, comparison, PackageColumnKind::RELEASE) < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon rows without an installed version sort before known versions.
-// -----------------------------------------------------------------------------
 TEST_CASE("Package table daemon row sorter keeps absent installed EVRs first")
 {
   reset_backend_globals();
@@ -998,9 +891,7 @@ TEST_CASE("Package table daemon row sorter keeps absent installed EVRs first")
   REQUIRE(release_result < 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that replacing installed state does not change existing item comparisons.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Comparisons must use the values stored on each item, even after the installed snapshot changes.
 TEST_CASE("Package table sorter keeps existing item values after installed snapshot changes")
 {
   reset_backend_globals();
