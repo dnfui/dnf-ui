@@ -20,9 +20,6 @@ namespace {
 
 constexpr const char *kDnfDaemonName = "org.rpm.dnf.v0";
 
-// -----------------------------------------------------------------------------
-// Read one string or object path child from a D-Bus signal parameter tuple.
-// -----------------------------------------------------------------------------
 std::string
 variant_child_text(GVariant *parameters, guint index)
 {
@@ -39,9 +36,7 @@ variant_child_text(GVariant *parameters, guint index)
   return value;
 }
 
-// -----------------------------------------------------------------------------
-// Read one unsigned integer child from a D-Bus signal parameter tuple.
-// -----------------------------------------------------------------------------
+// Progress counters may arrive as signed or unsigned integers. Treat negative values as zero.
 uint64_t
 variant_child_uint64(GVariant *parameters, guint index)
 {
@@ -66,9 +61,6 @@ variant_child_uint64(GVariant *parameters, guint index)
   return value;
 }
 
-// -----------------------------------------------------------------------------
-// Read one string array child from a D-Bus signal parameter tuple.
-// -----------------------------------------------------------------------------
 std::vector<std::string>
 variant_child_string_array(GVariant *parameters, guint index)
 {
@@ -90,9 +82,7 @@ variant_child_string_array(GVariant *parameters, guint index)
   return values;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a daemon signal belongs to the transaction session we started.
-// -----------------------------------------------------------------------------
+// The first signal argument identifies the daemon session, so ignore signals from other sessions.
 bool
 signal_matches_transaction(TransactionServiceProgressForwarder *forwarder, GVariant *parameters)
 {
@@ -103,9 +93,6 @@ signal_matches_transaction(TransactionServiceProgressForwarder *forwarder, GVari
   return variant_child_text(parameters, 0) == forwarder->transaction_path;
 }
 
-// -----------------------------------------------------------------------------
-// Forward one line to the UI progress callback.
-// -----------------------------------------------------------------------------
 void
 forward_progress_line(TransactionServiceProgressForwarder *forwarder, const std::string &line)
 {
@@ -117,9 +104,7 @@ forward_progress_line(TransactionServiceProgressForwarder *forwarder, const std:
   (*forwarder->progress_callback)(line);
 }
 
-// -----------------------------------------------------------------------------
-// Forward one activity update for work that has no reliable total.
-// -----------------------------------------------------------------------------
+// Use indeterminate progress when there is no reliable total for the current work.
 void
 forward_activity_progress(TransactionServiceProgressForwarder *forwarder)
 {
@@ -131,9 +116,6 @@ forward_activity_progress(TransactionServiceProgressForwarder *forwarder)
   (*forwarder->progress_update_callback)(TransactionApplyProgress {});
 }
 
-// -----------------------------------------------------------------------------
-// Forward bounded progress for one daemon phase.
-// -----------------------------------------------------------------------------
 void
 forward_fraction_progress(TransactionServiceProgressForwarder *forwarder,
                           uint64_t processed,
@@ -148,6 +130,7 @@ forward_fraction_progress(TransactionServiceProgressForwarder *forwarder,
   long double fraction = static_cast<long double>(processed) / static_cast<long double>(total);
   int percent = static_cast<int>(fraction * 100.0L);
   percent = std::clamp(percent, 0, 100);
+  // Avoid repeated progress updates within the same percentage point.
   if (!force && percent == forwarder->last_progress_percent) {
     return;
   }
@@ -160,9 +143,7 @@ forward_fraction_progress(TransactionServiceProgressForwarder *forwarder,
   (*forwarder->progress_update_callback)(progress);
 }
 
-// -----------------------------------------------------------------------------
-// Allow the next phase to report from zero again.
-// -----------------------------------------------------------------------------
+// Clear the last percentage so the next phase can report its own progress.
 void
 reset_fraction_progress(TransactionServiceProgressForwarder *forwarder)
 {
@@ -171,9 +152,6 @@ reset_fraction_progress(TransactionServiceProgressForwarder *forwarder)
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return the package text that belongs to one daemon download id.
-// -----------------------------------------------------------------------------
 std::string
 download_description(TransactionServiceProgressForwarder *forwarder, const std::string &download_id)
 {
@@ -189,9 +167,6 @@ download_description(TransactionServiceProgressForwarder *forwarder, const std::
   return it->second;
 }
 
-// -----------------------------------------------------------------------------
-// Ask the UI for a key answer, then reject it if the task was cancelled.
-// -----------------------------------------------------------------------------
 bool
 key_import_answer_from_callback(TransactionServiceProgressForwarder *forwarder,
                                 const TransactionKeyImportRequest &request,
@@ -207,6 +182,7 @@ key_import_answer_from_callback(TransactionServiceProgressForwarder *forwarder,
     return false;
   }
 
+  // The task may be cancelled while the user is deciding whether to trust the key.
   confirmed_out = (*forwarder->key_import_callback)(request);
   if (confirmed_out && forwarder->cancellable && g_cancellable_is_cancelled(forwarder->cancellable)) {
     confirmed_out = false;
@@ -215,9 +191,7 @@ key_import_answer_from_callback(TransactionServiceProgressForwarder *forwarder,
   return true;
 }
 
-// -----------------------------------------------------------------------------
-// Positive key approval should stop if the task is cancelled. Rejection is cleanup and should still be sent.
-// -----------------------------------------------------------------------------
+// Approval must respect cancellation, but send a rejection even if the task has been cancelled.
 GCancellable *
 key_import_confirmation_cancellable(TransactionServiceProgressForwarder *forwarder, bool confirmed)
 {
@@ -228,9 +202,6 @@ key_import_confirmation_cancellable(TransactionServiceProgressForwarder *forward
   return forwarder->cancellable;
 }
 
-// -----------------------------------------------------------------------------
-// Ask the UI whether dnf5daemon should trust one repository signing key.
-// -----------------------------------------------------------------------------
 void
 handle_key_import_request(GDBusConnection *connection,
                           TransactionServiceProgressForwarder *forwarder,
@@ -276,9 +247,6 @@ handle_key_import_request(GDBusConnection *connection,
   forward_progress_line(forwarder, _("Repository signing key accepted."));
 }
 
-// -----------------------------------------------------------------------------
-// Receive one dnf5daemon progress signal and convert it to a user-facing line.
-// -----------------------------------------------------------------------------
 void
 on_transaction_progress_signal(GDBusConnection *connection,
                                const gchar *,
@@ -326,6 +294,7 @@ on_transaction_progress_signal(GDBusConnection *connection,
       return;
     }
 
+    // The total belongs to one download, not the transaction as a whole.
     forward_activity_progress(forwarder);
 
     int percent = static_cast<int>((downloaded * 100) / total);
@@ -436,9 +405,6 @@ on_transaction_progress_signal(GDBusConnection *connection,
 } // namespace
 
 #ifdef DNFUI_BUILD_TESTS
-// -----------------------------------------------------------------------------
-// Test the key answer rule without needing a live dnf5daemon signal.
-// -----------------------------------------------------------------------------
 bool
 transaction_service_client_testonly_key_import_answer_after_callback(const TransactionKeyImportCallback &callback,
                                                                      GCancellable *cancellable,
@@ -454,9 +420,6 @@ transaction_service_client_testonly_key_import_answer_after_callback(const Trans
   return key_import_answer_from_callback(&forwarder, request, confirmed_out);
 }
 
-// -----------------------------------------------------------------------------
-// Test which cancellable would be used for the final key confirmation call.
-// -----------------------------------------------------------------------------
 GCancellable *
 transaction_service_client_testonly_key_import_confirmation_cancellable(bool confirmed, GCancellable *cancellable)
 {
@@ -466,9 +429,6 @@ transaction_service_client_testonly_key_import_confirmation_cancellable(bool con
 }
 #endif
 
-// -----------------------------------------------------------------------------
-// Subscribe to dnf5daemon signals for one transaction session.
-// -----------------------------------------------------------------------------
 guint
 transaction_service_client_subscribe_progress(GDBusConnection *connection,
                                               const std::string &transaction_path,

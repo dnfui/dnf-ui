@@ -32,6 +32,7 @@ preview_section_contains_package_key(const std::vector<TransactionPreviewPackage
   });
 }
 
+// The callbacks and cancellable are borrowed from the worker that owns the subscription.
 struct TransactionServiceProgressForwarder {
   const std::function<void(const std::string &)> *progress_callback = nullptr;
   const TransactionApplyProgressCallback *progress_update_callback = nullptr;
@@ -44,6 +45,7 @@ struct TransactionServiceProgressForwarder {
   bool verify_started = false;
   bool prepare_started = false;
   int last_progress_percent = -1;
+  // The waiting worker checks this error to stop resolve or Apply when key confirmation fails.
   std::string key_confirm_error;
   std::map<std::string, int> download_bucket_by_id;
   std::map<std::string, std::string> download_description_by_id;
@@ -106,6 +108,8 @@ bool transaction_service_client_list_daemon_upgrade_targets(GDBusConnection *con
                                                             std::vector<DaemonUpgradeTarget> &targets_out,
                                                             std::string &error_out);
 
+// Subscribe on the worker's thread-default main context before resolve or Apply.
+// Unsubscribe before destroying the progress forwarder. Signals are filtered by session argument.
 guint transaction_service_client_subscribe_progress(GDBusConnection *connection,
                                                     const std::string &transaction_path,
                                                     TransactionServiceProgressForwarder *progress_forwarder);
