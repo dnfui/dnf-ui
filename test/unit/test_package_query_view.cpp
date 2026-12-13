@@ -108,7 +108,7 @@ TEST_CASE("Package query view owns search history", "[gtk]")
   GtkWidget *sidebar = package_query_view_create_history(view);
   g_object_ref_sink(sidebar);
 
-  // Ignore empty terms and move repeated searches to the top without adding duplicates.
+  // Ignore empty and repeated search terms while preserving the original insertion order.
   package_query_view_add_history(view, "");
   package_query_view_add_history(view, "first");
   package_query_view_add_history(view, "second");
