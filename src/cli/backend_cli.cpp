@@ -1,6 +1,7 @@
 // -----------------------------------------------------------------------------
 // src/cli/backend_cli.cpp
-// Minimal backend probe for developer testing
+// Developer probe for the same package queries and daemon clients used by the GUI.
+// IMPORTANT: Repository enable and disable commands change real configuration. Package transactions are preview only.
 // -----------------------------------------------------------------------------
 #include "dnf5daemon_client/transaction_service_client.hpp"
 #include "dnf5daemon_client/repository_service_client.hpp"
@@ -60,6 +61,8 @@ row_matches_filter(const PackageRow &row, const std::string &filter)
   return filter.empty() || row.nevra.find(filter) != std::string::npos || row.name.find(filter) != std::string::npos;
 }
 
+// Apply the optional display filter locally, using a literal case-sensitive substring match.
+// The caller must have populated the installed snapshot for package state classification.
 void
 print_rows(const std::vector<PackageRow> &rows, const std::string &filter = {})
 {
@@ -233,6 +236,7 @@ run_list_packages(int argc, char *argv[])
   return 0;
 }
 
+// Use daemon upgrade targets directly rather than deriving them from local repository metadata.
 int
 run_list_upgrades(int argc)
 {
@@ -300,6 +304,7 @@ run_repos(int argc, char *argv[])
       result = repository_service_client_apply_changes({}, { repo_id });
     }
 
+    // NOTE: Report the daemon write result only. Unlike the GUI, this probe does not verify the final repository list.
     if (!result.enable_succeeded || !result.disable_succeeded) {
       std::cerr << result.error << '\n';
       return 1;
@@ -356,12 +361,14 @@ run_preview(int argc, char *argv[])
   TransactionPreview preview;
   std::string transaction_path;
   std::string error;
+  // No key approval callback is supplied. A repository requiring signing key approval cannot be used.
   if (!transaction_service_client_preview_request(request, preview, transaction_path, error)) {
     std::cerr << error << '\n';
     return 1;
   }
 
   print_preview(preview);
+  // IMPORTANT: Release the prepared session without applying it.
   if (!transaction_path.empty()) {
     transaction_service_client_release_request(transaction_path);
   }
@@ -385,6 +392,7 @@ run_preview_upgrade_all(int argc)
   }
 
   print_preview(preview);
+  // IMPORTANT: Release the prepared session without applying it.
   if (!transaction_path.empty()) {
     transaction_service_client_release_request(transaction_path);
   }
