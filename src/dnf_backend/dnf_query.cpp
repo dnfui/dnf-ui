@@ -34,9 +34,6 @@
 
 namespace dnf_backend_internal {
 
-// -----------------------------------------------------------------------------
-// Keep the newest row for one package name and architecture tuple.
-// -----------------------------------------------------------------------------
 static void
 remember_newest_row(std::map<std::string, PackageRow> &rows_by_name_arch, const PackageRow &row)
 {
@@ -46,10 +43,7 @@ remember_newest_row(std::map<std::string, PackageRow> &rows_by_name_arch, const 
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return each package name once.
-// Repo annotation only needs candidates for names present in the selected rows.
-// -----------------------------------------------------------------------------
+// Restrict candidate queries to the names present in the selected rows.
 static std::vector<std::string>
 package_names_from_rows(const std::vector<PackageRow> &package_rows)
 {
@@ -61,11 +55,7 @@ package_names_from_rows(const std::vector<PackageRow> &package_rows)
   return { names.begin(), names.end() };
 }
 
-// -----------------------------------------------------------------------------
-// Fold UTF-8 package search text before comparing it against libdnf5 metadata fields.
-// This keeps manual name and description matching aligned with GTK's
-// case-insensitive text handling for non-ASCII package summaries.
-// -----------------------------------------------------------------------------
+// Use Unicode case folding to match GTK's case-insensitive search, including non-ASCII summaries.
 static std::string
 utf8_casefold_copy(const std::string &text)
 {
@@ -75,20 +65,13 @@ utf8_casefold_copy(const std::string &text)
   return result;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when the user search term asks for shell-style name matching.
-// Exact search stays literal, so wildcard characters only matter in normal search.
-// -----------------------------------------------------------------------------
+// Only an asterisk or question mark enables wildcard matching in normal package search.
 static bool
 search_pattern_uses_wildcards(const std::string &pattern)
 {
   return pattern.find('*') != std::string::npos || pattern.find('?') != std::string::npos;
 }
 
-// -----------------------------------------------------------------------------
-// Match folded package text against the folded search term.
-// Normal search is substring based unless the term contains wildcard characters.
-// -----------------------------------------------------------------------------
 static bool
 search_text_matches_pattern(const std::string &text_lower, const std::string &pattern_lower, bool use_wildcards)
 {
@@ -99,12 +82,6 @@ search_text_matches_pattern(const std::string &text_lower, const std::string &pa
   return text_lower.find(pattern_lower) != std::string::npos;
 }
 
-// -----------------------------------------------------------------------------
-// Return true when one package matches the active search term using the same
-// name and description flag semantics as the main UI search controls.
-// Summary text is included with description search because it is shown as package
-// descriptive text in the table.
-// -----------------------------------------------------------------------------
 static bool
 package_matches_search(const libdnf5::rpm::Package &pkg,
                        const std::string &pattern_lower,
@@ -116,6 +93,7 @@ package_matches_search(const libdnf5::rpm::Package &pkg,
   }
 
   std::string name = utf8_casefold_copy(pkg.get_name());
+  // Exact package searches match the name literally, without wildcards or description matching.
   if (search_options.exact_match) {
     return name == pattern_lower;
   }
@@ -129,6 +107,7 @@ package_matches_search(const libdnf5::rpm::Package &pkg,
     return false;
   }
 
+  // Include summaries in description searches because they are the descriptive text shown in the table.
   std::string summary = utf8_casefold_copy(pkg.get_summary());
   if (search_text_matches_pattern(summary, pattern_lower, use_wildcards)) {
     return true;
@@ -138,9 +117,6 @@ package_matches_search(const libdnf5::rpm::Package &pkg,
   return search_text_matches_pattern(description, pattern_lower, use_wildcards);
 }
 
-// -----------------------------------------------------------------------------
-// Resolve capability or file matches before merging installed and repository rows.
-// -----------------------------------------------------------------------------
 std::set<std::string>
 collect_matching_nevras(libdnf5::Base &base,
                         const std::string &pattern,
@@ -160,6 +136,7 @@ collect_matching_nevras(libdnf5::Base &base,
         continue;
       }
 
+      // A repository with no packages cannot contribute file matches even if it lacks file lists.
       libdnf5::rpm::PackageQuery packages(base);
       packages.filter_repo_id(std::vector<std::string> { repo->get_id() });
       if (!packages.empty()) {
@@ -200,9 +177,7 @@ collect_matching_nevras(libdnf5::Base &base,
   return package_query_cancelled(cancellable) ? std::set<std::string> {} : matches;
 }
 
-// -----------------------------------------------------------------------------
-// Return exact package IDs matching DNF's installonly package configuration.
-// -----------------------------------------------------------------------------
+// Use DNF's installonly configuration rather than maintaining a separate list of package names.
 static std::set<std::string>
 collect_installonly_nevras(libdnf5::Base &base, GCancellable *cancellable)
 {
@@ -223,9 +198,6 @@ collect_installonly_nevras(libdnf5::Base &base, GCancellable *cancellable)
   return installonly_nevras;
 }
 
-// -----------------------------------------------------------------------------
-// Convert one libdnf package and attach installonly state from the current Base snapshot.
-// -----------------------------------------------------------------------------
 static PackageRow
 make_package_row_with_installonly(const libdnf5::rpm::Package &pkg,
                                   PackageRepoCandidateRelation repo_candidate_relation,
@@ -236,11 +208,7 @@ make_package_row_with_installonly(const libdnf5::rpm::Package &pkg,
   return row;
 }
 
-// -----------------------------------------------------------------------------
-// Collect the newest visible repo candidate for each name and architecture tuple.
-// When a search term is provided, apply the same name and description filtering
-// as the main search flow before deduplicating the results.
-// -----------------------------------------------------------------------------
+// Select the latest versions before applying search filters, keeping one row per name and architecture.
 std::map<std::string, PackageRow>
 collect_available_rows_by_name_arch(libdnf5::Base &base,
                                     GCancellable *cancellable,
@@ -265,16 +233,12 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
       return rows_by_name_arch;
     }
 
-    // Use the same case-folded search check as installed rows.
-    // Otherwise search casing can change whether an installed row finds its repository candidate.
+    // Use the same search rules as installed rows so casing does not affect candidate matching.
     if (pattern && !package_matches_search(pkg, pattern_lower, search_options, matching_nevras)) {
       continue;
     }
 
-    // The visible table shows one row per package name and architecture.
-    // Repositories can contain more than one EVR, so keep only the newest row before installed rows are merged in.
-    // The repo relation is UNKNOWN until compared against the installed set.
-    // The merge or annotation helpers resolve it when installed rows are available.
+    // Leave the relation unknown until the candidate can be compared with installed packages.
     PackageRow row = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
     row.is_newest_available = true;
     remember_newest_row(rows_by_name_arch, row);

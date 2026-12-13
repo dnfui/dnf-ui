@@ -23,7 +23,8 @@
 
 namespace dnf_backend_internal {
 
-// Collect matching capabilities or file owners using the requested search mode.
+// Collect exact package identities for capability or file searches before filtering package rows.
+// File searches fail if a populated repository lacks file lists.
 std::set<std::string> collect_matching_nevras(libdnf5::Base &base,
                                               const std::string &pattern,
                                               GCancellable *cancellable,
@@ -53,10 +54,8 @@ make_package_row(const libdnf5::rpm::Package &pkg,
 
 bool package_query_cancelled(GCancellable *cancellable);
 
-// -----------------------------------------------------------------------------
-// Collect query rows keyed by package name and architecture.
-// The caller supplies the Base so related libdnf5 queries stay under the same Base lock.
-// -----------------------------------------------------------------------------
+// The caller supplies the Base so related queries use the same locked package data.
+// Return the newest matching row per name and architecture from the latest available versions.
 std::map<std::string, PackageRow>
 collect_available_rows_by_name_arch(libdnf5::Base &base,
                                     GCancellable *cancellable,
