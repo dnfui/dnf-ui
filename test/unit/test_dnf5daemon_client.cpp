@@ -22,9 +22,6 @@
 
 namespace {
 
-// -----------------------------------------------------------------------------
-// Return the package used for daemon preview tests.
-// -----------------------------------------------------------------------------
 std::string
 dnf5daemon_test_install_spec()
 {
@@ -35,9 +32,6 @@ dnf5daemon_test_install_spec()
   return "cowsay";
 }
 
-// -----------------------------------------------------------------------------
-// Return the package used for daemon downgrade preview tests.
-// -----------------------------------------------------------------------------
 std::string
 dnf5daemon_test_downgrade_spec()
 {
@@ -48,9 +42,6 @@ dnf5daemon_test_downgrade_spec()
   return "";
 }
 
-// -----------------------------------------------------------------------------
-// Return true when a preview section contains a package label by name.
-// -----------------------------------------------------------------------------
 bool
 preview_section_contains_name(const std::vector<TransactionPreviewPackage> &items, const std::string &name)
 {
@@ -72,9 +63,6 @@ preview_package(const std::string &name, const std::string &arch = "x86_64")
   return { name + "-1.2.3-1." + arch, name, arch };
 }
 
-// -----------------------------------------------------------------------------
-// Return true when progress contains the expected message.
-// -----------------------------------------------------------------------------
 bool
 progress_contains(const std::vector<std::string> &progress_lines, const std::string &expected)
 {
@@ -83,9 +71,7 @@ progress_contains(const std::vector<std::string> &progress_lines, const std::str
   });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cold-offline repository load failures are shown as user-facing preparation errors.
-// -----------------------------------------------------------------------------
+// Explain how to recover from missing repository data without exposing the raw D-Bus error prefix.
 TEST_CASE("dnf5daemon preparation maps repository load failures to a clear message")
 {
   const std::string message =
@@ -96,9 +82,7 @@ TEST_CASE("dnf5daemon preparation maps repository load failures to a clear messa
   REQUIRE(message.find("GDBus.Error") == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that package download failures are shown without the raw D-Bus prefix.
-// -----------------------------------------------------------------------------
+// Explain the download failure and suggest checking the network connection without the raw D-Bus prefix.
 TEST_CASE("dnf5daemon apply maps package download failures to a clear message")
 {
   const std::string message =
@@ -109,9 +93,7 @@ TEST_CASE("dnf5daemon apply maps package download failures to a clear message")
   REQUIRE(message.find("GDBus.Error") == std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that only remove-only selected transactions skip available repository loading.
-// -----------------------------------------------------------------------------
+// Only removal-only selected transactions can skip loading available repositories.
 TEST_CASE("dnf5daemon selected transaction sessions load repositories by request type")
 {
   TransactionRequest request;
@@ -138,9 +120,7 @@ TEST_CASE("dnf5daemon selected transaction sessions load repositories by request
   REQUIRE(transaction_service_client_testonly_request_loads_available_repos(request));
 }
 
-// -----------------------------------------------------------------------------
-// Return progress lines as one string so Catch2 can show them on failure.
-// -----------------------------------------------------------------------------
+// Join progress messages so Catch2 can display them on failure.
 std::string
 joined_progress_lines(const std::vector<std::string> &progress_lines)
 {
@@ -154,9 +134,7 @@ joined_progress_lines(const std::vector<std::string> &progress_lines)
   return out.str();
 }
 
-// -----------------------------------------------------------------------------
-// Skip daemon tests unless the caller explicitly enabled them.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Live daemon tests require explicit opt-in because some change installed packages.
 void
 require_dnf5daemon_test_enabled()
 {
@@ -168,9 +146,7 @@ require_dnf5daemon_test_enabled()
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Verify that replaced packages are listed as actions instead of only as disk space changes.
-// -----------------------------------------------------------------------------
+// Replaced packages must appear in the preview, not just contribute to the disk space change.
 TEST_CASE("dnf5daemon preview parser represents replaced package actions")
 {
   TransactionPreview preview;
@@ -189,9 +165,6 @@ TEST_CASE("dnf5daemon preview parser represents replaced package actions")
   REQUIRE_FALSE(preview.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that downgrade preview items are represented explicitly.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon preview parser represents downgrade package actions")
 {
   TransactionPreview preview;
@@ -210,9 +183,7 @@ TEST_CASE("dnf5daemon preview parser represents downgrade package actions")
   REQUIRE_FALSE(preview.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Only removals absent from the exact request are marked as additional.
-// -----------------------------------------------------------------------------
+// Only removals absent from the exact request are marked as additional. Replacements are separate actions.
 TEST_CASE("Transaction preview identifies additional removals by exact package identity")
 {
   TransactionPreview preview;
@@ -234,9 +205,7 @@ TEST_CASE("Transaction preview identifies additional removals by exact package i
   REQUIRE_FALSE(preview.replaced[0].additional_removal);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that skipped packages produce warnings without executable actions or disk changes.
-// -----------------------------------------------------------------------------
+// Skipped packages contribute warnings, but no package actions or disk space changes.
 TEST_CASE("dnf5daemon preview parser represents skipped packages as warnings")
 {
   const char *reason_skipped = nullptr;
@@ -282,9 +251,7 @@ TEST_CASE("dnf5daemon preview parser represents skipped packages as warnings")
   REQUIRE(preview.resolve_warnings == expected_warning);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that skipped warnings preserve daemon warnings and surrounding package actions.
-// -----------------------------------------------------------------------------
+// Append skipped-package warnings without losing existing warnings or surrounding package actions.
 TEST_CASE("dnf5daemon preview parser preserves mixed transactions with skipped packages")
 {
   TransactionPreview preview;
@@ -318,9 +285,7 @@ TEST_CASE("dnf5daemon preview parser preserves mixed transactions with skipped p
           "broken-package-2.0-3.x86_64 was skipped because of broken dependencies.");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that skipped items still require a valid package identity.
-// -----------------------------------------------------------------------------
+// Even a skipped package must have a valid identity.
 TEST_CASE("dnf5daemon preview parser rejects malformed skipped packages")
 {
   TransactionPreview preview;
@@ -334,9 +299,7 @@ TEST_CASE("dnf5daemon preview parser rejects malformed skipped packages")
   REQUIRE(preview.resolve_warnings.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unsupported daemon item types fail the whole preview.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Reject the preview if it contains an unsupported item type rather than omit an action.
 TEST_CASE("dnf5daemon preview parser rejects unsupported item types")
 {
   TransactionPreview preview;
@@ -350,9 +313,7 @@ TEST_CASE("dnf5daemon preview parser rejects unsupported item types")
   REQUIRE(preview.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unsupported package actions fail the whole preview.
-// -----------------------------------------------------------------------------
+// An unknown package action must also invalidate the preview.
 TEST_CASE("dnf5daemon preview parser rejects unsupported package actions")
 {
   TransactionPreview preview;
@@ -366,9 +327,6 @@ TEST_CASE("dnf5daemon preview parser rejects unsupported package actions")
   REQUIRE(preview.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that successful resolve warnings do not count as package actions.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon preview warnings do not count as package actions")
 {
   TransactionPreview preview;
@@ -378,9 +336,7 @@ TEST_CASE("dnf5daemon preview warnings do not count as package actions")
   REQUIRE(preview.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cancellation wins before a trusted repository key answer reaches dnf5daemon.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Cancellation must override key import approval before the answer is sent to the daemon.
 TEST_CASE("dnf5daemon key import confirmation honors cancellation after user approval")
 {
   GCancellable *cancellable = g_cancellable_new();
@@ -404,9 +360,7 @@ TEST_CASE("dnf5daemon key import confirmation honors cancellation after user app
   REQUIRE(confirmation_cancellable == nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the completed preview rejects removing the daemon server DNF UI needs for package changes.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Removing dnf5daemon-server would leave DNF UI unable to apply later package changes.
 TEST_CASE("dnf5daemon preview validation rejects removing dnf5daemon-server")
 {
   TransactionPreview preview;
@@ -418,9 +372,7 @@ TEST_CASE("dnf5daemon preview validation rejects removing dnf5daemon-server")
   REQUIRE(error.find("dnf5daemon-server") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that replacing dnf5daemon-server is allowed only when the preview also installs its successor.
-// -----------------------------------------------------------------------------
+// Allow replacement of the daemon server only when a matching incoming package is also present.
 TEST_CASE("dnf5daemon preview validation handles dnf5daemon-server replacement pairs")
 {
   TransactionPreview preview;
@@ -436,9 +388,7 @@ TEST_CASE("dnf5daemon preview validation handles dnf5daemon-server replacement p
   REQUIRE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that self-protection blocks destructive preview actions, not normal upgrades.
-// -----------------------------------------------------------------------------
+// Self-protection must not prevent normal upgrades of DNF UI.
 TEST_CASE("dnf5daemon preview self-protection allows normal upgrades")
 {
   ScopedEnvVar protected_name("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME", "dnf-ui");
@@ -451,9 +401,7 @@ TEST_CASE("dnf5daemon preview self-protection allows normal upgrades")
   REQUIRE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that self-protection allows the replaced old package that belongs to a normal upgrade.
-// -----------------------------------------------------------------------------
+// Replacing the old package as part of a normal upgrade is allowed.
 TEST_CASE("dnf5daemon preview self-protection allows normal upgrade replacement pairs")
 {
   ScopedEnvVar protected_name("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME", "dnf-ui");
@@ -467,9 +415,7 @@ TEST_CASE("dnf5daemon preview self-protection allows normal upgrade replacement 
   REQUIRE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that self-protection rejects a replacement without a matching incoming upgrade.
-// -----------------------------------------------------------------------------
+// Reject a replacement without a matching incoming upgrade.
 TEST_CASE("dnf5daemon preview self-protection rejects replacements")
 {
   ScopedEnvVar protected_name("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME", "dnf-ui");
@@ -482,9 +428,6 @@ TEST_CASE("dnf5daemon preview self-protection rejects replacements")
   REQUIRE(error.find("DNF UI") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that self-protection rejects a resolved downgrade of the running app package.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon preview self-protection rejects downgrades")
 {
   ScopedEnvVar protected_name("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME", "dnf-ui");
@@ -497,9 +440,6 @@ TEST_CASE("dnf5daemon preview self-protection rejects downgrades")
   REQUIRE(error.find("DNF UI") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that self-protection rejects a resolved reinstall of the running app package.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon preview self-protection rejects reinstalls")
 {
   ScopedEnvVar protected_name("DNFUI_TEST_SELF_PROTECTED_PACKAGE_NAME", "dnf-ui");
@@ -512,9 +452,7 @@ TEST_CASE("dnf5daemon preview self-protection rejects reinstalls")
   REQUIRE(error.find("DNF UI") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon upgrade targets keep internal identity and daemon specs separate.
-// -----------------------------------------------------------------------------
+// Keep the internal package identity distinct from the spec sent to the daemon.
 TEST_CASE("dnf5daemon upgrade target parser exposes stable identity helpers")
 {
   DaemonUpgradeTarget target;
@@ -535,9 +473,7 @@ TEST_CASE("dnf5daemon upgrade target parser exposes stable identity helpers")
   REQUIRE(target.upgrade_spec() == "demo.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that normal NEVRA stays the application-facing package ID.
-// -----------------------------------------------------------------------------
+// Preserve normal NEVRA as the application-facing package ID and retain full NEVRA separately.
 TEST_CASE("dnf5daemon upgrade target parser keeps normal and full NEVRA")
 {
   DaemonUpgradeTarget target;
@@ -559,9 +495,6 @@ TEST_CASE("dnf5daemon upgrade target parser keeps normal and full NEVRA")
   REQUIRE(target.download_size == 0);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon summaries are retained for the upgrade table.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon upgrade target parser keeps summary and download size")
 {
   GVariantBuilder fields;
@@ -585,9 +518,7 @@ TEST_CASE("dnf5daemon upgrade target parser keeps summary and download size")
   REQUIRE(target.download_size == 3200000);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that full NEVRA alone is still kept while normal NEVRA is reconstructed.
-// -----------------------------------------------------------------------------
+// Reconstruct the missing normal NEVRA without changing the supplied full NEVRA.
 TEST_CASE("dnf5daemon upgrade target parser builds normal NEVRA when missing")
 {
   DaemonUpgradeTarget target;
@@ -599,9 +530,7 @@ TEST_CASE("dnf5daemon upgrade target parser builds normal NEVRA when missing")
   REQUIRE(target.full_nevra == "demo-0:1.2.3-4.fc44.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that a missing full NEVRA still keeps the epoch-zero full form.
-// -----------------------------------------------------------------------------
+// Full NEVRA includes the epoch even when it is zero.
 TEST_CASE("dnf5daemon upgrade target parser builds epoch-zero full NEVRA")
 {
   DaemonUpgradeTarget target;
@@ -613,9 +542,7 @@ TEST_CASE("dnf5daemon upgrade target parser builds epoch-zero full NEVRA")
   REQUIRE(target.full_nevra == "demo-0:1.2.3-4.fc44.x86_64");
 }
 
-// -----------------------------------------------------------------------------
-// Verify that nonzero epochs are kept in the reconstructed NEVRA.
-// -----------------------------------------------------------------------------
+// A nonzero epoch must appear in both forms of NEVRA.
 TEST_CASE("dnf5daemon upgrade target parser builds nonzero epoch NEVRA")
 {
   DaemonUpgradeTarget target;
@@ -627,9 +554,7 @@ TEST_CASE("dnf5daemon upgrade target parser builds nonzero epoch NEVRA")
   REQUIRE(target.full_nevra == target.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that incomplete daemon upgrade targets fail instead of entering the snapshot.
-// -----------------------------------------------------------------------------
+// Reject incomplete upgrade targets rather than publish an incomplete package identity.
 TEST_CASE("dnf5daemon upgrade target parser rejects missing required fields")
 {
   DaemonUpgradeTarget target;
@@ -644,9 +569,6 @@ TEST_CASE("dnf5daemon upgrade target parser rejects missing required fields")
   REQUIRE(error.find("incomplete upgrade item") != std::string::npos);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can ask dnf5daemon for an install preview.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews install requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -671,10 +593,7 @@ TEST_CASE("dnf5daemon client previews install requests", "[dnf5daemon]")
   REQUIRE(preview_contains_package);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can ask dnf5daemon for an upgrade-all preview.
 // A fully updated test container may return an empty preview, which is still a successful preview result.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews upgrade-all requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -692,9 +611,6 @@ TEST_CASE("dnf5daemon client previews upgrade-all requests", "[dnf5daemon]")
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can preview an explicitly selected upgrade.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews selected upgrade requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -726,9 +642,6 @@ TEST_CASE("dnf5daemon client previews selected upgrade requests", "[dnf5daemon]"
   REQUIRE(preview_contains_package);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can ask dnf5daemon for a downgrade preview.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews downgrade requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -758,10 +671,8 @@ TEST_CASE("dnf5daemon client previews downgrade requests", "[dnf5daemon]")
   REQUIRE(preview_contains_package);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can list daemon upgrade targets without resolving an Upgrade All preview.
+// List upgrade targets without resolving an Upgrade All preview.
 // A fully updated test system may return an empty list.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client lists upgrade targets", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -787,10 +698,7 @@ TEST_CASE("dnf5daemon client lists upgrade targets", "[dnf5daemon]")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can ask dnf5daemon to refresh repository metadata.
 // This is the same daemon path used by the Refresh Repositories button.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client refreshes repositories", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -806,10 +714,7 @@ TEST_CASE("dnf5daemon client refreshes repositories", "[dnf5daemon]")
   REQUIRE(refreshed);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that releasing a preview session really closes it in dnf5daemon.
-// This is the same path used when the user closes the preview dialog.
-// -----------------------------------------------------------------------------
+// Closing the preview dialog releases its session. The released transaction must no longer be applicable.
 TEST_CASE("dnf5daemon client releases preview sessions", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -845,9 +750,7 @@ TEST_CASE("dnf5daemon client releases preview sessions", "[dnf5daemon]")
   REQUIRE_FALSE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can apply an install transaction through dnf5daemon.
-// -----------------------------------------------------------------------------
+// IMPORTANT: This test installs the configured package on the test system.
 TEST_CASE("dnf5daemon client applies install requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -901,10 +804,8 @@ TEST_CASE("dnf5daemon client applies install requests", "[dnf5daemon]")
   REQUIRE_FALSE(session_exists_after_release);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that release still closes the daemon session after apply fails.
-// A second daemon session changes the package state after the first preview.
-// -----------------------------------------------------------------------------
+// A second daemon session changes the package state after the first preview to make the first Apply fail.
+// The failed transaction's session must still be released.
 TEST_CASE("dnf5daemon client releases sessions after failed apply", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -959,9 +860,6 @@ TEST_CASE("dnf5daemon client releases sessions after failed apply", "[dnf5daemon
   REQUIRE_FALSE(session_exists_after_release);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can preview removing an installed package.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews remove requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -986,9 +884,6 @@ TEST_CASE("dnf5daemon client previews remove requests", "[dnf5daemon]")
   REQUIRE(preview_contains_package);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that the client can preview reinstalling an installed package.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client previews reinstall requests", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1013,10 +908,7 @@ TEST_CASE("dnf5daemon client previews reinstall requests", "[dnf5daemon]")
   REQUIRE(preview_contains_package);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that DNF UI refuses a transaction that would remove its transaction backend.
 // Removing dnf5daemon-server would leave the app unable to apply later package changes.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client rejects removing dnf5daemon-server", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1038,9 +930,6 @@ TEST_CASE("dnf5daemon client rejects removing dnf5daemon-server", "[dnf5daemon]"
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that daemon resolver failures are returned as normal client errors.
-// -----------------------------------------------------------------------------
 TEST_CASE("dnf5daemon client reports resolve failure", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1061,9 +950,7 @@ TEST_CASE("dnf5daemon client reports resolve failure", "[dnf5daemon]")
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that connection failure is reported before any daemon session is opened.
-// -----------------------------------------------------------------------------
+// Use an unavailable system bus to exercise failure before a daemon session can be opened.
 TEST_CASE("dnf5daemon client reports unavailable daemon", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1086,10 +973,8 @@ TEST_CASE("dnf5daemon client reports unavailable daemon", "[dnf5daemon]")
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Exercise offline preparation only in an explicitly disposable system.
-// The daemon itself is included, but no package scriptlets should execute here.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Exercise offline preparation only in an explicitly disposable system.
+// The daemon itself is included, but no package scriptlets should execute during preparation.
 TEST_CASE("dnf5daemon client prepares daemon changes for reboot", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1136,9 +1021,7 @@ TEST_CASE("dnf5daemon client prepares daemon changes for reboot", "[dnf5daemon]"
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify the user-facing discard operation in the disposable container after preparation.
-// -----------------------------------------------------------------------------
+// Run after the offline preparation test in the disposable system so there is a prepared transaction to discard.
 TEST_CASE("dnf5daemon client discards prepared updates", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
@@ -1174,9 +1057,7 @@ TEST_CASE("dnf5daemon client discards prepared updates", "[dnf5daemon]")
   transaction_service_client_reset_for_tests();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unreadable offline state still reaches the daemon cleanup method.
-// -----------------------------------------------------------------------------
+// Unreadable offline state must not prevent the daemon from cleaning up the stored transaction.
 TEST_CASE("dnf5daemon client discards unreadable offline updates", "[dnf5daemon]")
 {
   require_dnf5daemon_test_enabled();
