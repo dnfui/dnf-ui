@@ -34,6 +34,7 @@ constexpr int kRepositoryIdWidthPx = 240;
 
 struct RepositoryWindowState;
 
+// Track the open window without keeping it or its state alive.
 GtkWindow *g_repository_window = nullptr;
 std::weak_ptr<RepositoryWindowState> g_repository_window_state;
 
@@ -50,7 +51,9 @@ struct RepositoryWindowState {
   std::vector<RepositoryInfo> repositories;
   // Store only changes relative to the last repository list read from the daemon.
   std::map<std::string, bool> pending_enabled;
+  // Ignore results from superseded requests.
   uint64_t load_id = 0;
+  // Require a fresh daemon list if a write was attempted and the final read failed.
   bool needs_reload = false;
   bool loading = false;
   bool applying = false;
@@ -221,9 +224,7 @@ repository_view_main_widgets(const std::shared_ptr<RepositoryWindowState> &state
   return state ? state->main_widgets.lock() : nullptr;
 }
 
-// -----------------------------------------------------------------------------
-// Show why repository changes cannot be applied right now.
-// -----------------------------------------------------------------------------
+// Do not change repositories while package operations or an open transaction preview depend on the current state.
 bool
 repository_view_check_apply_preconditions(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -259,18 +260,13 @@ repository_view_check_apply_preconditions(const std::shared_ptr<RepositoryWindow
   return false;
 }
 
-// -----------------------------------------------------------------------------
-// Return true once a daemon write call reached dnf5daemon.
-// -----------------------------------------------------------------------------
 bool
 repository_view_write_was_attempted(RepositoryWriteOutcome outcome)
 {
   return outcome != RepositoryWriteOutcome::NOT_ATTEMPTED;
 }
 
-// -----------------------------------------------------------------------------
-// Update the main package view after repository configuration may have changed.
-// -----------------------------------------------------------------------------
+// Invalidate package data even if the repository changes could not be confirmed.
 void
 repository_view_refresh_main_after_apply(const std::shared_ptr<MainWindowUiState> &widgets,
                                          const RepositoryApplyResult &result)
@@ -733,9 +729,7 @@ repository_view_clear_pending_changes(const std::shared_ptr<RepositoryWindowStat
   repository_view_show_pending_status(state);
 }
 
-// -----------------------------------------------------------------------------
-// Load repositories on a worker thread.
-// -----------------------------------------------------------------------------
+// Runs on a worker thread. Store the result in task data without touching widgets.
 void
 on_repository_load_task(GTask *task, gpointer, gpointer data, GCancellable *cancellable)
 {
@@ -753,9 +747,7 @@ on_repository_load_task(GTask *task, gpointer, gpointer data, GCancellable *canc
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Finish loading repositories on the GTK thread.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread, where it is safe to update the repository window.
 void
 on_repository_load_finished(GObject *, GAsyncResult *result, gpointer)
 {
@@ -764,6 +756,7 @@ on_repository_load_finished(GObject *, GAsyncResult *result, gpointer)
   std::shared_ptr<RepositoryWindowState> state = task_data ? task_data->state : nullptr;
   uint64_t load_id = task_data ? task_data->load_id : 0;
 
+  // A cancelled or superseded load may still complete after a new load or window closure.
   if (!state || state->destroyed || load_id != state->load_id) {
     return;
   }
@@ -799,9 +792,6 @@ on_repository_load_finished(GObject *, GAsyncResult *result, gpointer)
   gtk_label_set_text(state->status_label, message.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Start or restart the repository load.
-// -----------------------------------------------------------------------------
 void
 repository_view_start_load(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -809,6 +799,7 @@ repository_view_start_load(const std::shared_ptr<RepositoryWindowState> &state)
     return;
   }
 
+  // Do not discard staged changes when refreshing the repository list.
   if (!state->pending_enabled.empty()) {
     repository_view_show_pending_status(state);
     return;
@@ -839,23 +830,21 @@ repository_view_start_load(const std::shared_ptr<RepositoryWindowState> &state)
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Apply pending repository changes on a worker thread.
-// -----------------------------------------------------------------------------
+// Runs on a worker thread because daemon writes and rebuilding package data can block.
 void
 on_repository_apply_task(GTask *task, gpointer, gpointer data, GCancellable *)
 {
   auto *task_data = static_cast<RepositoryApplyTaskData *>(data);
   task_data->result = repository_apply_run(task_data->enable_ids, task_data->disable_ids);
+  // Do not reuse the old package data if rebuilding it after a possible repository change failed.
   if (task_data->result.sync_needed && task_data->result.backend_sync_result == RepositoryBackendSyncResult::FAILED) {
     BaseManager::instance().drop_cached_base();
   }
+  // Completion means the Apply result is ready, not that the requested changes succeeded.
   g_task_return_boolean(task, TRUE);
 }
 
-// -----------------------------------------------------------------------------
-// Finish applying pending repository changes on the GTK thread.
-// -----------------------------------------------------------------------------
+// Runs on the GTK thread to update both windows after Apply.
 void
 on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
 {
@@ -869,6 +858,7 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
   }
 
   std::shared_ptr<MainWindowUiState> main_widgets = repository_view_main_widgets(state);
+  // Release the main window even if the repository window has been destroyed.
   state->applying = false;
   window_set_repository_apply_in_progress(main_widgets.get(), false);
 
@@ -905,6 +895,7 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
     state->needs_reload = false;
     repository_view_render_repositories(state, apply_result.repositories);
   } else if (apply_result.sync_needed && repository_view_write_was_attempted(apply_result.write_outcome)) {
+    // A write may have changed the daemon state. Do not retry changes based on the old list.
     state->pending_enabled.clear();
     repository_view_refresh_visible_pending_css(state);
     state->needs_reload = true;
@@ -924,9 +915,6 @@ on_repository_apply_finished(GObject *, GAsyncResult *result, gpointer)
   gtk_label_set_text(state->status_label, message.c_str());
 }
 
-// -----------------------------------------------------------------------------
-// Start applying repository changes after the user has reviewed them.
-// -----------------------------------------------------------------------------
 void
 repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState> &state,
                                     std::vector<std::string> enable_ids,
@@ -941,6 +929,7 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
   }
 
   std::shared_ptr<MainWindowUiState> main_widgets = repository_view_main_widgets(state);
+  // Prevent conflicting main window operations until the repository changes have been processed.
   state->applying = true;
   window_set_repository_apply_in_progress(main_widgets.get(), true);
   ++state->load_id;
@@ -953,15 +942,13 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
   auto *task_data = new RepositoryApplyTaskData {
     state, state->load_id, std::move(enable_ids), std::move(disable_ids), {},
   };
+  // Unlike a repository load, Apply must finish once started.
   GTask *task = g_task_new(nullptr, nullptr, on_repository_apply_finished, nullptr);
   g_task_set_task_data(task, task_data, [](gpointer p) { delete static_cast<RepositoryApplyTaskData *>(p); });
   g_task_run_in_thread(task, on_repository_apply_task);
   g_object_unref(task);
 }
 
-// -----------------------------------------------------------------------------
-// Add one repository review section to the confirmation dialog.
-// -----------------------------------------------------------------------------
 void
 repository_view_add_review_section(GtkBox *box, const char *title, const std::vector<std::string> &repo_ids)
 {
@@ -983,9 +970,6 @@ repository_view_add_review_section(GtkBox *box, const char *title, const std::ve
   }
 }
 
-// -----------------------------------------------------------------------------
-// Show a review dialog before applying repository changes.
-// -----------------------------------------------------------------------------
 void
 repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowState> &state)
 {
@@ -1081,6 +1065,7 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
                    G_CALLBACK(+[](GtkButton *button, gpointer user_data) {
                      auto *dialog_data = static_cast<RepositoryReviewDialogData *>(user_data);
                      GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
+                     // Copy the reviewed request before destroying the dialog that owns it.
                      std::shared_ptr<RepositoryWindowState> state = dialog_data ? dialog_data->state : nullptr;
                      std::vector<std::string> enable_ids =
                          dialog_data ? dialog_data->enable_ids : std::vector<std::string> {};
@@ -1097,9 +1082,7 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
   gtk_window_present(dialog);
 }
 
-// -----------------------------------------------------------------------------
-// Keep the repository window open while a non-cancellable apply is running.
-// -----------------------------------------------------------------------------
+// A repository Apply cannot be cancelled, so refuse close requests until it completes.
 gboolean
 on_repository_window_close_request(GtkWindow *, gpointer user_data)
 {
@@ -1115,9 +1098,6 @@ on_repository_window_close_request(GtkWindow *, gpointer user_data)
   return TRUE;
 }
 
-// -----------------------------------------------------------------------------
-// Mark the repository window as destroyed and cancel any active load.
-// -----------------------------------------------------------------------------
 void
 on_repository_window_destroy(GtkWidget *, gpointer user_data)
 {
@@ -1127,6 +1107,7 @@ on_repository_window_destroy(GtkWidget *, gpointer user_data)
   }
 
   auto state = *state_holder;
+  // Tasks may still hold the state after the window is gone.
   state->destroyed = true;
   if (g_repository_window == state->window) {
     g_repository_window = nullptr;
@@ -1140,9 +1121,6 @@ on_repository_window_destroy(GtkWidget *, gpointer user_data)
 
 } // namespace
 
-// -----------------------------------------------------------------------------
-// Close the repository list window if it is open.
-// -----------------------------------------------------------------------------
 void
 repository_view_close_window()
 {
@@ -1151,9 +1129,6 @@ repository_view_close_window()
   }
 }
 
-// -----------------------------------------------------------------------------
-// Return true while repository changes are being applied.
-// -----------------------------------------------------------------------------
 bool
 repository_view_is_applying_changes()
 {
@@ -1161,9 +1136,6 @@ repository_view_is_applying_changes()
   return state && state->applying;
 }
 
-// -----------------------------------------------------------------------------
-// Open the repository list window.
-// -----------------------------------------------------------------------------
 void
 repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowUiState> &main_widgets)
 {
@@ -1185,6 +1157,7 @@ repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowU
     gtk_window_set_application(window, gtk_window_get_application(parent));
   }
 
+  // The window holds a shared reference. Task data can keep the state alive after the window closes.
   auto *state_holder = new std::shared_ptr<RepositoryWindowState>(state);
   g_object_set_data_full(G_OBJECT(window), "dnfui-repository-window-state", state_holder, [](gpointer p) {
     delete static_cast<std::shared_ptr<RepositoryWindowState> *>(p);

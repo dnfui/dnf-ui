@@ -10,17 +10,11 @@
 
 struct MainWindowUiState;
 
-// -----------------------------------------------------------------------------
-// Open the repository list window.
-// -----------------------------------------------------------------------------
+// Present the existing repository window if one is already open.
 void repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowUiState> &main_widgets);
 
-// -----------------------------------------------------------------------------
-// Close the repository list window if it is open.
-// -----------------------------------------------------------------------------
+// Call during main window destruction because the repository window is independent.
 void repository_view_close_window();
 
-// -----------------------------------------------------------------------------
-// Return true while repository changes are being applied.
-// -----------------------------------------------------------------------------
+// Check before closing the main window because repository Apply cannot be cancelled.
 bool repository_view_is_applying_changes();
