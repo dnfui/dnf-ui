@@ -438,9 +438,6 @@ TEST_CASE("All-version search results keep one row per exact NEVRA")
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact-version available views keep distinct available EVRs.
-// -----------------------------------------------------------------------------
 TEST_CASE("All-version merge keeps distinct available package versions")
 {
   PackageRow older = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "fedora");
@@ -453,6 +450,7 @@ TEST_CASE("All-version merge keeps distinct available package versions")
   available.newest_available_nevras_by_name_arch.emplace(newer.name_arch_key(), newer.nevra);
   dnf_backend_internal::add_available_view_row(available, older, &installed);
   dnf_backend_internal::add_available_view_row(available, newer, &installed);
+  // No installed packages need candidate annotation, so no visible candidate indices are needed.
   REQUIRE(available.newest_visible_index_by_name_arch.empty());
 
   auto rows = dnf_backend_internal::visible_rows_from_available_view(std::move(available), installed, true);
@@ -470,9 +468,7 @@ TEST_CASE("All-version merge keeps distinct available package versions")
   REQUIRE(newer_result->repo == newer.repo);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact-version available views hide duplicate repository copies.
-// -----------------------------------------------------------------------------
+// Keep the first repository copy of an exact NEVRA rather than replace it with a duplicate.
 TEST_CASE("All-version merge hides duplicate available repository copies")
 {
   PackageRow first_repo = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "fedora");
@@ -491,10 +487,8 @@ TEST_CASE("All-version merge hides duplicate available repository copies")
   REQUIRE(rows.front().repo == first_repo.repo);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an installed NEVRA also present in a repository keeps one visible
-// row and still receives update candidate data.
-// -----------------------------------------------------------------------------
+// An exact repository match represents the installed package without adding a separate installed row.
+// That row still needs candidate data to report whether an update is available.
 TEST_CASE("All-version merge annotates installed rows also present in repositories")
 {
   PackageRow installed_row = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
@@ -536,9 +530,7 @@ TEST_CASE("All-version merge annotates installed rows also present in repositori
   REQUIRE(resolution.installed_row.nevra == installed_row.nevra);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that candidate indices survive vector growth and annotation of the candidate itself.
-// -----------------------------------------------------------------------------
+// Candidate indices must remain valid when the row vector grows and the candidate itself is annotated.
 TEST_CASE("All-version merge preserves the newest visible candidate across installed rows")
 {
   PackageRow newest = make_backend_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64", "updates");
@@ -546,6 +538,7 @@ TEST_CASE("All-version merge preserves the newest visible candidate across insta
   PackageRow missing = make_backend_test_row("demo-0.9-1.x86_64", "demo", "0.9", "1", "x86_64", "@System");
 
   dnf_backend_internal::InstalledQueryResult installed;
+  // Append the missing installed version first, then annotate the candidate itself before the older row.
   installed.rows = { missing, newest, older };
   installed.rows_by_name_arch.emplace(newest.name_arch_key(), newest);
 
@@ -553,6 +546,7 @@ TEST_CASE("All-version merge preserves the newest visible candidate across insta
   available.newest_available_nevras_by_name_arch.emplace(newest.name_arch_key(), newest.nevra);
   dnf_backend_internal::add_available_view_row(available, newest, &installed);
   dnf_backend_internal::add_available_view_row(available, older, &installed);
+  // Force reallocation to catch candidate lookups that depend on the old vector storage.
   available.rows.reserve(available.rows.capacity() + 1);
 
   auto rows = dnf_backend_internal::visible_rows_from_available_view(std::move(available), installed, true);
@@ -572,9 +566,7 @@ TEST_CASE("All-version merge preserves the newest visible candidate across insta
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that an installed row is compared against the newest visible candidate.
-// -----------------------------------------------------------------------------
+// The newest visible candidate can differ from the newest available version before filtering.
 TEST_CASE("All-version merge ignores hidden newest candidates for installed row annotation")
 {
   PackageRow installed_row = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
@@ -598,12 +590,10 @@ TEST_CASE("All-version merge ignores hidden newest candidates for installed row 
   REQUIRE(installed_result->repo_candidate);
   REQUIRE(installed_result->repo_candidate->nevra == visible_repo_row.nevra);
   REQUIRE(installed_result->repo_candidate->nevra != hidden_newest_row.nevra);
+  // A visible older match must not be marked as the newest available version.
   REQUIRE_FALSE(installed_result->repo_candidate->is_newest_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact-version available views keep every installed NEVRA.
-// -----------------------------------------------------------------------------
 TEST_CASE("All-version merge keeps distinct installed package versions")
 {
   PackageRow installed_one = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
@@ -622,9 +612,7 @@ TEST_CASE("All-version merge keeps distinct installed package versions")
   REQUIRE(find_backend_test_row_by_nevra(rows, installed_two.nevra) != nullptr);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that all-version merge keeps exact reinstall availability found before visible rows are merged.
-// -----------------------------------------------------------------------------
+// Filtering out a repository copy must not erase reinstall availability established before the merge.
 TEST_CASE("All-version merge keeps exact reinstall availability for hidden installed versions")
 {
   PackageRow older_installed = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
@@ -652,9 +640,7 @@ TEST_CASE("All-version merge keeps exact reinstall availability for hidden insta
   REQUIRE(older_result->repo_candidate_exact_available);
 }
 
-// -----------------------------------------------------------------------------
-// Verify that cancelling all-version browse returns no rows and does not publish a partial installed snapshot.
-// -----------------------------------------------------------------------------
+// A cancelled browse must not publish a partial installed snapshot.
 TEST_CASE("Cancelled all-version browse returns no results")
 {
   reset_backend_globals();
@@ -670,9 +656,7 @@ TEST_CASE("Cancelled all-version browse returns no results")
   g_object_unref(cancellable);
 }
 
-// -----------------------------------------------------------------------------
-// Exact identity lookup keeps all requested versions even without repository metadata.
-// -----------------------------------------------------------------------------
+// Missing metadata must not hide requested package identities, including distinct versions and epochs.
 TEST_CASE("Exact package metadata lookup retains missing package identities")
 {
   reset_backend_globals();
@@ -699,9 +683,7 @@ TEST_CASE("Exact package metadata lookup retains missing package identities")
   g_object_unref(cancellable);
 }
 
-// -----------------------------------------------------------------------------
-// Prefer the installed copy when a requested package also exists in a repository.
-// -----------------------------------------------------------------------------
+// Prefer installed metadata for an exact NEVRA even if the same version is available in a repository.
 TEST_CASE("Exact package metadata lookup prefers installed package rows")
 {
   reset_backend_globals();
