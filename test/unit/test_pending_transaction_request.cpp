@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MIT
-// -----------------------------------------------------------------------------
-// Pending transaction request tests
-// Covers conversion from marked UI actions to the transaction request model.
-// -----------------------------------------------------------------------------
+// Convert marked UI actions to daemon transaction requests and validate direct changes to DNF UI itself.
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/dnf_backend.hpp"
@@ -13,9 +10,7 @@
 #include <string>
 #include <vector>
 
-// -----------------------------------------------------------------------------
-// Verify that marked UI actions are copied into the matching request lists.
-// -----------------------------------------------------------------------------
+// Use the daemon transaction spec rather than the displayed package NEVRA.
 TEST_CASE("Pending transaction request builder splits actions by operation type")
 {
   std::vector<PendingAction> actions = {
@@ -59,9 +54,6 @@ TEST_CASE("Pending transaction request builder splits actions by operation type"
           });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that building a request replaces stale data from an earlier request.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder clears stale request data")
 {
   TransactionRequest request;
@@ -91,9 +83,7 @@ TEST_CASE("Pending transaction request builder clears stale request data")
   REQUIRE(request.reinstall.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that unknown pending action values are rejected instead of becoming removals.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Reject unknown actions without leaving a partially built request.
 TEST_CASE("Pending transaction request builder rejects unknown action types")
 {
   std::vector<PendingAction> actions = {
@@ -116,9 +106,6 @@ TEST_CASE("Pending transaction request builder rejects unknown action types")
   REQUIRE(request.reinstall.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that request building rejects actions without a daemon transaction spec.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder rejects missing transaction specs")
 {
   std::vector<PendingAction> actions = {
@@ -137,9 +124,6 @@ TEST_CASE("Pending transaction request builder rejects missing transaction specs
   REQUIRE(request.reinstall.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that downgrade actions also require an explicit daemon transaction spec.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder rejects missing downgrade transaction specs")
 {
   std::vector<PendingAction> actions = {
@@ -158,9 +142,6 @@ TEST_CASE("Pending transaction request builder rejects missing downgrade transac
   REQUIRE(request.reinstall.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that request building rejects actions without a package identity.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder rejects missing package identities")
 {
   std::vector<PendingAction> actions = {
@@ -179,9 +160,7 @@ TEST_CASE("Pending transaction request builder rejects missing package identitie
   REQUIRE(request.reinstall.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that request building rejects conflicting package identities.
-// -----------------------------------------------------------------------------
+// Conflicting actions can target different versions of the same package identity.
 TEST_CASE("Pending transaction request builder rejects package identity conflicts")
 {
   {
@@ -215,9 +194,7 @@ TEST_CASE("Pending transaction request builder rejects package identity conflict
   }
 }
 
-// -----------------------------------------------------------------------------
-// Verify that request building accepts multiple exact installonly installs.
-// -----------------------------------------------------------------------------
+// Installonly packages may have several versions selected for exact installation.
 TEST_CASE("Pending transaction request builder accepts multiple installonly installs")
 {
   std::vector<PendingAction> actions = {
@@ -245,9 +222,7 @@ TEST_CASE("Pending transaction request builder accepts multiple installonly inst
           });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installonly installs still conflict with non-install actions for the same package identity.
-// -----------------------------------------------------------------------------
+// The exception for multiple exact installonly installs does not allow mixing installs with removals.
 TEST_CASE("Pending transaction request builder rejects mixed installonly identity conflicts")
 {
   std::vector<PendingAction> actions = {
@@ -271,9 +246,7 @@ TEST_CASE("Pending transaction request builder rejects mixed installonly identit
   REQUIRE(request.remove.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that exact installonly installs cannot share an identity with ordinary install-side actions.
-// -----------------------------------------------------------------------------
+// Exact installonly installs must not share an identity with ordinary install-side actions, in either order.
 TEST_CASE("Pending transaction request builder rejects ordinary and installonly identity conflicts")
 {
   PendingAction exact_install {
@@ -302,9 +275,7 @@ TEST_CASE("Pending transaction request builder rejects ordinary and installonly 
   REQUIRE(request.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that installed-side actions may target multiple installed versions of a package.
-// -----------------------------------------------------------------------------
+// Removal and reinstall actions may target different installed versions of the same package.
 TEST_CASE("Pending transaction request builder accepts multiple installed-side actions")
 {
   std::vector<PendingAction> actions = {
@@ -322,9 +293,6 @@ TEST_CASE("Pending transaction request builder accepts multiple installed-side a
   REQUIRE(request.reinstall == std::vector<std::string> { "demo-2.0-1.x86_64" });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that request building keeps different architecture downgrade identities separate.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request builder accepts different architecture downgrades")
 {
   std::vector<PendingAction> actions = {
@@ -344,9 +312,6 @@ TEST_CASE("Pending transaction request builder accepts different architecture do
           });
 }
 
-// -----------------------------------------------------------------------------
-// Verify that ordinary non protected package requests pass UI validation.
-// -----------------------------------------------------------------------------
 TEST_CASE("Pending transaction request validation accepts non protected requests")
 {
   TransactionRequest request;
@@ -361,9 +326,7 @@ TEST_CASE("Pending transaction request validation accepts non protected requests
   REQUIRE(error.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Verify that selected installs and upgrades are not blocked before dnf5daemon resolves them.
-// -----------------------------------------------------------------------------
+// Leave install and upgrade validation to the daemon preview rather than rejecting these requests locally.
 TEST_CASE("Pending transaction request validation allows protected install and upgrade specs")
 {
   reset_backend_globals();
@@ -380,9 +343,7 @@ TEST_CASE("Pending transaction request validation allows protected install and u
   reset_backend_globals();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that direct destructive requests for the running app are still rejected.
-// -----------------------------------------------------------------------------
+// IMPORTANT: Reject direct downgrade, removal and reinstall of the package owning the running application.
 TEST_CASE("Pending transaction request validation rejects protected downgrade, remove and reinstall specs")
 {
   reset_backend_globals();
@@ -412,9 +373,7 @@ TEST_CASE("Pending transaction request validation rejects protected downgrade, r
   reset_backend_globals();
 }
 
-// -----------------------------------------------------------------------------
-// Verify that failed self-protection rediscovery does not weaken an established protection set.
-// -----------------------------------------------------------------------------
+// IMPORTANT: An empty rediscovery must not discard the previously established self-protection set.
 TEST_CASE("Pending transaction request validation keeps self protection after empty rediscovery")
 {
   reset_backend_globals();
