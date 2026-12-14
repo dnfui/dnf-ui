@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include <libdnf5/base/base.hpp>
 #include <libdnf5/transaction/transaction.hpp>
 #include <libdnf5/transaction/transaction_history.hpp>
 #include <libdnf5/transaction/transaction_item.hpp>

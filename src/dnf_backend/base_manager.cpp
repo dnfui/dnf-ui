@@ -5,6 +5,7 @@
 #include "i18n.hpp"
 #include "logging.hpp"
 
+#include <libdnf5/base/base.hpp>
 #include <libdnf5/common/exception.hpp>
 #include <libdnf5/conf/const.hpp>
 #include <libdnf5/repo/download_callbacks.hpp>

@@ -2,14 +2,18 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include <gio/gio.h>
-#include <libdnf5/base/base.hpp>
+namespace libdnf5 {
+class Base;
+}
 
 // Request repository file-list metadata before the Base loads enabled repositories.
 void base_manager_enable_filelists_metadata(libdnf5::Base &base);
