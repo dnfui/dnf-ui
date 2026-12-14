@@ -77,7 +77,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 
   if (query.empty()) {
     std::string message = dnfui_i18n_format(_("No details found for %s"), pkg_nevra.c_str());
-    return { "", "", {}, message, message };
+    return { "", "", {}, "", std::move(message) };
   }
 
   const bool use_installed_context = context == PackageDetailsContext::INSTALLED_CONTEXT;
@@ -236,17 +236,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     fields.push_back({ _("Source RPM"), source_rpm });
   }
 
-  std::ostringstream metadata;
-  for (const auto &field : fields) {
-    metadata << field.label << ": " << field.value << "\n";
-  }
-
-  std::string metadata_text = metadata.str();
-  std::string description_text = std::string(_("Description")) + ":\n" + display_description;
-  std::string full_text = std::string(_("Name")) + ": " + display_row.name + "\n" + metadata_text + "\n" +
-      _("Summary") + ":\n" + display_summary + "\n\n" + description_text;
-
-  return { display_row.name, display_summary, std::move(fields), display_description, full_text };
+  return { display_row.name, display_summary, std::move(fields), display_description, "" };
 }
 
 std::optional<std::vector<std::string>>

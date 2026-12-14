@@ -273,7 +273,7 @@ void
 package_details_view_show_info(PackageDetailsView &view, const PackageInfoPresentation &info)
 {
   if (info.name.empty()) {
-    package_details_view_show_info_message(view, info.full_text.c_str());
+    package_details_view_show_info_message(view, info.not_found_message.c_str());
     return;
   }
 

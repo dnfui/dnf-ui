@@ -389,12 +389,12 @@ TEST_CASE("Package details view presents package information and messages", "[gt
   CHECK(gtk_widget_get_first_child(GTK_WIDGET(view.details_grid)) == nullptr);
 
   PackageInfoPresentation empty_info;
-  empty_info.full_text = "No information available.";
+  empty_info.not_found_message = "No information available.";
   package_details_view_show_info(view, empty_info);
   CHECK_FALSE(gtk_widget_get_visible(view.description_header));
   CHECK_FALSE(gtk_widget_get_sensitive(GTK_WIDGET(view.copy_description_button)));
-  CHECK(description_text() == empty_info.full_text);
-  CHECK(std::string(gtk_label_get_text(view.details_message_label)) == empty_info.full_text);
+  CHECK(description_text() == empty_info.not_found_message);
+  CHECK(std::string(gtk_label_get_text(view.details_message_label)) == empty_info.not_found_message);
   CHECK(gtk_widget_get_visible(GTK_WIDGET(view.details_message_label)));
   CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(view.details_grid)));
   CHECK(gtk_widget_get_visible(view.details_status_box));

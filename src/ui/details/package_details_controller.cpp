@@ -290,7 +290,7 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
     td->info = dnf_backend_get_package_info_presentation(
         td->details_query_nevra, td->details_context, upgrade_row_override, td->upgrade_download_size);
     DNFUI_TRACE(
-        "Package info details loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->info.full_text.size());
+        "Package info details loaded nevra=%s fields=%zu", td->details_query_nevra.c_str(), td->info.fields.size());
 
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return_package_details_task_cancelled(task);

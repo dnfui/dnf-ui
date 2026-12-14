@@ -328,11 +328,19 @@ run_details(int argc, char *argv[])
   PackageInfoPresentation info =
       dnf_backend_get_package_info_presentation(argv[2], PackageDetailsContext::SELECTED_VERSION);
   if (info.name.empty()) {
-    std::cerr << info.full_text << '\n';
+    std::cerr << info.not_found_message << '\n';
     return 1;
   }
 
-  std::cout << info.full_text << '\n';
+  std::cout << _("Name") << ": " << info.name << '\n';
+  for (const auto &field : info.fields) {
+    std::cout << field.label << ": " << field.value << '\n';
+  }
+  std::cout << '\n'
+            << _("Summary") << ":\n"
+            << info.summary << "\n\n"
+            << _("Description") << ":\n"
+            << info.description << '\n';
   return 0;
 }
 

@@ -81,13 +81,28 @@ find_parallel_installed_versions(PackageRow &older_out, PackageRow &newer_out)
   return false;
 }
 
+std::optional<std::string>
+info_field_value(const PackageInfoPresentation &info, const std::string &label)
+{
+  for (const auto &field : info.fields) {
+    if (field.label == label) {
+      return field.value;
+    }
+  }
+
+  return std::nullopt;
+}
+
 } // namespace
 
 TEST_CASE("Invalid NEVRA returns friendly message")
 {
   auto info = dnf_backend_get_package_info_presentation("invalid-0-0.x86_64", PackageDetailsContext::INSTALLED_CONTEXT);
 
-  REQUIRE(info.full_text.find("No details found") != std::string::npos);
+  REQUIRE(info.not_found_message == "No details found for invalid-0-0.x86_64");
+  REQUIRE(info.name.empty());
+  REQUIRE(info.summary.empty());
+  REQUIRE(info.description.empty());
   REQUIRE(info.fields.empty());
 }
 
@@ -101,6 +116,8 @@ TEST_CASE("Package info formatting contains expected fields")
   // Read the original repository and installation time directly from the rpmdb for comparison.
   std::string installed_from_repo;
   std::string installed_on;
+  std::string summary;
+  std::string description;
   {
     auto read = BaseManager::instance().acquire_read();
     libdnf5::rpm::PackageQuery installed(read.base);
@@ -109,6 +126,8 @@ TEST_CASE("Package info formatting contains expected fields")
     REQUIRE(!installed.empty());
     const auto package = *installed.begin();
     installed_from_repo = package.get_from_repo_id();
+    summary = package.get_summary();
+    description = package.get_description();
     if (const auto timestamp = package.get_install_time(); timestamp > 0) {
       GDateTime *date = g_date_time_new_from_unix_local(static_cast<gint64>(timestamp));
       REQUIRE(date != nullptr);
@@ -121,34 +140,26 @@ TEST_CASE("Package info formatting contains expected fields")
 
   auto presentation =
       dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT);
-  const auto &info = presentation.full_text;
-
-  REQUIRE(info.find("Name: ") != std::string::npos);
-  REQUIRE(info.find("Package ID: ") != std::string::npos);
-  REQUIRE(info.find("Version: ") != std::string::npos);
-  REQUIRE(info.find("Release: ") != std::string::npos);
-  REQUIRE(info.find("Arch: ") != std::string::npos);
-  REQUIRE(info.find("Installed From: " + installed_from_repo + "\n") != std::string::npos);
-  REQUIRE(info.find("Install Size: ") != std::string::npos);
-  REQUIRE(info.find("Install Reason: ") != std::string::npos);
-  if (installed_on.empty()) {
-    REQUIRE(info.find("Installed On: ") == std::string::npos);
-  } else {
-    REQUIRE(info.find("Installed On: " + installed_on + "\n") != std::string::npos);
-  }
-  REQUIRE(info.find("Summary:") != std::string::npos);
-  REQUIRE(info.find("Description:") != std::string::npos);
-
   REQUIRE(presentation.name == results.front().name);
+  REQUIRE(presentation.summary == summary);
+  REQUIRE(presentation.description == description);
+  REQUIRE(presentation.not_found_message.empty());
   REQUIRE_FALSE(presentation.fields.empty());
   REQUIRE(presentation.fields.front().label == "Package ID");
   REQUIRE(presentation.fields.front().value == results.front().nevra);
-  // The structured fields and full text must agree, with the description stored separately.
-  for (const auto &field : presentation.fields) {
-    REQUIRE(field.label != "Description");
-    REQUIRE(info.find(field.label + ": " + field.value + "\n") != std::string::npos);
+  REQUIRE(info_field_value(presentation, "Version") == results.front().version);
+  REQUIRE(info_field_value(presentation, "Release") == results.front().release);
+  REQUIRE(info_field_value(presentation, "Arch") == results.front().arch);
+  REQUIRE(info_field_value(presentation, "Repo") == results.front().repo);
+  REQUIRE(info_field_value(presentation, "Installed From") == installed_from_repo);
+  REQUIRE(info_field_value(presentation, "Install Size").has_value());
+  REQUIRE(info_field_value(presentation, "Install Reason").has_value());
+  if (installed_on.empty()) {
+    REQUIRE_FALSE(info_field_value(presentation, "Installed On").has_value());
+  } else {
+    REQUIRE(info_field_value(presentation, "Installed On") == installed_on);
   }
-  REQUIRE(presentation.full_text.find("Description:\n" + presentation.description) != std::string::npos);
+  REQUIRE_FALSE(info_field_value(presentation, "Description").has_value());
 }
 
 // The supplied upgrade target must take precedence over locally discovered repository candidates.
@@ -167,25 +178,20 @@ TEST_CASE("Package info formatting can use explicit upgrade details")
   daemon_target.repo = "daemon-test";
 
   auto info = dnf_backend_get_package_info_presentation(
-                  installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target)
-                  .full_text;
+      installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target);
 
-  REQUIRE(info.find("Package ID: " + installed_row.nevra) != std::string::npos);
-  REQUIRE(info.find("Installed Version: " + installed_row.display_version()) != std::string::npos);
-  REQUIRE(info.find("Upgradable Version: " + daemon_target.display_version()) != std::string::npos);
+  REQUIRE(info_field_value(info, "Package ID") == installed_row.nevra);
+  REQUIRE(info_field_value(info, "Installed Version") == installed_row.display_version());
+  REQUIRE(info_field_value(info, "Upgradable Version") == daemon_target.display_version());
   // Do not display a download size from another version when the exact target metadata is missing.
-  REQUIRE(info.find("Download Size: ") == std::string::npos);
+  REQUIRE_FALSE(info_field_value(info, "Download Size").has_value());
 
   const auto with_size = dnf_backend_get_package_info_presentation(
       installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target, 3200000);
   char *download_size = g_format_size(3200000);
-  const std::string expected_size = std::string("Download Size: ") + download_size + "\n";
+  const std::string expected_size = download_size;
   g_free(download_size);
-  std::string metadata;
-  for (const auto &field : with_size.fields) {
-    metadata += field.label + ": " + field.value + "\n";
-  }
-  REQUIRE(metadata.find(expected_size) != std::string::npos);
+  REQUIRE(info_field_value(with_size, "Download Size") == expected_size);
 }
 
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include RPM metadata and download size")
@@ -196,10 +202,8 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include R
 
   const auto info =
       dnf_backend_get_package_info_presentation(results.front().nevra, PackageDetailsContext::SELECTED_VERSION);
-  std::string metadata;
   bool found_website = false;
   for (const auto &field : info.fields) {
-    metadata += field.label + ": " + field.value + "\n";
     if (field.label == "Project Website") {
       REQUIRE(field.is_website);
       REQUIRE(field.value == "https://example.invalid/");
@@ -209,12 +213,11 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include R
     }
   }
   REQUIRE(found_website);
-  REQUIRE(metadata.find("Download Size: 1 byte\n") != std::string::npos);
-  REQUIRE(metadata.find("Project Website: https://example.invalid/\n") != std::string::npos);
-  REQUIRE(metadata.find("License: MIT\n") != std::string::npos);
-  REQUIRE(metadata.find("Source RPM: dnfui-filelists-fixture-1-1.src.rpm\n") != std::string::npos);
-  REQUIRE(metadata.find("Installed On: ") == std::string::npos);
-  REQUIRE(info.full_text.find(metadata) != std::string::npos);
+  REQUIRE(info_field_value(info, "Download Size") == "1 byte");
+  REQUIRE(info_field_value(info, "License") == "MIT");
+  REQUIRE(info_field_value(info, "Source RPM") == "dnfui-filelists-fixture-1-1.src.rpm");
+  REQUIRE_FALSE(info_field_value(info, "Installed On").has_value());
+  REQUIRE(info.not_found_message.empty());
 }
 
 // Selected-version mode must show the selected update rather than substitute the installed version.
@@ -229,11 +232,10 @@ TEST_CASE("Package info selected-version mode uses selected package metadata")
     return;
   }
 
-  auto info =
-      dnf_backend_get_package_info_presentation(update_row.nevra, PackageDetailsContext::SELECTED_VERSION).full_text;
+  auto info = dnf_backend_get_package_info_presentation(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);
 
-  REQUIRE(info.find("Package ID: " + update_row.nevra) != std::string::npos);
-  REQUIRE(info.find("Package ID: " + installed_row.nevra) == std::string::npos);
+  REQUIRE(info_field_value(info, "Package ID") == update_row.nevra);
+  REQUIRE(info_field_value(info, "Package ID") != installed_row.nevra);
 }
 
 // Selecting an older parallel installed version must not show the newest installed version or its update.
@@ -248,12 +250,11 @@ TEST_CASE("Package info installed context keeps exact installed version")
     return;
   }
 
-  auto info =
-      dnf_backend_get_package_info_presentation(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT).full_text;
+  auto info = dnf_backend_get_package_info_presentation(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
 
-  REQUIRE(info.find("Package ID: " + older_row.nevra) != std::string::npos);
-  REQUIRE(info.find("Package ID: " + newer_row.nevra) == std::string::npos);
-  REQUIRE(info.find("Upgradable Version: ") == std::string::npos);
+  REQUIRE(info_field_value(info, "Package ID") == older_row.nevra);
+  REQUIRE(info_field_value(info, "Package ID") != newer_row.nevra);
+  REQUIRE_FALSE(info_field_value(info, "Upgradable Version").has_value());
 }
 
 TEST_CASE("Dependency info contains expected section headers")

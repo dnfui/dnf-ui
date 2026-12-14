@@ -1,6 +1,7 @@
 packaging/io.github.dnfui.dnfui.desktop.in
 packaging/io.github.dnfui.dnfui.metainfo.xml.in
 src/app.cpp
+src/cli/backend_cli.cpp
 src/config.cpp
 src/dnf5daemon_client/transaction_service_client.cpp
 src/dnf5daemon_client/transaction_service_client_dbus.cpp

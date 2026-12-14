@@ -371,7 +371,8 @@ struct PackageInfoPresentation {
   std::string summary;
   std::vector<PackageInfoField> fields;
   std::string description;
-  std::string full_text;
+  // Set when no matching package was found.
+  std::string not_found_message;
 };
 
 // In installed context, describe the installed package first and show newer candidate details separately.

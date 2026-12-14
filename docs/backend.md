@@ -246,6 +246,8 @@ It provides:
 - changelog
 
 These helpers perform read-only libdnf5 queries and do not mutate the installed snapshot.
+Package information contains the description and labeled metadata fields rather than a complete text report.
+The backend CLI formats its own text output from those fields.
 The file list query returns individual paths without formatting them as text.
 The UI distinguishes an unavailable file list from an installed package with no recorded files.
 The shared Base does not request optional changelog metadata.
