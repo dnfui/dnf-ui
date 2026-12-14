@@ -125,6 +125,48 @@ TEST_CASE("Description search returns superset of name-only search")
   }
 }
 
+TEST_CASE("Installed search collects matches without filtering the full snapshot")
+{
+  reset_backend_globals();
+  auto read = BaseManager::instance().acquire_read();
+  const DnfBackendSearchOptions options = backend_search_options(false, true);
+  auto all = dnf_backend_internal::collect_installed_rows(read.base, nullptr, options);
+  REQUIRE_FALSE(all.rows.empty());
+
+  const std::string pattern = all.rows.front().name;
+  auto expected = dnf_backend_internal::collect_installed_rows(read.base, nullptr, options, &pattern);
+  REQUIRE_FALSE(expected.rows.empty());
+
+  dnf_backend_internal::InstalledQueryResult snapshot;
+  auto filtered =
+      dnf_backend_internal::collect_installed_rows(read.base, nullptr, options, &pattern, nullptr, &snapshot);
+
+  REQUIRE(filtered.nevras == expected.nevras);
+  REQUIRE(snapshot.nevras == all.nevras);
+  REQUIRE(filtered.rows.size() == expected.rows.size());
+  REQUIRE(snapshot.rows.size() == all.rows.size());
+  REQUIRE(filtered.rows_by_name_arch.size() == expected.rows_by_name_arch.size());
+  REQUIRE(snapshot.rows_by_name_arch.size() == all.rows_by_name_arch.size());
+  for (const auto &[key, row] : expected.rows_by_name_arch) {
+    REQUIRE(filtered.rows_by_name_arch.at(key).nevra == row.nevra);
+  }
+  for (const auto &[key, row] : all.rows_by_name_arch) {
+    REQUIRE(snapshot.rows_by_name_arch.at(key).nevra == row.nevra);
+  }
+
+  GCancellable *cancellable = g_cancellable_new();
+  g_cancellable_cancel(cancellable);
+  filtered =
+      dnf_backend_internal::collect_installed_rows(read.base, cancellable, options, &pattern, nullptr, &snapshot);
+  g_object_unref(cancellable);
+  REQUIRE(filtered.rows.empty());
+  REQUIRE(filtered.nevras.empty());
+  REQUIRE(filtered.rows_by_name_arch.empty());
+  REQUIRE(snapshot.rows.empty());
+  REQUIRE(snapshot.nevras.empty());
+  REQUIRE(snapshot.rows_by_name_arch.empty());
+}
+
 TEST_CASE("Cancelled search returns no results")
 {
   reset_backend_globals();

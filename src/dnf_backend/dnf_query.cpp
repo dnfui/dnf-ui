@@ -414,14 +414,27 @@ collect_repo_nevras_for_package_names(libdnf5::Base &base,
   return repo_nevras;
 }
 
+static void
+add_installed_row(InstalledQueryResult &result, PackageRow row)
+{
+  // Keep every installed NEVRA, but only the newest installed row per name and architecture for comparisons.
+  result.nevras.insert(row.nevra);
+  remember_newest_row(result.rows_by_name_arch, row);
+  result.rows.push_back(std::move(row));
+}
+
 InstalledQueryResult
 collect_installed_rows(libdnf5::Base &base,
                        GCancellable *cancellable,
                        const DnfBackendSearchOptions &search_options,
                        const std::string *pattern,
-                       const std::set<std::string> *matching_nevras)
+                       const std::set<std::string> *matching_nevras,
+                       InstalledQueryResult *full_snapshot)
 {
   InstalledQueryResult result;
+  if (full_snapshot) {
+    *full_snapshot = {};
+  }
   const std::string pattern_lower = pattern ? utf8_casefold_copy(*pattern) : "";
   const std::set<std::string> installonly_nevras = collect_installonly_nevras(base, cancellable);
   if (package_query_cancelled(cancellable)) {
@@ -433,21 +446,26 @@ collect_installed_rows(libdnf5::Base &base,
 
   for (auto pkg : query) {
     if (package_query_cancelled(cancellable)) {
-      result.rows.clear();
-      result.nevras.clear();
-      result.rows_by_name_arch.clear();
-      return result;
+      if (full_snapshot) {
+        *full_snapshot = {};
+      }
+      return {};
     }
 
-    if (pattern && !package_matches_search(pkg, pattern_lower, search_options, matching_nevras)) {
+    const bool matches = !pattern || package_matches_search(pkg, pattern_lower, search_options, matching_nevras);
+    if (!matches && !full_snapshot) {
       continue;
     }
 
     PackageRow row = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
-    // Keep every installed NEVRA, but only the newest installed row per name and architecture for comparisons.
-    result.nevras.insert(row.nevra);
-    remember_newest_row(result.rows_by_name_arch, row);
-    result.rows.push_back(row);
+    if (full_snapshot) {
+      if (matches) {
+        add_installed_row(result, row);
+      }
+      add_installed_row(*full_snapshot, std::move(row));
+    } else {
+      add_installed_row(result, std::move(row));
+    }
   }
 
   return result;
@@ -659,9 +677,20 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
       libdnf5::Base &base = filelists_read ? *filelists_read->base : normal_read->base;
       repo_state = filelists_read ? filelists_read->repo_state : normal_read->repo_state;
       const bool repo_metadata_available = repo_state != BaseRepoState::INSTALLED_ONLY;
+      std::set<std::string> found_nevras;
+      if (search_options.mode != DnfBackendSearchMode::PACKAGES) {
+        found_nevras = collect_matching_nevras(base, pattern, cancellable, search_options.mode);
+      }
+      if (package_query_cancelled(cancellable)) {
+        return {};
+      }
+      const std::set<std::string> *matching_nevras =
+          search_options.mode != DnfBackendSearchMode::PACKAGES ? &found_nevras : nullptr;
+
       // Package status, action buttons and pending actions need the full installed snapshot, not search matches.
-      const DnfBackendSearchOptions snapshot_search_options {};
-      installed_snapshot = collect_installed_rows(base, cancellable, snapshot_search_options);
+      // Include matching installed packages even when no repository candidate matches the search.
+      InstalledQueryResult filtered_installed =
+          collect_installed_rows(base, cancellable, search_options, &pattern, matching_nevras, &installed_snapshot);
       if (package_query_cancelled(cancellable)) {
         return {};
       }
@@ -672,31 +701,15 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
         return {};
       }
       annotate_installed_result_with_exact_available_nevras(installed_snapshot, available_nevras);
+      annotate_installed_result_with_exact_available_nevras(filtered_installed, available_nevras);
 
       protected_names = collect_self_protected_package_names(base);
-      std::set<std::string> found_nevras;
-      if (search_options.mode != DnfBackendSearchMode::PACKAGES) {
-        found_nevras = collect_matching_nevras(base, pattern, cancellable, search_options.mode);
-      }
-      if (package_query_cancelled(cancellable)) {
-        return {};
-      }
-      const std::set<std::string> *matching_nevras =
-          search_options.mode != DnfBackendSearchMode::PACKAGES ? &found_nevras : nullptr;
       if (search_options.latest_only) {
         auto available_rows =
             collect_available_rows_by_name_arch(base, cancellable, search_options, &pattern, matching_nevras);
         if (package_query_cancelled(cancellable)) {
           return {};
         }
-
-        // Include matching installed packages even when no repository candidate matches the search.
-        InstalledQueryResult filtered_installed =
-            collect_installed_rows(base, cancellable, search_options, &pattern, matching_nevras);
-        if (package_query_cancelled(cancellable)) {
-          return {};
-        }
-        annotate_installed_result_with_exact_available_nevras(filtered_installed, available_nevras);
 
         rows = visible_rows_from_maps(
             std::move(available_rows), filtered_installed.rows_by_name_arch, repo_metadata_available);
@@ -706,13 +719,6 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
         if (package_query_cancelled(cancellable)) {
           return {};
         }
-
-        InstalledQueryResult filtered_installed =
-            collect_installed_rows(base, cancellable, search_options, &pattern, matching_nevras);
-        if (package_query_cancelled(cancellable)) {
-          return {};
-        }
-        annotate_installed_result_with_exact_available_nevras(filtered_installed, available_nevras);
 
         rows = visible_rows_from_available_view(std::move(available_rows), filtered_installed, repo_metadata_available);
       }

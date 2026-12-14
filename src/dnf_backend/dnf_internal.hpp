@@ -63,11 +63,13 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
                                     const std::string *pattern = nullptr,
                                     const std::set<std::string> *matching_nevras = nullptr);
 // Collect installed rows and both lookup tables together, applying the search filter when supplied.
+// When requested, also collect the complete installed snapshot during the same scan.
 InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             GCancellable *cancellable,
                                             const DnfBackendSearchOptions &search_options,
                                             const std::string *pattern = nullptr,
-                                            const std::set<std::string> *matching_nevras = nullptr);
+                                            const std::set<std::string> *matching_nevras = nullptr,
+                                            InstalledQueryResult *full_snapshot = nullptr);
 
 // Update reinstall availability in both collections without changing the newest installed version lookup.
 void annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
