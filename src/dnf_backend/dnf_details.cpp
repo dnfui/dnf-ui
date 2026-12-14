@@ -249,17 +249,10 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   return { display_row.name, display_summary, std::move(fields), display_description, full_text };
 }
 
-std::string
-dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
-                                        PackageDetailsContext context,
-                                        size_t max_files_for_display,
-                                        std::optional<std::vector<std::string>> *file_paths)
+std::optional<std::vector<std::string>>
+dnf_backend_get_installed_package_files(const std::string &pkg_nevra, PackageDetailsContext context)
 {
-  if (file_paths) {
-    *file_paths = std::nullopt;
-  }
-
-  DNFUI_TRACE("Backend file list start nevra=%s max_display=%zu", pkg_nevra.c_str(), max_files_for_display);
+  DNFUI_TRACE("Backend file list start nevra=%s", pkg_nevra.c_str());
   auto read = BaseManager::instance().acquire_read();
   libdnf5::Base &base = read.base;
   libdnf5::rpm::PackageQuery query(base);
@@ -267,7 +260,7 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
   query.filter_nevra(pkg_nevra);
   if (query.empty()) {
     DNFUI_TRACE("Backend file list package not found nevra=%s", pkg_nevra.c_str());
-    return _("File list available only for installed packages.");
+    return std::nullopt;
   }
 
   std::string installed_nevra;
@@ -309,7 +302,7 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
 
   if (installed_nevra.empty()) {
     DNFUI_TRACE("Backend file list not installed nevra=%s", pkg_nevra.c_str());
-    return _("File list available only for installed packages.");
+    return std::nullopt;
   }
 
   libdnf5::rpm::PackageQuery installed_files_query(base);
@@ -320,52 +313,15 @@ dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
     DNFUI_TRACE("Backend file list installed package not found nevra=%s installed_nevra=%s",
                 pkg_nevra.c_str(),
                 installed_nevra.c_str());
-    return _("File list available only for installed packages.");
+    return std::nullopt;
   }
 
   installed_files_query.filter_latest_evr();
   auto pkg = *installed_files_query.begin();
   std::vector<std::string> paths = pkg.get_files();
 
-  std::ostringstream files;
-  size_t file_count = 0;
-  size_t displayed_count = 0;
-  // Limit formatted text when requested to avoid excessive clipboard transfers.
-  const bool should_truncate = max_files_for_display > 0;
-
-  for (const auto &f : paths) {
-    ++file_count;
-    if (!should_truncate || displayed_count < max_files_for_display) {
-      files << f << "\n";
-      ++displayed_count;
-    }
-  }
-
-  // The individual paths remain complete even when the formatted text is truncated.
-  if (file_paths) {
-    *file_paths = std::move(paths);
-  }
-
-  std::string result = files.str();
-  if (result.empty()) {
-    result = _("No files recorded for this installed package.");
-  } else if (should_truncate && file_count > max_files_for_display) {
-    const size_t hidden_count = file_count - displayed_count;
-    files << "\n"
-          << dnfui_i18n_format_count(
-                 hidden_count, "--- %zu more file not shown ---", "--- %zu more files not shown ---")
-          << "\n"
-          << _("--- Use the package manager CLI for complete list ---") << "\n";
-    result = files.str();
-  }
-
-  DNFUI_TRACE("Backend file list done nevra=%s total=%zu displayed=%zu bytes=%zu",
-              pkg_nevra.c_str(),
-              file_count,
-              displayed_count,
-              result.size());
-
-  return result;
+  DNFUI_TRACE("Backend file list done nevra=%s total=%zu", pkg_nevra.c_str(), paths.size());
+  return paths;
 }
 
 std::string

@@ -384,12 +384,10 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           unsigned long long upgrade_download_size_override = 0);
 // Prefer the exact installed NEVRA. In installed context, fall back to the newest installed version
 // of the same name and architecture.
-// Limit the formatted list to max_files_for_display entries and include a notice if truncated. Zero means no limit.
-// Optional paths contain the full list when available, or nullopt when no installed file list is available.
-std::string dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
-                                                    PackageDetailsContext context,
-                                                    size_t max_files_for_display = 1500,
-                                                    std::optional<std::vector<std::string>> *file_paths = nullptr);
+// Return every recorded path, or nullopt when no installed file list is available.
+// An empty vector means an installed package has no recorded files.
+std::optional<std::vector<std::string>> dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
+                                                                                PackageDetailsContext context);
 // Zero-based Unicode character offsets into the formatted text, with end exclusive.
 struct PackageRequirementLink {
   int start = 0;

@@ -342,54 +342,36 @@ TEST_CASE("Dependency info uses installed package for update rows")
   REQUIRE(upgrade_deps.find("(installed packages only)") == std::string::npos);
 }
 
-TEST_CASE("File list query is safe and returns valid state")
+TEST_CASE_METHOD(ProviderRepositoryFixture, "File list is unavailable for missing and uninstalled packages")
 {
-  reset_backend_globals();
+  REQUIRE_FALSE(dnf_backend_get_installed_package_files("invalid-0-0.x86_64", PackageDetailsContext::INSTALLED_CONTEXT)
+                    .has_value());
 
-  auto results = dnf_backend_search_package_rows_interruptible("bash", backend_search_options(false, false), nullptr);
-  REQUIRE(!results.empty());
-
-  std::optional<std::vector<std::string>> file_paths;
-  auto files = dnf_backend_get_installed_package_files(
-      results.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT, 0, &file_paths);
-
-  // A missing file list differs from a valid installed package with no recorded files.
-  bool is_not_installed_msg = files.find("File list available only for installed packages.") != std::string::npos;
-  REQUIRE(file_paths.has_value() != is_not_installed_msg);
-
-  bool has_content = !files.empty();
-  if (!is_not_installed_msg) {
-    REQUIRE(has_content);
-  }
+  auto rows = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, false), nullptr);
+  REQUIRE_FALSE(rows.empty());
+  REQUIRE_FALSE(
+      dnf_backend_get_installed_package_files(rows.front().nevra, PackageDetailsContext::SELECTED_VERSION).has_value());
 }
 
-TEST_CASE("Installed file list provides individual paths")
+TEST_CASE("Installed file list provides all individual paths")
 {
   reset_backend_globals();
 
   auto installed_rows = dnf_backend_get_installed_package_rows_interruptible(nullptr);
   REQUIRE(!installed_rows.empty());
 
-  std::optional<std::vector<std::string>> file_paths;
-  std::string files = dnf_backend_get_installed_package_files(
-      installed_rows.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT, 0, &file_paths);
+  auto file_paths =
+      dnf_backend_get_installed_package_files(installed_rows.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT);
   REQUIRE(file_paths.has_value());
 
-  if (file_paths->empty()) {
-    REQUIRE(files == "No files recorded for this installed package.");
-    return;
-  }
-
+  auto read = BaseManager::instance().acquire_read();
+  libdnf5::rpm::PackageQuery installed(read.base);
+  installed.filter_installed();
+  installed.filter_nevra(installed_rows.front().nevra);
+  REQUIRE_FALSE(installed.empty());
   // Compare whole paths so embedded newlines in filenames are not mistaken for path separators.
-  size_t offset = 0;
-  for (const std::string &path : *file_paths) {
-    REQUIRE(files.compare(offset, path.size(), path) == 0);
-    offset += path.size();
-    REQUIRE(offset < files.size());
-    REQUIRE(files[offset] == '\n');
-    ++offset;
-  }
-  REQUIRE(offset == files.size());
+  REQUIRE(*file_paths == (*installed.begin()).get_files());
 }
 
 TEST_CASE("File list query uses installed package for update rows")
@@ -404,11 +386,12 @@ TEST_CASE("File list query uses installed package for update rows")
   }
 
   auto installed_files =
-      dnf_backend_get_installed_package_files(installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, 1500);
+      dnf_backend_get_installed_package_files(installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
   auto upgrade_files =
-      dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, 1500);
+      dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
 
-  REQUIRE(upgrade_files.find("File list available only for installed packages.") == std::string::npos);
+  REQUIRE(installed_files.has_value());
+  REQUIRE(upgrade_files.has_value());
   REQUIRE(upgrade_files == installed_files);
 }
 
@@ -424,7 +407,7 @@ TEST_CASE("File list selected-version mode requires exact installed package")
     return;
   }
 
-  auto files = dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::SELECTED_VERSION, 1500);
+  auto files = dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);
 
-  REQUIRE(files.find("File list available only for installed packages.") != std::string::npos);
+  REQUIRE_FALSE(files.has_value());
 }

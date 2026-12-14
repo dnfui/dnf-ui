@@ -246,6 +246,8 @@ It provides:
 - changelog
 
 These helpers perform read-only libdnf5 queries and do not mutate the installed snapshot.
+The file list query returns individual paths without formatting them as text.
+The UI distinguishes an unavailable file list from an installed package with no recorded files.
 The shared Base does not request optional changelog metadata.
 Installed changelogs come from local rpmdb metadata.
 Available changelogs use a temporary Base with repository `other` metadata, after releasing the shared Base read lock.

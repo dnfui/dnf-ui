@@ -362,10 +362,10 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
     switch (td->page) {
     case DeferredDetailsPage::FILES:
       DNFUI_TRACE("Package file list load start nevra=%s", td->details_query_nevra.c_str());
-      // Load every path because the Files tab copies individual paths rather than the whole list at once.
-      td->text =
-          dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context, 0, &td->file_paths);
-      DNFUI_TRACE("Package file list loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
+      td->file_paths = dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context);
+      DNFUI_TRACE("Package file list loaded nevra=%s paths=%zu",
+                  td->details_query_nevra.c_str(),
+                  td->file_paths ? td->file_paths->size() : size_t { 0 });
       break;
     case DeferredDetailsPage::DEPENDENCIES:
       DNFUI_TRACE("Package dependencies load start nevra=%s", td->details_query_nevra.c_str());
@@ -435,8 +435,14 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   *ui.loaded_nevra = td->details_query_nevra;
   const char *text = td->text.c_str();
-  if (td->page == DeferredDetailsPage::FILES && td->file_paths) {
-    package_details_view_show_files(widgets->results.details, *td->file_paths, text);
+  if (td->page == DeferredDetailsPage::FILES) {
+    if (td->file_paths) {
+      package_details_view_show_files(
+          widgets->results.details, *td->file_paths, _("No files recorded for this installed package."));
+    } else {
+      package_details_view_show_files_message(widgets->results.details,
+                                              _("File list available only for installed packages."));
+    }
   } else if (td->page == DeferredDetailsPage::DEPENDENCIES) {
     package_details_view_show_dependencies(widgets->results.details, text, td->requirement_links, td->heading_offsets);
   } else {
