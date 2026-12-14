@@ -12,9 +12,8 @@ The header exposes plain values such as `PackageRow`, search options, installed 
 GTK code uses this API for queries, details, installed-state checks, RPM version comparisons and table sorting.
 It must not depend on libdnf5 types.
 
-`BaseManager` also provides lifecycle operations to controllers, such as checking the generation,
-rebuilding or freeing the Base.
-Package queries and RPM rules still belong in the backend API.
+The same API provides lifecycle operations for loading metadata, checking the generation, rebuilding or freeing the Base.
+`BaseManager` and its read guards are internal to the backend.
 
 ## BaseManager
 

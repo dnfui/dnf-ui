@@ -577,9 +577,29 @@ BaseManager::instance()
 }
 
 BaseRepoState
-BaseManager::load_metadata(GCancellable *cancellable)
+dnf_backend_load_metadata(GCancellable *cancellable)
 {
-  return acquire_read(cancellable).repo_state;
+  return BaseManager::instance().acquire_read(cancellable).repo_state;
+}
+
+uint64_t
+dnf_backend_current_generation()
+{
+  return BaseManager::instance().current_generation();
+}
+
+BaseRepoState
+dnf_backend_rebuild_metadata(BaseRefreshMode refresh_mode,
+                             GCancellable *cancellable,
+                             BaseProgressCallback progress_callback)
+{
+  return BaseManager::instance().rebuild(refresh_mode, cancellable, std::move(progress_callback));
+}
+
+void
+dnf_backend_drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
+{
+  BaseManager::instance().drop_cached_base(cancellable, trim_when_empty);
 }
 
 BaseRepoState

@@ -5,7 +5,7 @@
 // Task data owns the results until they are moved into the table or discarded.
 #include "ui/package_query/package_query_controller_internal.hpp"
 
-#include "dnf_backend/base_manager.hpp"
+#include "dnf_backend/dnf_backend.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"
 #include "ui/package_query/package_query_cache.hpp"
@@ -138,7 +138,7 @@ struct QueryBackendBaseDropGuard {
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return;
     }
-    BaseManager::instance().drop_cached_base();
+    dnf_backend_drop_cached_base();
   }
 
   private:
@@ -163,7 +163,7 @@ package_query_drop_cached_base_async(GCancellable *cancellable, bool trim_when_e
   g_task_set_task_data(task, GINT_TO_POINTER(trim_when_empty), nullptr);
   g_task_run_in_thread(task, [](GTask *task, gpointer, gpointer task_data, GCancellable *cancellable) {
     const bool trim_when_empty = GPOINTER_TO_INT(task_data) != 0;
-    BaseManager::instance().drop_cached_base(cancellable, trim_when_empty);
+    dnf_backend_drop_cached_base(cancellable, trim_when_empty);
     g_task_return_boolean(task, TRUE);
   });
   g_object_unref(task);
@@ -205,7 +205,7 @@ on_list_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  if (td && td->generation != BaseManager::instance().current_generation()) {
+  if (td && td->generation != dnf_backend_current_generation()) {
     package_query_finish_generation_rejected_request(widgets, td->request_id, request_kind);
     return;
   }
@@ -267,7 +267,7 @@ on_list_packages_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  if (td && td->generation != BaseManager::instance().current_generation()) {
+  if (td && td->generation != dnf_backend_current_generation()) {
     package_query_finish_generation_rejected_request(widgets, td->request_id, PackageListRequestKind::LIST_PACKAGES);
     return;
   }
@@ -417,7 +417,7 @@ on_list_upgradeable_task_finished(GObject *, GAsyncResult *res, gpointer user_da
   GError *error = nullptr;
   const bool loaded = g_task_propagate_boolean(task, &error);
 
-  if (td && td->generation != BaseManager::instance().current_generation()) {
+  if (td && td->generation != dnf_backend_current_generation()) {
     if (loaded) {
       DaemonUpgradeState::instance().abandon_refresh(td->refresh_owner.id());
       td->refresh_owner.close();
@@ -534,7 +534,7 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  if (td && td->generation != BaseManager::instance().current_generation()) {
+  if (td && td->generation != dnf_backend_current_generation()) {
     package_query_finish_generation_rejected_request(widgets, td->request_id, PackageListRequestKind::SEARCH);
     return;
   }
@@ -615,7 +615,7 @@ on_list_pending_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
     return;
   }
 
-  if (td->generation != BaseManager::instance().current_generation()) {
+  if (td->generation != dnf_backend_current_generation()) {
     package_query_finish_generation_rejected_request(widgets, td->request_id, kind);
     return;
   }
@@ -659,7 +659,7 @@ start_package_list_worker(MainWindowUiState *widgets,
   GCancellable *c = widgets_make_task_cancellable_for(GTK_WIDGET(widgets->query.entry));
   PackageListTaskData *td = new PackageListTaskData;
   td->request_id = widgets->query_state.next_package_list_request_id++;
-  td->generation = BaseManager::instance().current_generation();
+  td->generation = dnf_backend_current_generation();
   td->started_at_us = g_get_monotonic_time();
   td->options = options;
   td->unneeded_only = kind == PackageListRequestKind::LIST_UNNEEDED;
@@ -734,7 +734,7 @@ package_query_start_list_pending_task(MainWindowUiState *widgets)
     td->nevras.push_back(action.nevra);
   }
   td->request_id = widgets->query_state.next_package_list_request_id++;
-  td->generation = BaseManager::instance().current_generation();
+  td->generation = dnf_backend_current_generation();
   td->started_at_us = g_get_monotonic_time();
 
   ui_helpers_set_status(widgets->query.status_label, _("Loading pending packages..."), "blue");

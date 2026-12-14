@@ -4,7 +4,6 @@
 // Worker threads and their completion callbacks live in package_query_tasks.cpp.
 #include "ui/package_query/package_query_controller.hpp"
 
-#include "dnf_backend/base_manager.hpp"
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
 #include "ui/details/package_details_state.hpp"
@@ -52,7 +51,7 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
 
   const bool use_cache = package_query_cache_should_use(search_options);
   const std::string key = use_cache ? package_query_cache_key_for(term, search_options) : "";
-  const uint64_t generation = BaseManager::instance().current_generation();
+  const uint64_t generation = dnf_backend_current_generation();
   const uint64_t cache_epoch = package_query_cache_current_epoch();
   const gint64 started_at_us = g_get_monotonic_time();
   std::vector<PackageRow> cached_packages;

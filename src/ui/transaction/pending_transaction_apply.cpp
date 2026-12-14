@@ -6,7 +6,6 @@
 #include "ui/window/window_action_availability.hpp"
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
-#include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"

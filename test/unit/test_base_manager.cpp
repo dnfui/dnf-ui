@@ -53,13 +53,11 @@ struct UnloadablePluginConfig {
 
 TEST_CASE("BaseManager generation increments on rebuild")
 {
-  auto &mgr = BaseManager::instance();
+  auto before = dnf_backend_current_generation();
 
-  auto before = mgr.current_generation();
+  dnf_backend_rebuild_metadata(); // metadata reload only, no system modification
 
-  mgr.rebuild(); // metadata reload only, no system modification
-
-  auto after = mgr.current_generation();
+  auto after = dnf_backend_current_generation();
 
   REQUIRE(after > before);
 }
@@ -67,25 +65,25 @@ TEST_CASE("BaseManager generation increments on rebuild")
 TEST_CASE_METHOD(ProviderRepositoryFixture, "BaseManager loads metadata without rebuilding the cached Base")
 {
   auto &manager = BaseManager::instance();
-  const auto generation = manager.current_generation();
+  const auto generation = dnf_backend_current_generation();
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
 
   SECTION("Live metadata")
   {
-    REQUIRE(manager.load_metadata(nullptr) == BaseRepoState::LIVE_METADATA);
+    REQUIRE(dnf_backend_load_metadata(nullptr) == BaseRepoState::LIVE_METADATA);
     REQUIRE(manager.has_cached_base_for_tests());
 
     // A second load must reuse the cached Base even if a fresh load would fall back.
     ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
     ScopedEnvVar cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
-    REQUIRE(manager.load_metadata(nullptr) == BaseRepoState::LIVE_METADATA);
+    REQUIRE(dnf_backend_load_metadata(nullptr) == BaseRepoState::LIVE_METADATA);
   }
 
   SECTION("Installed-only fallback")
   {
     ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
     ScopedEnvVar cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
-    REQUIRE(manager.load_metadata(nullptr) == BaseRepoState::INSTALLED_ONLY);
+    REQUIRE(dnf_backend_load_metadata(nullptr) == BaseRepoState::INSTALLED_ONLY);
     REQUIRE(manager.has_cached_base_for_tests());
   }
 
@@ -93,11 +91,11 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "BaseManager loads metadata without 
   {
     auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
     g_cancellable_cancel(cancellable.get());
-    REQUIRE_THROWS_AS(manager.load_metadata(cancellable.get()), BaseOperationCancelled);
+    REQUIRE_THROWS_AS(dnf_backend_load_metadata(cancellable.get()), BaseOperationCancelled);
     REQUIRE_FALSE(manager.has_cached_base_for_tests());
   }
 
-  REQUIRE(manager.current_generation() == generation);
+  REQUIRE(dnf_backend_current_generation() == generation);
 }
 
 // Stop must cancel a rebuild waiting for the lock without waiting for the current reader to finish.
@@ -264,11 +262,12 @@ TEST_CASE("BaseManager cache drop keeps generation stable")
   auto &mgr = BaseManager::instance();
 
   REQUIRE_NOTHROW(mgr.acquire_read());
-  const auto before = mgr.current_generation();
+  const auto before = dnf_backend_current_generation();
 
-  mgr.drop_cached_base();
+  dnf_backend_drop_cached_base();
 
-  REQUIRE(mgr.current_generation() == before);
+  REQUIRE_FALSE(mgr.has_cached_base_for_tests());
+  REQUIRE(dnf_backend_current_generation() == before);
 }
 
 // A newer request may cancel a pending cache drop to retain the Base it needs.

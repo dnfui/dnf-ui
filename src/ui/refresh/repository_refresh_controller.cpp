@@ -6,7 +6,7 @@
 #include "ui/refresh/repository_refresh_controller.hpp"
 #include "ui/window/window_action_availability.hpp"
 
-#include "dnf_backend/base_manager.hpp"
+#include "dnf_backend/dnf_backend.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"
 #include "logging.hpp"
@@ -153,13 +153,13 @@ repository_refresh_on_rebuild_task(GTask *task, gpointer, gpointer, GCancellable
 {
   try {
     dnfui_log(DnfuiLogLevel::MESSAGE, "Reloading package data after the transaction.");
-    BaseManager::instance().rebuild();
+    dnf_backend_rebuild_metadata();
     dnfui_log(DnfuiLogLevel::MESSAGE, "Package data reloaded after the transaction.");
     g_task_return_boolean(task, TRUE);
   } catch (const std::exception &e) {
     dnfui_log(DnfuiLogLevel::ERROR, std::string("Post-transaction package data reload failed: ") + e.what());
     // IMPORTANT: The old Base may no longer match the installed packages after the transaction.
-    BaseManager::instance().drop_cached_base();
+    dnf_backend_drop_cached_base();
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
   }
 }
@@ -192,8 +192,8 @@ repository_refresh_on_force_rebuild_task(GTask *task, gpointer, gpointer task_da
     auto progress_callback = [refresh_data](const std::string &message) {
       queue_repository_refresh_phase_label(refresh_data ? refresh_data->progress_label : nullptr, message);
     };
-    BaseRepoState refresh_state = BaseManager::instance().rebuild(
-        BaseRefreshMode::FORCE_METADATA_CHECK, operation_cancellable, progress_callback);
+    BaseRepoState refresh_state =
+        dnf_backend_rebuild_metadata(BaseRefreshMode::FORCE_METADATA_CHECK, operation_cancellable, progress_callback);
     DNFUI_TRACE("Repository refresh worker done state=%d", static_cast<int>(refresh_state));
     g_task_return_int(task, static_cast<int>(refresh_state));
   } catch (const BaseOperationCancelled &e) {

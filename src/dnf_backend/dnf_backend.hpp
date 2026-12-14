@@ -1,22 +1,72 @@
 // SPDX-License-Identifier: MIT
 // Public package-data API for the UI.
 // Return plain values rather than libdnf5 objects so the UI does not depend on libdnf5 package types.
-// Use BaseManager separately for backend lifecycle operations.
+// Backend lifecycle operations do not expose BaseManager or its read guards.
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <gio/gio.h>
 
-enum class BaseRepoState;
+// Metadata available to a Base after loading.
+// LIVE_METADATA means normal repository loading succeeded.
+// CACHED_METADATA means repository metadata was loaded in cache-only mode.
+// INSTALLED_ONLY means only the local rpmdb was loaded.
+enum class BaseRepoState {
+  LIVE_METADATA,
+  CACHED_METADATA,
+  INSTALLED_ONLY,
+};
+
+// Requested metadata freshness for Base rebuilds.
+// NORMAL follows libdnf metadata expiration rules.
+// FORCE_METADATA_CHECK expires existing repository metadata before loading repos.
+enum class BaseRefreshMode {
+  NORMAL,
+  FORCE_METADATA_CHECK,
+};
+
+// Distinguish cancellation from a failed load or query.
+class BaseOperationCancelled : public std::runtime_error {
+  public:
+  explicit BaseOperationCancelled(const std::string &message)
+      : std::runtime_error(message)
+  {
+  }
+};
+
+// Text reported during repository downloads while the manager lock is held.
+// IMPORTANT: Callbacks must not acquire the manager lock or update GTK widgets directly.
+using BaseProgressCallback = std::function<void(const std::string &)>;
+
+// Load metadata on demand without advancing the generation.
+// Keep the cancellable alive until the call returns.
+BaseRepoState dnf_backend_load_metadata(GCancellable *cancellable);
+
+// The generation tracks successful rebuilds, not cache drops or lazy initialization.
+uint64_t dnf_backend_current_generation();
+
+// Replace the cached Base and advance the generation only after successful loading. Keep the old Base on failure.
+// Keep the cancellable alive until the call returns.
+BaseRepoState dnf_backend_rebuild_metadata(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
+                                           GCancellable *cancellable = nullptr,
+                                           BaseProgressCallback progress_callback = {});
+
+// Free cached metadata without changing the generation. The next normal query initializes the Base on demand.
+// Explicit list clearing may trim free heap memory even when no Base remains.
+// If cancellation is observed before the drop, leave the cached Base intact.
+// Keep the cancellable alive until the call returns.
+void dnf_backend_drop_cached_base(GCancellable *cancellable = nullptr, bool trim_when_empty = false);
 
 // Compare an installed row with the newest visible repository candidate of the same name and architecture.
 // UNKNOWN: no successful candidate lookup for this row.

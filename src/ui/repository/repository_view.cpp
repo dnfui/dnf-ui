@@ -2,7 +2,7 @@
 // Repository list window
 #include "ui/repository/repository_view.hpp"
 
-#include "dnf_backend/base_manager.hpp"
+#include "dnf_backend/dnf_backend.hpp"
 #include "dnf5daemon_client/repository_service_client.hpp"
 #include "i18n.hpp"
 #include "ui/details/package_details_state.hpp"
@@ -837,7 +837,7 @@ on_repository_apply_task(GTask *task, gpointer, gpointer data, GCancellable *)
   task_data->result = repository_apply_run(task_data->enable_ids, task_data->disable_ids);
   // Do not reuse the old package data if rebuilding it after a possible repository change failed.
   if (task_data->result.sync_needed && task_data->result.backend_sync_result == RepositoryBackendSyncResult::FAILED) {
-    BaseManager::instance().drop_cached_base();
+    dnf_backend_drop_cached_base();
   }
   // Completion means the Apply result is ready, not that the requested changes succeeded.
   g_task_return_boolean(task, TRUE);

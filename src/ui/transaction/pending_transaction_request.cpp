@@ -3,7 +3,6 @@
 // Keeps transaction request construction and validation separate from GTK pending action callbacks.
 #include "ui/transaction/pending_transaction_request.hpp"
 
-#include "dnf_backend/base_manager.hpp"
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
 
@@ -16,7 +15,7 @@ namespace {
 struct PendingRequestBaseDropGuard {
   ~PendingRequestBaseDropGuard()
   {
-    BaseManager::instance().drop_cached_base();
+    dnf_backend_drop_cached_base();
   }
 };
 

@@ -3,7 +3,7 @@
 #pragma once
 
 #include "dnf5daemon_client/repository_service_client.hpp"
-#include "dnf_backend/base_manager.hpp"
+#include "dnf_backend/dnf_backend.hpp"
 
 #include <string>
 #include <vector>

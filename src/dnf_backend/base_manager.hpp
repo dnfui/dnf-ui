@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include "dnf_backend/dnf_backend.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -34,16 +36,6 @@ class BaseGuard {
   std::unique_lock<std::mutex> lock;
 };
 
-// Metadata available to a Base after loading.
-// LIVE_METADATA means normal repository loading succeeded.
-// CACHED_METADATA means repository metadata was loaded in cache-only mode.
-// INSTALLED_ONLY means only the local rpmdb was loaded.
-enum class BaseRepoState {
-  LIVE_METADATA,
-  CACHED_METADATA,
-  INSTALLED_ONLY,
-};
-
 // IMPORTANT: Keep the guard alive until all queries and libdnf objects referring to the Base are finished.
 // Return copied values, not objects or references tied to the Base.
 struct BaseRead {
@@ -67,36 +59,11 @@ struct TemporaryBaseRead {
   ~TemporaryBaseRead();
 };
 
-// Requested metadata freshness for Base rebuilds.
-// NORMAL follows libdnf metadata expiration rules.
-// FORCE_METADATA_CHECK expires existing repository metadata before loading repos.
-enum class BaseRefreshMode {
-  NORMAL,
-  FORCE_METADATA_CHECK,
-};
-
-// Distinguish cancellation from a failed load or query.
-class BaseOperationCancelled : public std::runtime_error {
-  public:
-  explicit BaseOperationCancelled(const std::string &message)
-      : std::runtime_error(message)
-  {
-  }
-};
-
-// Text reported during repository downloads while the manager lock is held.
-// IMPORTANT: Callbacks must not acquire the manager lock or update GTK widgets directly.
-using BaseProgressCallback = std::function<void(const std::string &)>;
-
 // IMPORTANT: The manager mutex is not recursive. While holding a read guard, do not call methods that lock it again.
 // Release the Base guard before acquiring the installed-state mutex.
 class BaseManager {
   public:
   static BaseManager &instance();
-
-  // Load metadata on demand and return its repository state without exposing a read guard.
-  // Keep the cancellable alive until the call returns.
-  BaseRepoState load_metadata(GCancellable *cancellable);
 
   // Acquire the cached Base, initializing it on demand, and hold the lock until the returned guard is destroyed.
   BaseRead acquire_read();

@@ -3,7 +3,7 @@
 // Handles background loading and presentation of the package details tabs.
 #include "ui/details/package_details_controller.hpp"
 
-#include "dnf_backend/base_manager.hpp"
+#include "dnf_backend/dnf_backend.hpp"
 #include "debug_trace.hpp"
 #include "i18n.hpp"
 #include "ui/transaction/pending_transaction_action_rows.hpp"
@@ -327,8 +327,7 @@ on_package_details_task_finished(GObject *, GAsyncResult *res, gpointer user_dat
 
   release_completed_details_request(task, &widgets->details_requests.package_details_cancellable);
 
-  if (td->generation != BaseManager::instance().current_generation() ||
-      widgets->results.selected_nevra != td->selected_nevra ||
+  if (td->generation != dnf_backend_current_generation() || widgets->results.selected_nevra != td->selected_nevra ||
       widgets->details_requests.details_query_nevra != td->details_query_nevra) {
     g_clear_error(&error);
     return;
@@ -419,8 +418,8 @@ on_deferred_details_task_finished(GObject *, GAsyncResult *res, gpointer user_da
 
   release_completed_details_request(task, ui.cancellable);
 
-  if (td->generation != BaseManager::instance().current_generation() ||
-      widgets->results.selected_nevra != td->selected_nevra || current_query_nevra != td->details_query_nevra) {
+  if (td->generation != dnf_backend_current_generation() || widgets->results.selected_nevra != td->selected_nevra ||
+      current_query_nevra != td->details_query_nevra) {
     g_clear_error(&error);
     return;
   }
@@ -481,7 +480,7 @@ load_selected_package_details_page(MainWindowUiState *widgets, DeferredDetailsPa
   td->selected_nevra = widgets->results.selected_nevra;
   td->details_query_nevra = query_nevra;
   td->details_context = details_context;
-  td->generation = BaseManager::instance().current_generation();
+  td->generation = dnf_backend_current_generation();
   td->page = page;
   g_task_set_task_data(task, td, deferred_details_task_data_free);
 
@@ -548,7 +547,7 @@ package_details_load_selected_package_info(MainWindowUiState *widgets,
   td->upgrade_row_override = upgrade_row_override;
   td->upgrade_download_size = target ? target->download_size : 0;
   td->details_context = details_context;
-  td->generation = BaseManager::instance().current_generation();
+  td->generation = dnf_backend_current_generation();
   g_task_set_task_data(task, td, info_task_data_free);
 
   package_details_start_worker(task, widgets, on_package_details_task);

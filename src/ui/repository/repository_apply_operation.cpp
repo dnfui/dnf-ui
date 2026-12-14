@@ -37,7 +37,7 @@ repository_apply_run(const std::vector<std::string> &desired_enable_ids,
           return repository_service_client_list(repositories, error, nullptr);
         },
     .apply_changes = repository_service_client_apply_changes,
-    .rebuild_backend = []() { return BaseManager::instance().rebuild(BaseRefreshMode::NORMAL); },
+    .rebuild_backend = []() { return dnf_backend_rebuild_metadata(BaseRefreshMode::NORMAL); },
   };
 
   return repository_apply_run(desired_enable_ids, desired_disable_ids, dependencies);

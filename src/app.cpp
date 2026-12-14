@@ -2,7 +2,6 @@
 // Owns GTK application startup, the main window and periodic installed-state checks.
 #include "app.hpp"
 
-#include "dnf_backend/base_manager.hpp"
 #include "debug_trace.hpp"
 #include "dnf_backend/dnf_backend.hpp"
 #include "i18n.hpp"
@@ -202,7 +201,7 @@ on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellabl
   }
 
   try {
-    BaseRepoState repo_state = BaseManager::instance().load_metadata(cancellable);
+    BaseRepoState repo_state = dnf_backend_load_metadata(cancellable);
     if (g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Backend warm up was cancelled."));
       return;
