@@ -14,7 +14,7 @@
 namespace dnf_backend_internal {
 
 // Keep libdnf5 install reason values out of the application-facing package model.
-static PackageInstallReason
+PackageInstallReason
 package_install_reason_from_libdnf(libdnf5::transaction::TransactionItemReason reason)
 {
   switch (reason) {

@@ -152,8 +152,14 @@ TEST_CASE("Package info formatting contains expected fields")
   REQUIRE(info_field_value(presentation, "Arch") == results.front().arch);
   REQUIRE(info_field_value(presentation, "Repo") == results.front().repo);
   REQUIRE(info_field_value(presentation, "Installed From") == installed_from_repo);
-  REQUIRE(info_field_value(presentation, "Install Size").has_value());
-  REQUIRE(info_field_value(presentation, "Install Reason").has_value());
+  REQUIRE(results.front().install_size.has_value());
+  char *install_size = g_format_size(*results.front().install_size);
+  REQUIRE(install_size != nullptr);
+  const std::string expected_install_size = install_size;
+  g_free(install_size);
+  REQUIRE(info_field_value(presentation, "Install Size") == expected_install_size);
+  REQUIRE(info_field_value(presentation, "Install Reason") ==
+          dnf_backend_install_reason_to_string(results.front().install_reason));
   if (installed_on.empty()) {
     REQUIRE_FALSE(info_field_value(presentation, "Installed On").has_value());
   } else {
@@ -214,6 +220,9 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available package details include R
   }
   REQUIRE(found_website);
   REQUIRE(info_field_value(info, "Download Size") == "1 byte");
+  REQUIRE(info_field_value(info, "Install Size") == "1 byte");
+  REQUIRE_FALSE(info_field_value(info, "Install Reason").has_value());
+  REQUIRE_FALSE(info_field_value(info, "Installed From").has_value());
   REQUIRE(info_field_value(info, "License") == "MIT");
   REQUIRE(info_field_value(info, "Source RPM") == "dnfui-filelists-fixture-1-1.src.rpm");
   REQUIRE_FALSE(info_field_value(info, "Installed On").has_value());

@@ -159,18 +159,19 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   // Use installed metadata consistently across lists, with available upgrade details shown separately.
   const bool show_installed_context = use_installed_context && installed_package.has_value();
   const auto &display_package = show_installed_context ? *installed_package : pkg;
-  const PackageRow display_row = make_package_row(display_package);
-  const std::string display_summary = display_package.get_summary();
-  const std::string display_description = display_package.get_description();
+  const std::string version = display_package.get_version();
+  const std::string release = display_package.get_release();
 
   if (!display_package.is_installed()) {
     download_size = display_package.get_download_size();
   }
 
   std::vector<PackageInfoField> fields {
-    { _("Package ID"), display_row.nevra }, { _("Version"), display_row.version },
-    { _("Release"), display_row.release },  { _("Arch"), display_row.arch },
-    { _("Repo"), display_row.repo },
+    { _("Package ID"), display_package.get_nevra() },
+    { _("Version"), version },
+    { _("Release"), release },
+    { _("Arch"), display_package.get_arch() },
+    { _("Repo"), display_package.get_repo_id() },
   };
 
   if (show_installed_context) {
@@ -180,7 +181,8 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   fields.push_back({ _("Install Size"), format_package_size(display_package.get_install_size()) });
 
   if (show_installed_context) {
-    fields.push_back({ _("Install Reason"), dnf_backend_install_reason_to_string(display_row.install_reason) });
+    const auto reason = package_install_reason_from_libdnf(display_package.get_reason());
+    fields.push_back({ _("Install Reason"), dnf_backend_install_reason_to_string(reason) });
   }
 
   const auto install_time = display_package.get_install_time();
@@ -199,7 +201,12 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   }
 
   if (have_upgrade) {
-    fields.push_back({ _("Installed Version"), display_row.display_version() });
+    std::string installed_version = version;
+    if (!version.empty() && !release.empty()) {
+      installed_version += '-';
+    }
+    installed_version += release;
+    fields.push_back({ _("Installed Version"), std::move(installed_version) });
     fields.push_back({ _("Upgradable Version"), upgrade_row.display_version() });
   }
 
@@ -216,7 +223,9 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
     fields.push_back({ _("Source RPM"), source_rpm });
   }
 
-  return { display_row.name, display_summary, std::move(fields), display_description, "" };
+  return {
+    display_package.get_name(), display_package.get_summary(), std::move(fields), display_package.get_description(), ""
+  };
 }
 
 // The caller must hold the Base read guard while using the selected package.

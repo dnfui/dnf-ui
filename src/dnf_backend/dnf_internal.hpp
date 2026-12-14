@@ -15,6 +15,7 @@
 
 #include <libdnf5/base/base.hpp>
 #include <libdnf5/rpm/package_query.hpp>
+#include <libdnf5/transaction/transaction_item_reason.hpp>
 
 namespace dnf_backend_internal {
 
@@ -43,6 +44,8 @@ struct AvailableViewRows {
 };
 
 using AvailableRowsProvider = std::function<std::map<std::string, PackageRow>(GCancellable *)>;
+
+PackageInstallReason package_install_reason_from_libdnf(libdnf5::transaction::TransactionItemReason reason);
 
 // Copy package data into a plain value for use outside the libdnf5 Base lock.
 PackageRow
