@@ -243,76 +243,60 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   return { display_row.name, display_summary, std::move(fields), display_description, "" };
 }
 
+// The caller must hold the Base read guard while using the selected package.
+// Preserve an exact installed version, even when a newer version is installed alongside it.
+// In installed context, prefer the newest installed version of the same name and architecture
+// over an available version.
+static std::optional<libdnf5::rpm::Package>
+select_package_for_details(libdnf5::Base &base, const std::string &pkg_nevra, PackageDetailsContext context)
+{
+  libdnf5::rpm::PackageQuery query(base);
+  query.filter_nevra(pkg_nevra);
+  if (query.empty()) {
+    return std::nullopt;
+  }
+
+  libdnf5::rpm::PackageQuery exact_installed(query);
+  exact_installed.filter_installed();
+  if (!exact_installed.empty()) {
+    exact_installed.filter_latest_evr();
+    return *exact_installed.begin();
+  }
+
+  query.filter_latest_evr();
+  auto selected_pkg = *query.begin();
+  if (context == PackageDetailsContext::INSTALLED_CONTEXT) {
+    libdnf5::rpm::PackageQuery installed_by_name(base);
+    installed_by_name.filter_name(selected_pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
+    installed_by_name.filter_arch(selected_pkg.get_arch());
+    installed_by_name.filter_installed();
+    if (!installed_by_name.empty()) {
+      installed_by_name.filter_latest_evr();
+      return *installed_by_name.begin();
+    }
+  }
+
+  return selected_pkg;
+}
+
 std::optional<std::vector<std::string>>
 dnf_backend_get_installed_package_files(const std::string &pkg_nevra, PackageDetailsContext context)
 {
   DNFUI_TRACE("Backend file list start nevra=%s", pkg_nevra.c_str());
   auto read = BaseManager::instance().acquire_read();
-  libdnf5::Base &base = read.base;
-  libdnf5::rpm::PackageQuery query(base);
+  auto pkg = select_package_for_details(read.base, pkg_nevra, context);
 
-  query.filter_nevra(pkg_nevra);
-  if (query.empty()) {
+  if (!pkg) {
     DNFUI_TRACE("Backend file list package not found nevra=%s", pkg_nevra.c_str());
     return std::nullopt;
   }
 
-  std::string installed_nevra;
-
-  // Keep the exact installed version even when a newer version is installed alongside it.
-  libdnf5::rpm::PackageQuery exact_installed(query);
-  exact_installed.filter_installed();
-
-  if (!exact_installed.empty()) {
-    exact_installed.filter_latest_evr();
-    auto installed_pkg = *exact_installed.begin();
-    installed_nevra = installed_pkg.get_nevra();
-  } else if (context == PackageDetailsContext::INSTALLED_CONTEXT) {
-    libdnf5::rpm::PackageQuery selected_query(query);
-    selected_query.filter_latest_evr();
-    auto selected_pkg = *selected_query.begin();
-
-    // In installed context, show the file list of the newest installed version of the same name and architecture.
-    libdnf5::rpm::PackageQuery installed_by_name(base);
-    installed_by_name.filter_name(selected_pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
-    installed_by_name.filter_installed();
-
-    PackageRow installed_row;
-    bool have_installed_row = false;
-
-    for (auto installed_pkg : installed_by_name) {
-      if (installed_pkg.get_arch() != selected_pkg.get_arch()) {
-        continue;
-      }
-
-      PackageRow row = make_package_row(installed_pkg);
-      if (!have_installed_row || libdnf5::rpm::evrcmp(row, installed_row) > 0) {
-        installed_row = row;
-        installed_nevra = row.nevra;
-        have_installed_row = true;
-      }
-    }
-  }
-
-  if (installed_nevra.empty()) {
+  if (!pkg->is_installed()) {
     DNFUI_TRACE("Backend file list not installed nevra=%s", pkg_nevra.c_str());
     return std::nullopt;
   }
 
-  libdnf5::rpm::PackageQuery installed_files_query(base);
-  installed_files_query.filter_nevra(installed_nevra);
-  installed_files_query.filter_installed();
-
-  if (installed_files_query.empty()) {
-    DNFUI_TRACE("Backend file list installed package not found nevra=%s installed_nevra=%s",
-                pkg_nevra.c_str(),
-                installed_nevra.c_str());
-    return std::nullopt;
-  }
-
-  installed_files_query.filter_latest_evr();
-  auto pkg = *installed_files_query.begin();
-  std::vector<std::string> paths = pkg.get_files();
+  std::vector<std::string> paths = pkg->get_files();
 
   DNFUI_TRACE("Backend file list done nevra=%s total=%zu", pkg_nevra.c_str(), paths.size());
   return paths;
@@ -333,68 +317,12 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
   auto read = BaseManager::instance().acquire_read();
   libdnf5::Base &base = read.base;
-  libdnf5::rpm::PackageQuery query(base);
-
-  query.filter_nevra(pkg_nevra);
-
-  if (query.empty()) {
+  auto selected_pkg = select_package_for_details(base, pkg_nevra, context);
+  if (!selected_pkg) {
     return _("No dependency information found for this package.");
   }
 
-  std::string dependency_nevra;
-  bool dependency_nevra_is_installed = false;
-
-  // Preserve dependencies of an exact installed version regardless of other installed versions.
-  libdnf5::rpm::PackageQuery exact_installed(query);
-  exact_installed.filter_installed();
-  if (!exact_installed.empty()) {
-    exact_installed.filter_latest_evr();
-    auto installed_pkg = *exact_installed.begin();
-    dependency_nevra = installed_pkg.get_nevra();
-    dependency_nevra_is_installed = true;
-  } else {
-    libdnf5::rpm::PackageQuery selected_query(query);
-    selected_query.filter_latest_evr();
-    auto selected_pkg = *selected_query.begin();
-    dependency_nevra = selected_pkg.get_nevra();
-
-    if (context == PackageDetailsContext::INSTALLED_CONTEXT) {
-      // Installed context describes the current system, not the available update's dependencies.
-      libdnf5::rpm::PackageQuery installed_by_name(base);
-      installed_by_name.filter_name(selected_pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
-      installed_by_name.filter_installed();
-
-      // Use the newest installed version of the same name and architecture.
-      PackageRow installed_row;
-      bool have_installed_row = false;
-      for (auto installed_pkg : installed_by_name) {
-        if (installed_pkg.get_arch() != selected_pkg.get_arch()) {
-          continue;
-        }
-
-        PackageRow row = make_package_row(installed_pkg);
-        if (!have_installed_row || libdnf5::rpm::evrcmp(row, installed_row) > 0) {
-          installed_row = row;
-          dependency_nevra = row.nevra;
-          dependency_nevra_is_installed = true;
-          have_installed_row = true;
-        }
-      }
-    }
-  }
-
-  libdnf5::rpm::PackageQuery dependency_query(base);
-  dependency_query.filter_nevra(dependency_nevra);
-  if (dependency_nevra_is_installed) {
-    dependency_query.filter_installed();
-  }
-
-  if (dependency_query.empty()) {
-    return _("No dependency information found for this package.");
-  }
-
-  dependency_query.filter_latest_evr();
-  auto pkg = *dependency_query.begin();
+  const auto &pkg = *selected_pkg;
   const auto provides = pkg.get_provides();
   std::set<std::string> required_by_nevras = collect_installed_reverse_dependency_nevras(base, pkg, provides);
 

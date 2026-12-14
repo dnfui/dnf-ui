@@ -355,6 +355,9 @@ TEST_CASE("Dependency info uses installed package for update rows")
 
   REQUIRE(upgrade_deps == installed_deps);
   REQUIRE(upgrade_deps.find("(installed packages only)") == std::string::npos);
+
+  auto selected_deps = dnf_backend_get_package_deps(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);
+  REQUIRE(selected_deps.find("(installed packages only)") != std::string::npos);
 }
 
 TEST_CASE_METHOD(ProviderRepositoryFixture, "File list is unavailable for missing and uninstalled packages")
@@ -367,6 +370,8 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "File list is unavailable for missin
   REQUIRE_FALSE(rows.empty());
   REQUIRE_FALSE(
       dnf_backend_get_installed_package_files(rows.front().nevra, PackageDetailsContext::SELECTED_VERSION).has_value());
+  REQUIRE_FALSE(dnf_backend_get_installed_package_files(rows.front().nevra, PackageDetailsContext::INSTALLED_CONTEXT)
+                    .has_value());
 }
 
 TEST_CASE("Installed file list provides all individual paths")
@@ -387,6 +392,32 @@ TEST_CASE("Installed file list provides all individual paths")
   REQUIRE_FALSE(installed.empty());
   // Compare whole paths so embedded newlines in filenames are not mistaken for path separators.
   REQUIRE(*file_paths == (*installed.begin()).get_files());
+}
+
+TEST_CASE("File list preserves an older installed version")
+{
+  reset_backend_globals();
+
+  PackageRow older_row;
+  PackageRow newer_row;
+  if (!find_parallel_installed_versions(older_row, newer_row)) {
+    SUCCEED("No parallel installed package versions in the test environment.");
+    return;
+  }
+
+  auto installed_files =
+      dnf_backend_get_installed_package_files(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
+  auto selected_files =
+      dnf_backend_get_installed_package_files(older_row.nevra, PackageDetailsContext::SELECTED_VERSION);
+  REQUIRE(installed_files.has_value());
+  REQUIRE(selected_files == installed_files);
+
+  auto read = BaseManager::instance().acquire_read();
+  libdnf5::rpm::PackageQuery installed(read.base);
+  installed.filter_installed();
+  installed.filter_nevra(older_row.nevra);
+  REQUIRE_FALSE(installed.empty());
+  REQUIRE(*installed_files == (*installed.begin()).get_files());
 }
 
 TEST_CASE("File list query uses installed package for update rows")
