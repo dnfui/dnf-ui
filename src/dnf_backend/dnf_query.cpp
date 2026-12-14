@@ -414,15 +414,6 @@ collect_repo_nevras_for_package_names(libdnf5::Base &base,
   return repo_nevras;
 }
 
-static void
-annotate_installed_rows_with_exact_available_nevras(std::vector<PackageRow> &installed_rows,
-                                                    const std::set<std::string> &available_nevras)
-{
-  for (auto &row : installed_rows) {
-    row.repo_candidate_exact_available = available_nevras.count(row.nevra) > 0;
-  }
-}
-
 InstalledQueryResult
 collect_installed_rows(libdnf5::Base &base,
                        GCancellable *cancellable,
@@ -472,12 +463,17 @@ refresh_installed_row_lookup(InstalledQueryResult &installed)
   }
 }
 
-static void
+void
 annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
                                                       const std::set<std::string> &available_nevras)
 {
-  annotate_installed_rows_with_exact_available_nevras(installed.rows, available_nevras);
-  refresh_installed_row_lookup(installed);
+  for (auto &row : installed.rows) {
+    row.repo_candidate_exact_available = available_nevras.count(row.nevra) > 0;
+  }
+
+  for (auto &[key, row] : installed.rows_by_name_arch) {
+    row.repo_candidate_exact_available = available_nevras.count(row.nevra) > 0;
+  }
 }
 
 // Repository lookup failures must not prevent listing installed packages from the local rpmdb.

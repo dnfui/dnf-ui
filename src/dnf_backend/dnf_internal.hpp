@@ -69,6 +69,10 @@ InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             const std::string *pattern = nullptr,
                                             const std::set<std::string> *matching_nevras = nullptr);
 
+// Update reinstall availability in both collections without changing the newest installed version lookup.
+void annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
+                                                           const std::set<std::string> &available_nevras);
+
 // IMPORTANT: Call only with a successful candidate lookup. A missing candidate becomes NONE, not UNKNOWN.
 void annotate_installed_row_with_repo_candidate(PackageRow &installed_row,
                                                 const std::map<std::string, PackageRow> &available_rows);

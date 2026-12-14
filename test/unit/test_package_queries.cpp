@@ -612,6 +612,33 @@ TEST_CASE("All-version merge keeps distinct installed package versions")
   REQUIRE(find_backend_test_row_by_nevra(rows, installed_two.nevra) != nullptr);
 }
 
+TEST_CASE("Exact reinstall availability follows each installed version and architecture")
+{
+  PackageRow older = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
+  PackageRow newer = make_backend_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64", "@System");
+  PackageRow other_arch = make_backend_test_row("demo-2.0-1.i686", "demo", "2.0", "1", "i686", "@System");
+  newer.repo_candidate_exact_available = true;
+
+  dnf_backend_internal::InstalledQueryResult installed;
+  installed.rows = { older, newer, other_arch };
+  installed.nevras = { older.nevra, newer.nevra, other_arch.nevra };
+  installed.rows_by_name_arch.emplace(newer.name_arch_key(), newer);
+  installed.rows_by_name_arch.emplace(other_arch.name_arch_key(), other_arch);
+
+  dnf_backend_internal::annotate_installed_result_with_exact_available_nevras(installed,
+                                                                              { older.nevra, other_arch.nevra });
+
+  REQUIRE(installed.rows[0].repo_candidate_exact_available);
+  REQUIRE_FALSE(installed.rows[1].repo_candidate_exact_available);
+  REQUIRE(installed.rows[2].repo_candidate_exact_available);
+  REQUIRE(installed.rows_by_name_arch.size() == 2);
+  const auto &newest = installed.rows_by_name_arch.at(newer.name_arch_key());
+  REQUIRE(newest.nevra == newer.nevra);
+  REQUIRE_FALSE(newest.repo_candidate_exact_available);
+  REQUIRE(installed.rows_by_name_arch.at(other_arch.name_arch_key()).repo_candidate_exact_available);
+  REQUIRE(installed.nevras.size() == 3);
+}
+
 // Filtering out a repository copy must not erase reinstall availability established before the merge.
 TEST_CASE("All-version merge keeps exact reinstall availability for hidden installed versions")
 {
