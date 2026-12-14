@@ -319,6 +319,20 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Requirement links cover displayed R
   const char *end = g_utf8_offset_to_pointer(details.c_str(), link.end);
   REQUIRE(std::string(start, end) == link.requirement);
 
+  std::vector<int> headings_only;
+  REQUIRE(details ==
+          dnf_backend_get_package_deps(
+              results.front().nevra, PackageDetailsContext::SELECTED_VERSION, nullptr, &headings_only));
+  REQUIRE(headings_only == heading_offsets);
+
+  std::vector<PackageRequirementLink> links_only;
+  REQUIRE(details ==
+          dnf_backend_get_package_deps(results.front().nevra, PackageDetailsContext::SELECTED_VERSION, &links_only));
+  REQUIRE(links_only.size() == links.size());
+  REQUIRE(links_only.front().start == link.start);
+  REQUIRE(links_only.front().end == link.end);
+  REQUIRE(links_only.front().requirement == link.requirement);
+
   // A failed lookup must clear offsets left by the previous package.
   dnf_backend_get_package_deps("invalid-0-0.x86_64", PackageDetailsContext::SELECTED_VERSION, &links, &heading_offsets);
   REQUIRE(links.empty());

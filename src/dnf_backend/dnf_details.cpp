@@ -32,7 +32,9 @@ format_package_size(unsigned long long size_bytes)
 
 // Report reverse dependencies only between installed packages, based on matching required and provided capabilities.
 static std::set<std::string>
-collect_installed_reverse_dependency_nevras(libdnf5::Base &base, const libdnf5::rpm::Package &pkg)
+collect_installed_reverse_dependency_nevras(libdnf5::Base &base,
+                                            const libdnf5::rpm::Package &pkg,
+                                            const libdnf5::rpm::ReldepList &provides)
 {
   std::set<std::string> required_by_nevras;
   if (!pkg.is_installed()) {
@@ -41,14 +43,16 @@ collect_installed_reverse_dependency_nevras(libdnf5::Base &base, const libdnf5::
 
   libdnf5::rpm::PackageQuery required_by(base);
   required_by.filter_installed();
-  required_by.filter_requires(pkg.get_provides());
+  required_by.filter_requires(provides);
 
+  const std::string package_nevra = pkg.get_nevra();
   for (const auto &dependent_pkg : required_by) {
-    if (dependent_pkg.get_nevra() == pkg.get_nevra()) {
+    std::string dependent_nevra = dependent_pkg.get_nevra();
+    if (dependent_nevra == package_nevra) {
       continue;
     }
 
-    required_by_nevras.insert(dependent_pkg.get_nevra());
+    required_by_nevras.insert(std::move(dependent_nevra));
   }
 
   return required_by_nevras;
@@ -391,7 +395,8 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
   dependency_query.filter_latest_evr();
   auto pkg = *dependency_query.begin();
-  std::set<std::string> required_by_nevras = collect_installed_reverse_dependency_nevras(base, pkg);
+  const auto provides = pkg.get_provides();
+  std::set<std::string> required_by_nevras = collect_installed_reverse_dependency_nevras(base, pkg, provides);
 
   std::ostringstream out;
 
@@ -410,7 +415,11 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
       out << "  " << _("(none)") << "\n\n";
       return;
     }
-    int offset = links ? static_cast<int>(g_utf8_strlen(out.str().c_str(), -1)) : 0;
+    int offset = 0;
+    if (links) {
+      const auto text = out.view();
+      offset = static_cast<int>(g_utf8_strlen(text.data(), text.size()));
+    }
     for (const auto &i : items) {
       std::string text = i.to_string();
       if (links) {
@@ -440,11 +449,11 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
     }
     out << "\n";
   }
-  list_field(_("Provides"), pkg.get_provides());
+  list_field(_("Provides"), provides);
   list_field(_("Conflicts"), pkg.get_conflicts());
   list_field(_("Obsoletes"), pkg.get_obsoletes());
 
-  return out.str();
+  return std::move(out).str();
 }
 
 static std::string
