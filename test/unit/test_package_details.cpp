@@ -236,6 +236,14 @@ TEST_CASE("Package info selected-version mode uses selected package metadata")
 
   REQUIRE(info_field_value(info, "Package ID") == update_row.nevra);
   REQUIRE(info_field_value(info, "Package ID") != installed_row.nevra);
+  REQUIRE_FALSE(info_field_value(info, "Installed Version").has_value());
+  REQUIRE_FALSE(info_field_value(info, "Upgradable Version").has_value());
+
+  const auto installed_info =
+      dnf_backend_get_package_info_presentation(update_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
+  REQUIRE(info_field_value(installed_info, "Package ID") == installed_row.nevra);
+  REQUIRE(info_field_value(installed_info, "Installed Version") == installed_row.display_version());
+  REQUIRE(info_field_value(installed_info, "Upgradable Version") == update_row.display_version());
 }
 
 // Selecting an older parallel installed version must not show the newest installed version or its update.
@@ -255,6 +263,13 @@ TEST_CASE("Package info installed context keeps exact installed version")
   REQUIRE(info_field_value(info, "Package ID") == older_row.nevra);
   REQUIRE(info_field_value(info, "Package ID") != newer_row.nevra);
   REQUIRE_FALSE(info_field_value(info, "Upgradable Version").has_value());
+
+  PackageRow daemon_target = newer_row;
+  daemon_target.version += ".1";
+  const auto with_override = dnf_backend_get_package_info_presentation(
+      older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT, &daemon_target);
+  REQUIRE(info_field_value(with_override, "Package ID") == older_row.nevra);
+  REQUIRE_FALSE(info_field_value(with_override, "Upgradable Version").has_value());
 }
 
 TEST_CASE("Dependency info contains expected section headers")

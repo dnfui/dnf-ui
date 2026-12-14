@@ -64,18 +64,15 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           const PackageRow *upgrade_row_override,
                                           unsigned long long upgrade_download_size_override)
 {
-  PackageRow installed_row;
-  std::optional<libdnf5::rpm::Package> installed_package;
-
-  PackageRow upgrade_row;
-  PackageRow upgrade_baseline_row;
-  bool have_upgrade = false;
-  bool have_upgrade_baseline = false;
-  bool selected_installed_is_newest = true;
-  unsigned long long download_size = 0;
-
   auto read = BaseManager::instance().acquire_read();
   libdnf5::Base &base = read.base;
+
+  std::optional<libdnf5::rpm::Package> installed_package;
+  std::optional<libdnf5::rpm::Package> upgrade_baseline;
+  PackageRow upgrade_row;
+  bool have_upgrade = false;
+  bool selected_installed_is_newest = true;
+  unsigned long long download_size = 0;
   libdnf5::rpm::PackageQuery query(base);
   query.filter_nevra(pkg_nevra);
 
@@ -97,53 +94,35 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   best_candidate.filter_latest_evr();
   auto pkg = *best_candidate.begin();
 
-  const PackageRow selected_row = make_package_row(pkg);
-
   if (use_installed_context) {
+    // Keep the selected installed version for display, but compare upgrades against the newest installed version.
     if (pkg.is_installed()) {
-      installed_row = selected_row;
       installed_package = pkg;
+    }
 
-      // Keep the selected installed version for display, but compare upgrades against the newest installed version.
-      libdnf5::rpm::PackageQuery installed_by_name(base);
-      installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
-      installed_by_name.filter_installed();
-      for (auto installed_pkg : installed_by_name) {
-        if (installed_pkg.get_arch() != pkg.get_arch()) {
-          continue;
-        }
-        PackageRow row = make_package_row(installed_pkg);
-        if (!have_upgrade_baseline || libdnf5::rpm::evrcmp(row, upgrade_baseline_row) > 0) {
-          upgrade_baseline_row = row;
-          have_upgrade_baseline = true;
-        }
+    // Use the newest installed version of the same name and architecture for available update rows.
+    libdnf5::rpm::PackageQuery installed_by_name(base);
+    installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
+    installed_by_name.filter_arch(pkg.get_arch());
+    installed_by_name.filter_installed();
+    for (const auto &installed_pkg : installed_by_name) {
+      if (!upgrade_baseline || libdnf5::rpm::evrcmp(installed_pkg, *upgrade_baseline) > 0) {
+        upgrade_baseline = installed_pkg;
       }
-      if (have_upgrade_baseline && libdnf5::rpm::evrcmp(selected_row, upgrade_baseline_row) < 0) {
-        selected_installed_is_newest = false;
-      }
-    } else {
-      // Use the newest installed version of the same name and architecture for available update rows.
-      libdnf5::rpm::PackageQuery installed_by_name(base);
-      installed_by_name.filter_name(pkg.get_name(), libdnf5::sack::QueryCmp::EQ);
-      installed_by_name.filter_installed();
-      for (auto installed_pkg : installed_by_name) {
-        if (installed_pkg.get_arch() != pkg.get_arch()) {
-          continue;
-        }
-        PackageRow row = make_package_row(installed_pkg);
-        if (!installed_package || libdnf5::rpm::evrcmp(row, installed_row) > 0) {
-          installed_row = row;
-          installed_package = installed_pkg;
-          upgrade_baseline_row = row;
-          have_upgrade_baseline = true;
-        }
+    }
+
+    if (upgrade_baseline) {
+      if (installed_package) {
+        selected_installed_is_newest = libdnf5::rpm::evrcmp(pkg, *upgrade_baseline) >= 0;
+      } else {
+        installed_package = upgrade_baseline;
       }
     }
   }
 
   // NOTE: Only the newest installed version can show an upgrade. Prefer the supplied target over a local candidate.
-  if (have_upgrade_baseline && selected_installed_is_newest && upgrade_row_override &&
-      libdnf5::rpm::evrcmp(*upgrade_row_override, upgrade_baseline_row) > 0) {
+  if (upgrade_baseline && selected_installed_is_newest && upgrade_row_override &&
+      libdnf5::rpm::evrcmp(*upgrade_row_override, *upgrade_baseline) > 0) {
     upgrade_row = *upgrade_row_override;
     download_size = upgrade_download_size_override;
     // When size is missing, look up the exact target in its repository rather than substitute another version.
@@ -157,23 +136,20 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
       }
     }
     have_upgrade = true;
-  } else if (have_upgrade_baseline && selected_installed_is_newest) {
+  } else if (upgrade_baseline && selected_installed_is_newest) {
     // Without a usable override, look for a newer local repository candidate for display.
     libdnf5::rpm::PackageQuery available_by_name(base);
-    available_by_name.filter_name(upgrade_baseline_row.name, libdnf5::sack::QueryCmp::EQ);
+    available_by_name.filter_name(upgrade_baseline->get_name(), libdnf5::sack::QueryCmp::EQ);
+    available_by_name.filter_arch(upgrade_baseline->get_arch());
     available_by_name.filter_available();
     available_by_name.filter_latest_evr();
 
-    for (auto available_pkg : available_by_name) {
-      if (available_pkg.get_arch() != upgrade_baseline_row.arch) {
+    for (const auto &available_pkg : available_by_name) {
+      if (libdnf5::rpm::evrcmp(available_pkg, *upgrade_baseline) <= 0) {
         continue;
       }
-      PackageRow row = make_package_row(available_pkg);
-      if (libdnf5::rpm::evrcmp(row, upgrade_baseline_row) <= 0) {
-        continue;
-      }
-      if (!have_upgrade || libdnf5::rpm::evrcmp(row, upgrade_row) > 0) {
-        upgrade_row = row;
+      if (!have_upgrade || libdnf5::rpm::evrcmp(available_pkg, upgrade_row) > 0) {
+        upgrade_row = make_package_row(available_pkg);
         download_size = available_pkg.get_download_size();
         have_upgrade = true;
       }
@@ -182,8 +158,8 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
 
   // Use installed metadata consistently across lists, with available upgrade details shown separately.
   const bool show_installed_context = use_installed_context && installed_package.has_value();
-  const PackageRow &display_row = show_installed_context ? installed_row : selected_row;
   const auto &display_package = show_installed_context ? *installed_package : pkg;
+  const PackageRow display_row = make_package_row(display_package);
   const std::string display_summary = display_package.get_summary();
   const std::string display_description = display_package.get_description();
 
@@ -204,7 +180,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   fields.push_back({ _("Install Size"), format_package_size(display_package.get_install_size()) });
 
   if (show_installed_context) {
-    fields.push_back({ _("Install Reason"), dnf_backend_install_reason_to_string(installed_row.install_reason) });
+    fields.push_back({ _("Install Reason"), dnf_backend_install_reason_to_string(display_row.install_reason) });
   }
 
   const auto install_time = display_package.get_install_time();
@@ -223,7 +199,7 @@ dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
   }
 
   if (have_upgrade) {
-    fields.push_back({ _("Installed Version"), installed_row.display_version() });
+    fields.push_back({ _("Installed Version"), display_row.display_version() });
     fields.push_back({ _("Upgradable Version"), upgrade_row.display_version() });
   }
 
