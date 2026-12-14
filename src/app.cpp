@@ -202,13 +202,11 @@ on_backend_warmup_task(GTask *task, gpointer, gpointer, GCancellable *cancellabl
   }
 
   try {
-    // IMPORTANT: Release the read guard immediately. current_repo_state takes the same non-recursive mutex.
-    BaseManager::instance().acquire_read(cancellable);
+    BaseRepoState repo_state = BaseManager::instance().load_metadata(cancellable);
     if (g_cancellable_is_cancelled(cancellable)) {
       g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_CANCELLED, "%s", _("Backend warm up was cancelled."));
       return;
     }
-    BaseRepoState repo_state = BaseManager::instance().current_repo_state();
     g_task_return_int(task, static_cast<int>(repo_state));
   } catch (const std::exception &e) {
     if (g_cancellable_is_cancelled(cancellable)) {

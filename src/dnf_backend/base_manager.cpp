@@ -577,6 +577,12 @@ BaseManager::instance()
 }
 
 BaseRepoState
+BaseManager::load_metadata(GCancellable *cancellable)
+{
+  return acquire_read(cancellable).repo_state;
+}
+
+BaseRepoState
 BaseManager::current_repo_state() const
 {
   std::lock_guard<std::mutex> lock(base_mutex);

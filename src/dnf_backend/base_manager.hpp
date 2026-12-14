@@ -94,6 +94,10 @@ class BaseManager {
   public:
   static BaseManager &instance();
 
+  // Load metadata on demand and return its repository state without exposing a read guard.
+  // Keep the cancellable alive until the call returns.
+  BaseRepoState load_metadata(GCancellable *cancellable);
+
   // Acquire the cached Base, initializing it on demand, and hold the lock until the returned guard is destroyed.
   BaseRead acquire_read();
   // Same access, with cancellation while waiting for the lock or initializing the Base.
