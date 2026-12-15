@@ -61,6 +61,19 @@ If RPM Fusion metadata prevents the GTK development package from installing, ret
 sudo dnf --disablerepo='rpmfusion*' install gtk4-devel
 ```
 
+## Memory allocator
+
+On glibc systems, the GUI sets a default limit of two allocation arenas before starting GTK.
+Benchmarks showed lower peak resident memory with little change in package query durations.
+Explicit `MALLOC_ARENA_MAX` or `glibc.malloc.arena_max` settings take precedence over this application default.
+For example, run with glibc's automatic arena limit to compare memory usage:
+
+```sh
+MALLOC_ARENA_MAX=0 ./dnfui
+```
+
+The backend CLI and test executables retain their existing allocator settings.
+
 ## Backend CLI probe
 
 The source tree includes a small developer CLI for testing the backend without starting the GTK application.
