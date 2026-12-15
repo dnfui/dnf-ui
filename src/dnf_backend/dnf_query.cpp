@@ -32,12 +32,15 @@
 
 namespace dnf_backend_internal {
 
+// Copy retained installed rows and move available rows that are no longer needed.
+template <typename Row>
 static void
-remember_newest_row(std::map<std::string, PackageRow> &rows_by_name_arch, const PackageRow &row)
+remember_newest_row(std::map<std::string, PackageRow> &rows_by_name_arch, Row &&row)
 {
-  auto [it, inserted] = rows_by_name_arch.try_emplace(row.name_arch_key(), row);
+  // try_emplace leaves the row untouched when the key already exists.
+  auto [it, inserted] = rows_by_name_arch.try_emplace(row.name_arch_key(), std::forward<Row>(row));
   if (!inserted && libdnf5::rpm::evrcmp(row, it->second) > 0) {
-    it->second = row;
+    it->second = std::forward<Row>(row);
   }
 }
 
@@ -238,7 +241,7 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
     // Leave the relation unknown until the candidate can be compared with installed packages.
     PackageRow row = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
     row.is_newest_available = true;
-    remember_newest_row(rows_by_name_arch, row);
+    remember_newest_row(rows_by_name_arch, std::move(row));
   }
 
   return rows_by_name_arch;
@@ -378,7 +381,7 @@ collect_newest_available_rows_for_package_names(libdnf5::Base &base,
 
     PackageRow row = make_package_row_with_installonly(pkg, PackageRepoCandidateRelation::UNKNOWN, installonly_nevras);
     row.is_newest_available = true;
-    remember_newest_row(rows_by_name_arch, row);
+    remember_newest_row(rows_by_name_arch, std::move(row));
   }
 
   return rows_by_name_arch;

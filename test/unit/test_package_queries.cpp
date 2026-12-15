@@ -133,6 +133,12 @@ TEST_CASE("Installed search collects matches without filtering the full snapshot
   const auto installonly_nevras = dnf_backend_internal::collect_installonly_nevras(read.base, nullptr);
   auto all = dnf_backend_internal::collect_installed_rows(read.base, nullptr, installonly_nevras, options);
   REQUIRE_FALSE(all.rows.empty());
+  for (const auto &row : all.rows) {
+    REQUIRE(all.nevras.contains(row.nevra));
+    REQUIRE(all.rows_by_name_arch.contains(row.name_arch_key()));
+    REQUIRE(row.repo == "@System");
+    REQUIRE_FALSE(row.summary.empty());
+  }
 
   const std::string pattern = all.rows.front().name;
   auto expected =
@@ -327,6 +333,32 @@ TEST_CASE("Search results keep one visible EVR per package name and architecture
     INFO(key);
     REQUIRE(versions.size() == 1);
   }
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Latest available row retains package metadata")
+{
+  auto read = BaseManager::instance().acquire_read();
+  const auto installonly_nevras = dnf_backend_internal::collect_installonly_nevras(read.base, nullptr);
+  const auto rows = dnf_backend_internal::collect_available_rows_by_name_arch(
+      read.base, nullptr, installonly_nevras, backend_search_options(false, false));
+
+  libdnf5::rpm::PackageQuery query(read.base);
+  query.filter_available();
+  query.filter_name("dnfui-filelists-fixture", libdnf5::sack::QueryCmp::EQ);
+  REQUIRE(query.size() == 1);
+  const auto pkg = *query.begin();
+  const auto &row = rows.at(pkg.get_name() + "\n" + pkg.get_arch());
+
+  REQUIRE(row.nevra == pkg.get_nevra());
+  REQUIRE(row.name == pkg.get_name());
+  REQUIRE(row.epoch == pkg.get_epoch());
+  REQUIRE(row.version == pkg.get_version());
+  REQUIRE(row.release == pkg.get_release());
+  REQUIRE(row.arch == pkg.get_arch());
+  REQUIRE(row.repo == pkg.get_repo_id());
+  REQUIRE(row.summary == pkg.get_summary());
+  REQUIRE(row.install_size == pkg.get_install_size());
+  REQUIRE(row.is_newest_available);
 }
 
 TEST_CASE("Browse results keep one latest row per package name and architecture by default")
