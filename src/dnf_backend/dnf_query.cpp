@@ -35,7 +35,7 @@ namespace dnf_backend_internal {
 static void
 remember_newest_row(std::map<std::string, PackageRow> &rows_by_name_arch, const PackageRow &row)
 {
-  auto [it, inserted] = rows_by_name_arch.emplace(row.name_arch_key(), row);
+  auto [it, inserted] = rows_by_name_arch.try_emplace(row.name_arch_key(), row);
   if (!inserted && libdnf5::rpm::evrcmp(row, it->second) > 0) {
     it->second = row;
   }
@@ -596,19 +596,21 @@ visible_rows_from_maps(std::map<std::string, PackageRow> available_rows,
                        bool repo_metadata_available)
 {
   for (const auto &[key, stored_installed_row] : installed_rows) {
-    PackageRow installed_row = stored_installed_row;
-    if (repo_metadata_available) {
-      annotate_installed_row_with_repo_candidate(installed_row, available_rows);
-    }
-
     auto visible_it = available_rows.find(key);
-    if (visible_it == available_rows.end()) {
-      available_rows.emplace(key, std::move(installed_row));
+    // Keep a newer installed version visible even when the repository contains an older candidate.
+    if (visible_it != available_rows.end() && libdnf5::rpm::evrcmp(stored_installed_row, visible_it->second) <= 0) {
       continue;
     }
 
-    // Keep a newer installed version visible even when the repository contains an older candidate.
-    if (libdnf5::rpm::evrcmp(installed_row, visible_it->second) > 0) {
+    PackageRow installed_row = stored_installed_row;
+    if (repo_metadata_available) {
+      annotate_installed_row_with_repo_candidate(installed_row,
+                                                 visible_it == available_rows.end() ? nullptr : &visible_it->second);
+    }
+
+    if (visible_it == available_rows.end()) {
+      available_rows.emplace(key, std::move(installed_row));
+    } else {
       visible_it->second = std::move(installed_row);
     }
   }

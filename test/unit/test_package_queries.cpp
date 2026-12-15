@@ -480,6 +480,51 @@ TEST_CASE("All-version search results keep one row per exact NEVRA")
   }
 }
 
+TEST_CASE("Latest-version merge preserves visible rows and installed candidate metadata")
+{
+  PackageRow older = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");
+  PackageRow newer = make_backend_test_row("demo-2.0-1.x86_64", "demo", "2.0", "1", "x86_64", "updates");
+  newer.is_newest_available = true;
+  PackageRow local = make_backend_test_row("local-1.0-1.noarch", "local", "1.0", "1", "noarch", "@System");
+  local.repo_candidate_exact_available = true;
+
+  std::map<std::string, PackageRow> installed { { older.name_arch_key(), older }, { local.name_arch_key(), local } };
+  std::map<std::string, PackageRow> available { { newer.name_arch_key(), newer } };
+
+  auto rows = dnf_backend_internal::visible_rows_from_maps(available, installed, true);
+  REQUIRE(rows.size() == 2);
+  const PackageRow *visible = find_backend_test_row_by_nevra(rows, newer.nevra);
+  REQUIRE(visible != nullptr);
+  REQUIRE(visible->repo == newer.repo);
+  REQUIRE(visible->is_newest_available);
+  REQUIRE_FALSE(visible->repo_candidate);
+  const PackageRow *local_result = find_backend_test_row_by_nevra(rows, local.nevra);
+  REQUIRE(local_result != nullptr);
+  REQUIRE(local_result->repo_candidate_relation == PackageRepoCandidateRelation::NONE);
+  REQUIRE(local_result->repo_candidate_exact_available);
+
+  installed.at(older.name_arch_key()) = newer;
+  installed.at(older.name_arch_key()).repo = "@System";
+  rows = dnf_backend_internal::visible_rows_from_maps(available, installed, true);
+  visible = find_backend_test_row_by_nevra(rows, newer.nevra);
+  REQUIRE(visible != nullptr);
+  REQUIRE(visible->repo == newer.repo);
+  REQUIRE_FALSE(visible->repo_candidate);
+
+  older.repo = "fedora";
+  older.is_newest_available = true;
+  available.at(newer.name_arch_key()) = older;
+  rows = dnf_backend_internal::visible_rows_from_maps(available, installed, true);
+  visible = find_backend_test_row_by_nevra(rows, newer.nevra);
+  REQUIRE(visible != nullptr);
+  REQUIRE(visible->repo == "@System");
+  REQUIRE(visible->repo_candidate_relation == PackageRepoCandidateRelation::OLDER);
+  REQUIRE(visible->repo_candidate);
+  REQUIRE(visible->repo_candidate->nevra == older.nevra);
+  REQUIRE(visible->repo_candidate->repo == older.repo);
+  REQUIRE(visible->repo_candidate->is_newest_available);
+}
+
 TEST_CASE("All-version merge keeps distinct available package versions")
 {
   PackageRow older = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "fedora");
