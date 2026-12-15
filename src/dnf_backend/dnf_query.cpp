@@ -384,13 +384,13 @@ collect_newest_available_rows_for_package_names(libdnf5::Base &base,
   return rows_by_name_arch;
 }
 
-static std::set<std::string>
-collect_repo_nevras_for_package_names(libdnf5::Base &base,
-                                      GCancellable *cancellable,
-                                      const std::vector<PackageRow> &package_rows)
+std::set<std::string>
+collect_available_installed_nevras(libdnf5::Base &base,
+                                   GCancellable *cancellable,
+                                   const InstalledQueryResult &installed)
 {
   std::set<std::string> repo_nevras;
-  std::vector<std::string> names = package_names_from_rows(package_rows);
+  std::vector<std::string> names = package_names_from_rows(installed.rows);
   if (names.empty()) {
     return repo_nevras;
   }
@@ -407,7 +407,10 @@ collect_repo_nevras_for_package_names(libdnf5::Base &base,
       return repo_nevras;
     }
 
-    repo_nevras.insert(pkg.get_nevra());
+    std::string nevra = pkg.get_nevra();
+    if (installed.nevras.contains(nevra)) {
+      repo_nevras.insert(std::move(nevra));
+    }
   }
 
   return repo_nevras;
@@ -490,7 +493,7 @@ annotate_installed_result_with_exact_available_nevras_best_effort(libdnf5::Base 
                                                                   GCancellable *cancellable)
 {
   try {
-    std::set<std::string> available_nevras = collect_repo_nevras_for_package_names(base, cancellable, installed.rows);
+    std::set<std::string> available_nevras = collect_available_installed_nevras(base, cancellable, installed);
     if (package_query_cancelled(cancellable)) {
       return;
     }
@@ -702,7 +705,7 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
       }
 
       std::set<std::string> available_nevras =
-          collect_repo_nevras_for_package_names(base, cancellable, installed_snapshot.rows);
+          collect_available_installed_nevras(base, cancellable, installed_snapshot);
       if (package_query_cancelled(cancellable)) {
         return {};
       }
@@ -856,7 +859,7 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
         return {};
       }
 
-      std::set<std::string> available_nevras = collect_repo_nevras_for_package_names(base, cancellable, installed.rows);
+      std::set<std::string> available_nevras = collect_available_installed_nevras(base, cancellable, installed);
       if (package_query_cancelled(cancellable)) {
         return {};
       }

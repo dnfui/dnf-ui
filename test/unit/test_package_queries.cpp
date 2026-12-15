@@ -714,6 +714,33 @@ TEST_CASE("All-version merge keeps distinct installed package versions")
   REQUIRE(find_backend_test_row_by_nevra(rows, installed_two.nevra) != nullptr);
 }
 
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Reinstall lookup retains only exact installed versions")
+{
+  auto read = BaseManager::instance().acquire_read();
+
+  PackageRow exact = make_backend_test_row(
+      "dnfui-filelists-fixture-1-1.noarch", "dnfui-filelists-fixture", "1", "1", "noarch", "@System");
+  PackageRow missing = make_backend_test_row(
+      "dnfui-filelists-fixture-2-1.noarch", "dnfui-filelists-fixture", "2", "1", "noarch", "@System");
+
+  dnf_backend_internal::InstalledQueryResult installed;
+  installed.rows = { missing };
+  installed.nevras = { missing.nevra };
+  installed.rows_by_name_arch.emplace(missing.name_arch_key(), missing);
+
+  REQUIRE(dnf_backend_internal::collect_available_installed_nevras(read.base, nullptr, installed).empty());
+
+  installed.rows.push_back(exact);
+  installed.nevras.insert(exact.nevra);
+
+  const auto available = dnf_backend_internal::collect_available_installed_nevras(read.base, nullptr, installed);
+  REQUIRE(available == std::set<std::string> { exact.nevra });
+  dnf_backend_internal::annotate_installed_result_with_exact_available_nevras(installed, available);
+  REQUIRE_FALSE(installed.rows.front().repo_candidate_exact_available);
+  REQUIRE(installed.rows.back().repo_candidate_exact_available);
+  REQUIRE_FALSE(installed.rows_by_name_arch.at(missing.name_arch_key()).repo_candidate_exact_available);
+}
+
 TEST_CASE("Exact reinstall availability follows each installed version and architecture")
 {
   PackageRow older = make_backend_test_row("demo-1.0-1.x86_64", "demo", "1.0", "1", "x86_64", "@System");

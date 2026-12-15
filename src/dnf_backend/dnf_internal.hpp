@@ -77,6 +77,11 @@ InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             const std::set<std::string> *matching_nevras = nullptr,
                                             InstalledQueryResult *full_snapshot = nullptr);
 
+// Collect only exact installed NEVRAs with a repository copy.
+std::set<std::string> collect_available_installed_nevras(libdnf5::Base &base,
+                                                         GCancellable *cancellable,
+                                                         const InstalledQueryResult &installed);
+
 // Update reinstall availability in both collections without changing the newest installed version lookup.
 void annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
                                                            const std::set<std::string> &available_nevras);
