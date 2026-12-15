@@ -253,6 +253,7 @@ The UI distinguishes an unavailable file list from an installed package with no 
 The shared Base does not request optional changelog metadata.
 Installed changelogs come from local rpmdb metadata.
 Available changelogs use a temporary Base with repository `other` metadata, after releasing the shared Base read lock.
+Live and cached repository changelog loads omit the installed repository because the normal Base has already checked it.
 The temporary read holds the manager lock until its Base is destroyed.
 Cancellation stops requests waiting for that lock and prevents further metadata loading when observed.
 

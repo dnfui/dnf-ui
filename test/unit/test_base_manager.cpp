@@ -206,6 +206,50 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Cancelled searches finish before th
   REQUIRE_FALSE(retry_rows.empty());
 }
 
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Repository changelog reads do not load installed packages")
+{
+  auto &manager = BaseManager::instance();
+
+  auto check_changelog_base = [&manager](BaseRepoState expected_state) {
+    auto read = manager.acquire_changelog_read(nullptr);
+    REQUIRE(read.repo_state == expected_state);
+
+    libdnf5::rpm::PackageQuery installed(*read.base);
+    installed.filter_installed();
+    REQUIRE(installed.empty());
+
+    libdnf5::rpm::PackageQuery available(*read.base);
+    available.filter_nevra("dnfui-filelists-fixture-1-1.noarch");
+    REQUIRE(available.size() == 1);
+    REQUIRE((*available.begin()).get_changelogs().size() == 2);
+  };
+
+  SECTION("Live metadata")
+  {
+    check_changelog_base(BaseRepoState::LIVE_METADATA);
+  }
+
+  SECTION("Cached metadata")
+  {
+    check_changelog_base(BaseRepoState::LIVE_METADATA);
+    ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
+    check_changelog_base(BaseRepoState::CACHED_METADATA);
+  }
+
+  SECTION("Installed-only fallback")
+  {
+    ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
+    ScopedEnvVar cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
+    auto read = manager.acquire_changelog_read(nullptr);
+    REQUIRE(read.repo_state == BaseRepoState::INSTALLED_ONLY);
+    libdnf5::rpm::PackageQuery installed(*read.base);
+    installed.filter_installed();
+    REQUIRE_FALSE(installed.empty());
+  }
+
+  REQUIRE_FALSE(manager.has_cached_base_for_tests());
+}
+
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Changelog reads serialize temporary metadata and respect cancellation")
 {
   auto &manager = BaseManager::instance();

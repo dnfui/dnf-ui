@@ -357,7 +357,7 @@ expire_repository_metadata_cache(libdnf5::Base &base)
 }
 
 static void
-load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable)
+load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable, bool load_changelog_metadata)
 {
   auto repo_sack = base.get_repo_sack();
 
@@ -381,6 +381,9 @@ load_repo_data(libdnf5::Base &base, RepoLoadMode mode, GCancellable *cancellable
   DNFUI_TRACE("BaseManager load repos start mode=%d", static_cast<int>(mode));
   if (mode == RepoLoadMode::SYSTEM_ONLY) {
     repo_sack->load_repos(libdnf5::repo::Repo::Type::SYSTEM);
+  } else if (load_changelog_metadata) {
+    // The normal Base has already been checked for an installed changelog.
+    repo_sack->load_repos(libdnf5::repo::Repo::Type::AVAILABLE);
   } else {
     repo_sack->load_repos();
   }
@@ -417,7 +420,7 @@ build_base_for_mode(RepoLoadMode mode,
     throw_if_rebuild_cancelled(cancellable);
     expire_repository_metadata_cache(*result.base);
   }
-  load_repo_data(*result.base, mode, cancellable);
+  load_repo_data(*result.base, mode, cancellable, load_changelog_metadata);
   if (mode == RepoLoadMode::CACHE_ONLY_METADATA || mode == RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA) {
     result.repo_state = BaseRepoState::CACHED_METADATA;
   } else if (mode == RepoLoadMode::SYSTEM_ONLY) {
