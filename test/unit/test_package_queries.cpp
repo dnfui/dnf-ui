@@ -130,16 +130,18 @@ TEST_CASE("Installed search collects matches without filtering the full snapshot
   reset_backend_globals();
   auto read = BaseManager::instance().acquire_read();
   const DnfBackendSearchOptions options = backend_search_options(false, true);
-  auto all = dnf_backend_internal::collect_installed_rows(read.base, nullptr, options);
+  const auto installonly_nevras = dnf_backend_internal::collect_installonly_nevras(read.base, nullptr);
+  auto all = dnf_backend_internal::collect_installed_rows(read.base, nullptr, installonly_nevras, options);
   REQUIRE_FALSE(all.rows.empty());
 
   const std::string pattern = all.rows.front().name;
-  auto expected = dnf_backend_internal::collect_installed_rows(read.base, nullptr, options, &pattern);
+  auto expected =
+      dnf_backend_internal::collect_installed_rows(read.base, nullptr, installonly_nevras, options, &pattern);
   REQUIRE_FALSE(expected.rows.empty());
 
   dnf_backend_internal::InstalledQueryResult snapshot;
-  auto filtered =
-      dnf_backend_internal::collect_installed_rows(read.base, nullptr, options, &pattern, nullptr, &snapshot);
+  auto filtered = dnf_backend_internal::collect_installed_rows(
+      read.base, nullptr, installonly_nevras, options, &pattern, nullptr, &snapshot);
 
   REQUIRE(filtered.nevras == expected.nevras);
   REQUIRE(snapshot.nevras == all.nevras);
@@ -156,8 +158,8 @@ TEST_CASE("Installed search collects matches without filtering the full snapshot
 
   GCancellable *cancellable = g_cancellable_new();
   g_cancellable_cancel(cancellable);
-  filtered =
-      dnf_backend_internal::collect_installed_rows(read.base, cancellable, options, &pattern, nullptr, &snapshot);
+  filtered = dnf_backend_internal::collect_installed_rows(
+      read.base, cancellable, installonly_nevras, options, &pattern, nullptr, &snapshot);
   g_object_unref(cancellable);
   REQUIRE(filtered.rows.empty());
   REQUIRE(filtered.nevras.empty());
@@ -366,6 +368,12 @@ TEST_CASE("Backend marks real available installonly packages")
   REQUIRE(all_row != nullptr);
   REQUIRE(all_row->installonly);
 
+  auto search_rows =
+      dnf_backend_search_package_rows_interruptible(compact_row->name, backend_search_options(false, true), nullptr);
+  const PackageRow *search_row = find_backend_test_row_by_nevra(search_rows, compact_row->nevra);
+  REQUIRE(search_row != nullptr);
+  REQUIRE(search_row->installonly);
+
   bool metadata_missing = false;
   auto exact_rows =
       dnf_backend_get_package_rows_by_nevras_interruptible({ compact_row->nevra }, nullptr, metadata_missing);
@@ -395,6 +403,12 @@ TEST_CASE("Backend marks real installed installonly packages")
   const PackageRow *installed_row = find_backend_test_row_by_nevras(installed_rows, installonly_nevras);
   REQUIRE(installed_row != nullptr);
   REQUIRE(installed_row->installonly);
+
+  auto search_rows = dnf_backend_search_package_rows_interruptible(
+      installed_row->name, backend_search_options(false, true, false), nullptr);
+  const PackageRow *search_row = find_backend_test_row_by_nevra(search_rows, installed_row->nevra);
+  REQUIRE(search_row != nullptr);
+  REQUIRE(search_row->installonly);
 
   bool metadata_missing = false;
   auto exact_rows =
@@ -433,8 +447,9 @@ TEST_CASE("All-version browse marks the same newest available candidates as the 
   std::map<std::string, PackageRow> newest_rows;
   {
     auto read = BaseManager::instance().acquire_read();
+    const auto installonly_nevras = dnf_backend_internal::collect_installonly_nevras(read.base, nullptr);
     newest_rows = dnf_backend_internal::collect_available_rows_by_name_arch(
-        read.base, nullptr, backend_search_options(false, false));
+        read.base, nullptr, installonly_nevras, backend_search_options(false, false));
   }
 
   for (const auto &row : results) {

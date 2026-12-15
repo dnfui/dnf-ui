@@ -54,11 +54,16 @@ make_package_row(const libdnf5::rpm::Package &pkg,
 
 bool package_query_cancelled(GCancellable *cancellable);
 
+// Use DNF's installonly configuration rather than maintaining a separate list of package names.
+std::set<std::string> collect_installonly_nevras(libdnf5::Base &base, GCancellable *cancellable);
+
 // The caller supplies the Base so related queries use the same locked package data.
+// Reuse installonly NEVRAs collected from that Base.
 // Return the newest matching row per name and architecture from the latest available versions.
 std::map<std::string, PackageRow>
 collect_available_rows_by_name_arch(libdnf5::Base &base,
                                     GCancellable *cancellable,
+                                    const std::set<std::string> &installonly_nevras,
                                     const DnfBackendSearchOptions &search_options,
                                     const std::string *pattern = nullptr,
                                     const std::set<std::string> *matching_nevras = nullptr);
@@ -66,6 +71,7 @@ collect_available_rows_by_name_arch(libdnf5::Base &base,
 // When requested, also collect the complete installed snapshot during the same scan.
 InstalledQueryResult collect_installed_rows(libdnf5::Base &base,
                                             GCancellable *cancellable,
+                                            const std::set<std::string> &installonly_nevras,
                                             const DnfBackendSearchOptions &search_options,
                                             const std::string *pattern = nullptr,
                                             const std::set<std::string> *matching_nevras = nullptr,

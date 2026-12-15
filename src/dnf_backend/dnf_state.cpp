@@ -263,7 +263,8 @@ refresh_installed_snapshot(bool drop_cached_base)
                                  : BaseManager::instance().acquire_system_only_read();
     libdnf5::Base &base = *read.base;
     const DnfBackendSearchOptions search_options {};
-    installed = collect_installed_rows(base, nullptr, search_options);
+    const auto installonly_nevras = collect_installonly_nevras(base, nullptr);
+    installed = collect_installed_rows(base, nullptr, installonly_nevras, search_options);
     protected_names = collect_self_protected_package_names(base);
   } // Base read lock released before acquiring g_installed_mutex
 
