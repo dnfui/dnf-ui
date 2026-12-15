@@ -375,7 +375,7 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
       break;
     case DeferredDetailsPage::CHANGELOG:
       DNFUI_TRACE("Package changelog load start nevra=%s", td->details_query_nevra.c_str());
-      td->text = dnf_backend_get_package_changelog(td->details_query_nevra);
+      td->text = dnf_backend_get_package_changelog(td->details_query_nevra, cancellable);
       DNFUI_TRACE("Package changelog loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     }
@@ -386,6 +386,8 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
     }
 
     g_task_return_boolean(task, TRUE);
+  } catch (const BaseOperationCancelled &) {
+    return_package_details_task_cancelled(task);
   } catch (const std::exception &e) {
     DNFUI_TRACE(
         "Deferred package details load failed nevra=%s error=%s", td ? td->details_query_nevra.c_str() : "", e.what());

@@ -206,6 +206,65 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Cancelled searches finish before th
   REQUIRE_FALSE(retry_rows.empty());
 }
 
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Changelog reads serialize temporary metadata and respect cancellation")
+{
+  auto &manager = BaseManager::instance();
+  const auto generation = manager.current_generation();
+  auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  GCancellable *cancel = cancellable.get();
+
+  bool temporary_read = false;
+  SECTION("Cancelled normal changelog lookup")
+  {
+    temporary_read = false;
+  }
+  SECTION("Cancelled temporary changelog load")
+  {
+    temporary_read = true;
+  }
+
+  std::promise<void> worker_started;
+  auto started = worker_started.get_future();
+  std::future<bool> result;
+  std::future_status start_status;
+  std::future_status blocked_status;
+  std::future_status cancelled_status;
+
+  {
+    auto read = manager.acquire_changelog_read(nullptr);
+    REQUIRE(read.base != nullptr);
+    result = std::async(std::launch::async, [&manager, &worker_started, temporary_read, cancel]() {
+      worker_started.set_value();
+      try {
+        if (temporary_read) {
+          auto next_read = manager.acquire_changelog_read(cancel);
+          (void)next_read;
+        } else {
+          dnf_backend_get_package_changelog("dnfui-filelists-fixture-1-1.noarch", cancel);
+        }
+      } catch (const BaseOperationCancelled &) {
+        return true;
+      }
+      return false;
+    });
+
+    start_status = started.wait_for(std::chrono::seconds(2));
+    blocked_status = result.wait_for(std::chrono::milliseconds(50));
+    g_cancellable_cancel(cancel);
+    cancelled_status = result.wait_for(std::chrono::seconds(2));
+  }
+
+  REQUIRE(result.get());
+  REQUIRE(start_status == std::future_status::ready);
+  REQUIRE(blocked_status == std::future_status::timeout);
+  REQUIRE(cancelled_status == std::future_status::ready);
+  REQUIRE_THROWS_AS(manager.acquire_changelog_read(cancel), BaseOperationCancelled);
+  REQUIRE_THROWS_AS(dnf_backend_get_package_changelog("dnfui-filelists-fixture-1-1.noarch", cancel),
+                    BaseOperationCancelled);
+  REQUIRE_FALSE(manager.has_cached_base_for_tests());
+  REQUIRE(manager.current_generation() == generation);
+}
+
 // After an upgrade, an incompatible plugin must not prevent DNF UI from reading package data.
 TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
 {
@@ -243,7 +302,8 @@ TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
 
   SECTION("Changelog Base")
   {
-    REQUIRE(mgr.build_changelog_base() != nullptr);
+    auto read = mgr.acquire_changelog_read(nullptr);
+    REQUIRE(read.base != nullptr);
   }
 
   SECTION("Installed-only fallback")

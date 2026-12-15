@@ -707,21 +707,24 @@ BaseManager::build_transaction_history_base()
   });
 }
 
-std::shared_ptr<libdnf5::Base>
-BaseManager::build_changelog_base()
+TemporaryBaseRead
+BaseManager::acquire_changelog_read(GCancellable *cancellable)
 {
-  std::unique_lock<std::mutex> lock(base_mutex);
-  BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, nullptr, {}, true);
+  std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
+  while (!lock.try_lock()) {
+    throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+
+  throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+  BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, cancellable, {}, true);
   if (!built.base) {
     throw std::runtime_error("Changelog backend initialization failed (Base is null).");
   }
 
-  libdnf5::Base *raw_base = built.base.get();
-  return std::shared_ptr<libdnf5::Base>(raw_base, [this, built = std::move(built)](libdnf5::Base *) mutable {
-    std::unique_lock<std::mutex> lock(base_mutex);
-    built.base.reset();
-    trim_free_heap();
-  });
+  TemporaryBaseRead read(std::move(built.base), BaseGuard(std::move(lock)), built.repo_state);
+  throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+  return read;
 }
 
 BaseRepoState

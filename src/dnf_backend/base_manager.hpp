@@ -73,9 +73,9 @@ class BaseManager {
   // Load file lists in a temporary Base without replacing the cached Base. Hold the lock through the query.
   // Keep the cancellable alive until the call returns.
   TemporaryBaseRead acquire_filelists_read(GCancellable *cancellable);
-  // Build a private Base with repository changelog metadata. Serialize construction and destruction, not queries.
-  // IMPORTANT: Release the last reference outside any BaseManager guard. The deleter acquires the manager lock.
-  std::shared_ptr<libdnf5::Base> build_changelog_base();
+  // Hold the lock until the temporary changelog Base is destroyed to avoid overlapping metadata loads.
+  // Keep the cancellable alive until the call returns.
+  TemporaryBaseRead acquire_changelog_read(GCancellable *cancellable);
   // Read only the rpmdb under the manager lock without invalidating the cached Base.
   TemporaryBaseRead acquire_system_only_read();
   // Invalidate the cached Base and read the rpmdb under one lock without advancing the generation.

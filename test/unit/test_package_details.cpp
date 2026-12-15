@@ -113,7 +113,12 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available changelog retains entries
       "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
   REQUIRE(results.size() == 1);
 
+  auto &manager = BaseManager::instance();
+  const auto generation = manager.current_generation();
+  REQUIRE(manager.has_cached_base_for_tests());
   const std::string changelog = dnf_backend_get_package_changelog(results.front().nevra);
+  REQUIRE(manager.has_cached_base_for_tests());
+  REQUIRE(manager.current_generation() == generation);
   const size_t newer = changelog.find("Author: Newer author\nNewer entry\n\n");
   const size_t older = changelog.find("Author: Older author\nOlder entry\n\n");
   REQUIRE(newer != std::string::npos);

@@ -404,7 +404,8 @@ std::string dnf_backend_get_package_deps(const std::string &pkg_nevra,
                                          std::vector<PackageRequirementLink> *requirement_links = nullptr,
                                          std::vector<int> *heading_offsets = nullptr);
 // Read the changelog for the exact NEVRA, preferring local installed metadata.
-std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra);
+// Throws BaseOperationCancelled if cancellation is observed.
+std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra, GCancellable *cancellable = nullptr);
 
 #ifdef DNFUI_BUILD_TESTS
 bool dnf_backend_installed_snapshot_contains_for_tests(const std::string &nevra);

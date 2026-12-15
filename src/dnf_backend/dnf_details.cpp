@@ -371,10 +371,10 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
 
 // Changelog entries own their text and can be used after the Base is released.
 static std::optional<std::vector<libdnf5::rpm::Changelog>>
-load_changelog_entries(const std::string &pkg_nevra)
+load_changelog_entries(const std::string &pkg_nevra, GCancellable *cancellable)
 {
   {
-    auto read = BaseManager::instance().acquire_read();
+    auto read = BaseManager::instance().acquire_read(cancellable);
     libdnf5::rpm::PackageQuery query(read.base);
 
     query.filter_nevra(pkg_nevra);
@@ -394,8 +394,8 @@ load_changelog_entries(const std::string &pkg_nevra)
   }
 
   // IMPORTANT: Release the shared Base lock before building a temporary Base with repository changelog metadata.
-  auto changelog_base = BaseManager::instance().build_changelog_base();
-  libdnf5::rpm::PackageQuery available_changelog(*changelog_base);
+  auto read = BaseManager::instance().acquire_changelog_read(cancellable);
+  libdnf5::rpm::PackageQuery available_changelog(*read.base);
 
   available_changelog.filter_nevra(pkg_nevra);
 
@@ -409,9 +409,12 @@ load_changelog_entries(const std::string &pkg_nevra)
 }
 
 std::string
-dnf_backend_get_package_changelog(const std::string &pkg_nevra)
+dnf_backend_get_package_changelog(const std::string &pkg_nevra, GCancellable *cancellable)
 {
-  auto entries = load_changelog_entries(pkg_nevra);
+  auto entries = load_changelog_entries(pkg_nevra, cancellable);
+  if (g_cancellable_is_cancelled(cancellable)) {
+    throw BaseOperationCancelled("Changelog query was cancelled.");
+  }
   if (!entries) {
     return _("No changelog available.");
   }
