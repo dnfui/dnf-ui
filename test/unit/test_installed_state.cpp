@@ -581,13 +581,18 @@ TEST_CASE("Annotation fallback keeps installed rows usable when repo lookup fail
 
   dnf_backend_testonly_replace_installed_snapshot({ row.nevra });
 
-  std::vector<PackageRow> rows { row };
-  dnf_backend_internal::annotate_installed_rows_with_repo_candidates_best_effort(
-      rows, nullptr, [](GCancellable *) -> std::map<std::string, PackageRow> {
+  dnf_backend_internal::InstalledQueryResult installed;
+  installed.rows = { row };
+  installed.nevras = { row.nevra };
+  installed.rows_by_name_arch.emplace(row.name_arch_key(), row);
+  dnf_backend_internal::annotate_installed_result_with_repo_candidates_best_effort(
+      installed, nullptr, [](GCancellable *) -> std::map<std::string, PackageRow> {
         throw std::runtime_error("forced annotation failure");
       });
 
-  REQUIRE(rows.size() == 1);
-  REQUIRE(rows.front().repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
-  REQUIRE(dnf_backend_resolve_installed_package(rows.front()).state == PackageInstallState::INSTALLED);
+  REQUIRE(installed.rows.size() == 1);
+  REQUIRE(installed.rows.front().repo_candidate_relation == PackageRepoCandidateRelation::UNKNOWN);
+  REQUIRE(installed.rows_by_name_arch.at(row.name_arch_key()).repo_candidate_relation ==
+          PackageRepoCandidateRelation::UNKNOWN);
+  REQUIRE(dnf_backend_resolve_installed_package(installed.rows.front()).state == PackageInstallState::INSTALLED);
 }

@@ -470,16 +470,6 @@ collect_installed_rows(libdnf5::Base &base,
   return result;
 }
 
-// Rebuild the lookup after row annotations so the published cache contains the same metadata as the returned rows.
-static void
-refresh_installed_row_lookup(InstalledQueryResult &installed)
-{
-  installed.rows_by_name_arch.clear();
-  for (const auto &row : installed.rows) {
-    remember_newest_row(installed.rows_by_name_arch, row);
-  }
-}
-
 void
 annotate_installed_result_with_exact_available_nevras(InstalledQueryResult &installed,
                                                       const std::set<std::string> &available_nevras)
@@ -521,6 +511,7 @@ annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const Pack
     return;
   }
 
+  int cmp = libdnf5::rpm::evrcmp(*candidate, installed_row);
   installed_row.set_repo_candidate({
       .nevra = candidate->nevra,
       .epoch = candidate->epoch,
@@ -532,7 +523,6 @@ annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const Pack
   if (candidate->nevra == installed_row.nevra) {
     installed_row.repo_candidate_exact_available = true;
   }
-  int cmp = libdnf5::rpm::evrcmp(*candidate, installed_row);
   if (cmp > 0) {
     installed_row.repo_candidate_relation = PackageRepoCandidateRelation::NEWER;
   } else if (cmp < 0) {
@@ -563,11 +553,11 @@ annotate_installed_row_with_repo_candidate(PackageRow &installed_row, const Avai
 
 // Keep installed rows usable without repository metadata. A failed lookup leaves their relation unknown.
 void
-annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow> &installed_rows,
-                                                         GCancellable *cancellable,
-                                                         const AvailableRowsProvider &available_rows_provider)
+annotate_installed_result_with_repo_candidates_best_effort(InstalledQueryResult &installed,
+                                                           GCancellable *cancellable,
+                                                           const AvailableRowsProvider &available_rows_provider)
 {
-  if (installed_rows.empty()) {
+  if (installed.rows.empty()) {
     return;
   }
 
@@ -577,8 +567,18 @@ annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow>
       return;
     }
 
-    for (auto &row : installed_rows) {
-      annotate_installed_row_with_repo_candidate(row, available_rows);
+    for (auto &row : installed.rows) {
+      const std::string key = row.name_arch_key();
+      auto candidate = available_rows.find(key);
+      auto newest = installed.rows_by_name_arch.find(key);
+      annotate_installed_row_with_repo_candidate(row, candidate == available_rows.end() ? nullptr : &candidate->second);
+
+      // Keep candidate metadata in the lookup consistent with the newest installed row.
+      if (newest != installed.rows_by_name_arch.end() && newest->second.nevra == row.nevra) {
+        newest->second.repo_candidate_relation = row.repo_candidate_relation;
+        newest->second.repo_candidate = row.repo_candidate;
+        newest->second.repo_candidate_exact_available = row.repo_candidate_exact_available;
+      }
     }
   } catch (const std::exception &e) {
     DNFUI_TRACE("Installed row repo annotation skipped: %s", e.what());
@@ -767,10 +767,8 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
 
       // Repository annotation is optional so installed packages remain visible when metadata is unavailable.
       if (read.repo_state != BaseRepoState::INSTALLED_ONLY) {
-        annotate_installed_rows_with_repo_candidates_best_effort(
-            installed.rows,
-            cancellable,
-            [&base, &installed, &installonly_nevras](GCancellable *annotation_cancellable) {
+        annotate_installed_result_with_repo_candidates_best_effort(
+            installed, cancellable, [&base, &installed, &installonly_nevras](GCancellable *annotation_cancellable) {
               return collect_newest_available_rows_for_package_names(
                   base, annotation_cancellable, installonly_nevras, installed.rows);
             });
@@ -779,7 +777,6 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
         return {};
       }
 
-      refresh_installed_row_lookup(installed);
       protected_names = collect_self_protected_package_names(base);
 
       // Use libdnf5's unneeded classification without altering the full installed snapshot.

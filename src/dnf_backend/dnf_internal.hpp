@@ -85,9 +85,10 @@ void annotate_installed_result_with_exact_available_nevras(InstalledQueryResult 
 void annotate_installed_row_with_repo_candidate(PackageRow &installed_row,
                                                 const std::map<std::string, PackageRow> &available_rows);
 // Leave installed rows usable when the repository lookup fails.
-void annotate_installed_rows_with_repo_candidates_best_effort(std::vector<PackageRow> &installed_rows,
-                                                              GCancellable *cancellable,
-                                                              const AvailableRowsProvider &available_rows_provider);
+// Keep the existing newest installed row lookup consistent with the annotated rows.
+void annotate_installed_result_with_repo_candidates_best_effort(InstalledQueryResult &installed,
+                                                                GCancellable *cancellable,
+                                                                const AvailableRowsProvider &available_rows_provider);
 // Deduplicate exact NEVRAs and track visible candidates for the supplied installed packages.
 void add_available_view_row(AvailableViewRows &rows, PackageRow row, const InstalledQueryResult *installed = nullptr);
 // Keep one row per exact NEVRA, including installed versions absent from the available view.
