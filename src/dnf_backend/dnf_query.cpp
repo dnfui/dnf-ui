@@ -175,7 +175,11 @@ collect_matching_nevras(libdnf5::Base &base,
     collect(files);
   }
 
-  return package_query_cancelled(cancellable) ? std::set<std::string> {} : matches;
+  if (package_query_cancelled(cancellable)) {
+    return {};
+  }
+
+  return matches;
 }
 
 std::set<std::string>
