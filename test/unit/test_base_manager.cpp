@@ -289,9 +289,9 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
 
   {
     auto read = manager.acquire_read();
-    release = std::async(std::launch::async, [&manager, &worker_started, cancel]() {
+    release = std::async(std::launch::async, [&worker_started, cancel]() {
       worker_started.set_value();
-      manager.drop_cached_base(cancel, true);
+      dnf_backend_drop_cached_base(cancel);
     });
 
     start_status = started.wait_for(std::chrono::seconds(2));
@@ -308,15 +308,15 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
   REQUIRE(manager.current_generation() == generation);
 
   // A drop requested with an already cancelled token must also retain the Base.
-  manager.drop_cached_base(cancel, true);
+  dnf_backend_drop_cached_base(cancel);
   REQUIRE(manager.has_cached_base_for_tests());
   auto uncancelled = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
-  manager.drop_cached_base(uncancelled.get(), true);
+  dnf_backend_drop_cached_base(uncancelled.get());
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 
   // Clear List can request trimming after an earlier query already dropped the Base.
-  manager.drop_cached_base(uncancelled.get(), true);
+  dnf_backend_drop_cached_base(uncancelled.get(), true);
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 }

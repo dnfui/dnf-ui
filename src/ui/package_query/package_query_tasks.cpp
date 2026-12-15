@@ -138,7 +138,7 @@ struct QueryBackendBaseDropGuard {
     if (cancellable && g_cancellable_is_cancelled(cancellable)) {
       return;
     }
-    dnf_backend_drop_cached_base();
+    dnf_backend_drop_cached_base(cancellable);
   }
 
   private:
