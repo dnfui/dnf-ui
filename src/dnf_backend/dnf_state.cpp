@@ -145,7 +145,8 @@ preserve_local_refresh_reinstall_availability_locked(dnf_backend_internal::Insta
 // The caller holds g_installed_mutex throughout publication.
 bool
 publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult installed,
-                                  std::set<std::string> protected_names)
+                                  std::set<std::string> protected_names,
+                                  GCancellable *cancellable = nullptr)
 {
   // IMPORTANT: Retain previously discovered protected names even if a later rpmdb lookup finds no owner.
   std::set<std::string> next_protected_names = g_installed_state.self_protected_package_names;
@@ -155,6 +156,10 @@ publish_installed_snapshot_locked(dnf_backend_internal::InstalledQueryResult ins
   // NOTE: Metadata-only changes update the cache without reporting an installed identity or protection change.
   const bool changed = g_installed_state.nevras != installed.nevras ||
       g_installed_state.self_protected_package_names != next_protected_names;
+  // IMPORTANT: Check after acquiring the installed-state lock and before replacing any part of the snapshot.
+  if (g_cancellable_is_cancelled(cancellable)) {
+    throw BaseOperationCancelled("Package query was cancelled.");
+  }
   g_installed_state.nevras.swap(installed.nevras);
   g_installed_state.rows_by_name_arch.swap(installed.rows_by_name_arch);
   g_installed_state.self_protected_package_names.swap(next_protected_names);
@@ -225,10 +230,12 @@ self_protected_package_name_snapshot()
 }
 
 bool
-publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names)
+publish_installed_snapshot(InstalledQueryResult installed,
+                           std::set<std::string> protected_names,
+                           GCancellable *cancellable)
 {
   std::lock_guard<std::mutex> lock(g_installed_mutex);
-  return publish_installed_snapshot_locked(std::move(installed), std::move(protected_names));
+  return publish_installed_snapshot_locked(std::move(installed), std::move(protected_names), cancellable);
 }
 
 bool

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -72,6 +73,54 @@ TEST_CASE("Installed snapshot publish ignores metadata-only row changes")
   InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(second);
   REQUIRE(resolution.has_installed_row);
   REQUIRE(resolution.installed_row.summary == "Updated summary");
+}
+
+TEST_CASE("Cancelled installed snapshot publication preserves existing state")
+{
+  reset_backend_globals();
+
+  PackageRow original;
+  original.nevra = "demo-1-1.x86_64";
+  original.name = "demo";
+  original.version = "1";
+  original.release = "1";
+  original.arch = "x86_64";
+  original.repo = "@System";
+  original.summary = "Original summary";
+  REQUIRE(dnf_backend_testonly_publish_installed_snapshot_rows({ original }, { original.name }));
+
+  PackageRow replacement = original;
+  replacement.nevra = "demo-2-1.x86_64";
+  replacement.version = "2";
+  replacement.summary = "Replacement summary";
+
+  dnf_backend_internal::InstalledQueryResult installed;
+  installed.nevras = { replacement.nevra };
+  installed.rows_by_name_arch.emplace(replacement.name_arch_key(), replacement);
+
+  auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  g_cancellable_cancel(cancellable.get());
+  REQUIRE_THROWS_AS(
+      dnf_backend_internal::publish_installed_snapshot(installed, { "another-package" }, cancellable.get()),
+      BaseOperationCancelled);
+
+  REQUIRE(dnf_backend_installed_snapshot_size_for_tests() == 1);
+  REQUIRE(dnf_backend_installed_snapshot_contains_for_tests(original.nevra));
+  REQUIRE_FALSE(dnf_backend_installed_snapshot_contains_for_tests(replacement.nevra));
+  auto resolution = dnf_backend_resolve_installed_package(original);
+  REQUIRE(resolution.has_installed_row);
+  REQUIRE(resolution.installed_row.summary == original.summary);
+  REQUIRE(resolution.self_protected);
+  PackageRow another;
+  another.name = "another-package";
+  REQUIRE_FALSE(dnf_backend_resolve_installed_package(another).self_protected);
+
+  // The same scan can be published by an uncancelled request.
+  auto active = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
+  REQUIRE(dnf_backend_internal::publish_installed_snapshot(std::move(installed), { another.name }, active.get()));
+  REQUIRE(dnf_backend_installed_snapshot_contains_for_tests(replacement.nevra));
+  REQUIRE_FALSE(dnf_backend_installed_snapshot_contains_for_tests(original.nevra));
+  REQUIRE(dnf_backend_resolve_installed_package(another).self_protected);
 }
 
 // Reading the rpmdb must work even when neither live nor cached repository metadata can be loaded.

@@ -109,7 +109,10 @@ std::vector<PackageRow> visible_rows_from_maps(std::map<std::string, PackageRow>
 std::set<std::string> collect_self_protected_package_names(libdnf5::Base &base);
 // IMPORTANT: Release the Base lock before publishing a complete installed scan under g_installed_mutex.
 // Return true only if installed identities or protected names changed, not for metadata changes.
-bool publish_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);
+// Throws BaseOperationCancelled if cancellation is observed before publication.
+bool publish_installed_snapshot(InstalledQueryResult installed,
+                                std::set<std::string> protected_names,
+                                GCancellable *cancellable = nullptr);
 // Same locking and return contract as publish_installed_snapshot.
 // Preserve previous reinstall availability only for the same installed NEVRA.
 bool publish_local_installed_snapshot(InstalledQueryResult installed, std::set<std::string> protected_names);

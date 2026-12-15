@@ -675,8 +675,8 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
   InstalledQueryResult installed_snapshot;
   std::set<std::string> protected_names;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
-  {
-    try {
+  try {
+    {
       std::optional<TemporaryBaseRead> filelists_read;
       std::optional<BaseRead> normal_read;
       // File searches need file lists that ordinary package queries do not load.
@@ -738,16 +738,16 @@ dnf_backend_search_package_rows_interruptible(const std::string &pattern,
 
         rows = visible_rows_from_available_view(std::move(available_rows), filtered_installed, repo_metadata_available);
       }
-    } catch (const BaseOperationCancelled &) {
-      return {};
     }
-  }
 
-  publish_installed_snapshot(std::move(installed_snapshot), std::move(protected_names));
-  if (repo_state_out) {
-    *repo_state_out = repo_state;
+    publish_installed_snapshot(std::move(installed_snapshot), std::move(protected_names), cancellable);
+    if (repo_state_out) {
+      *repo_state_out = repo_state;
+    }
+    return rows;
+  } catch (const BaseOperationCancelled &) {
+    return {};
   }
-  return rows;
 }
 
 // IMPORTANT: Publish only complete, uncancelled installed scans.
@@ -759,8 +759,8 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
   InstalledQueryResult installed;
   std::set<std::string> protected_names;
   std::vector<PackageRow> unneeded_rows;
-  {
-    try {
+  try {
+    {
       auto read = BaseManager::instance().acquire_read(cancellable);
       libdnf5::Base &base = read.base;
       const auto installonly_nevras = collect_installonly_nevras(base, cancellable);
@@ -815,19 +815,15 @@ get_installed_package_rows_interruptible(GCancellable *cancellable, bool unneede
           }
         }
       }
-    } catch (const BaseOperationCancelled &) {
-      return {};
     }
-  }
 
-  if (package_query_cancelled(cancellable)) {
+    std::vector<PackageRow> visible_rows = unneeded_only ? std::move(unneeded_rows) : std::move(installed.rows);
+    // Publish the complete installed snapshot even when only unneeded rows are displayed.
+    publish_installed_snapshot(std::move(installed), std::move(protected_names), cancellable);
+    return visible_rows;
+  } catch (const BaseOperationCancelled &) {
     return {};
   }
-
-  std::vector<PackageRow> visible_rows = unneeded_only ? std::move(unneeded_rows) : std::move(installed.rows);
-  // Publish the complete installed snapshot even when only unneeded rows are displayed.
-  publish_installed_snapshot(std::move(installed), std::move(protected_names));
-  return visible_rows;
 }
 
 std::vector<PackageRow>
@@ -849,8 +845,8 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
   std::vector<PackageRow> rows;
   InstalledQueryResult installed;
   std::set<std::string> protected_names;
-  {
-    try {
+  try {
+    {
       auto read = BaseManager::instance().acquire_read(cancellable);
       libdnf5::Base &base = read.base;
       const bool repo_metadata_available = read.repo_state != BaseRepoState::INSTALLED_ONLY;
@@ -888,13 +884,13 @@ dnf_backend_get_browse_package_rows_interruptible(const DnfBackendSearchOptions 
         }
         rows = visible_rows_from_available_view(std::move(available_rows), installed, repo_metadata_available);
       }
-    } catch (const BaseOperationCancelled &) {
-      return {};
     }
-  }
 
-  publish_installed_snapshot(std::move(installed), std::move(protected_names));
-  return rows;
+    publish_installed_snapshot(std::move(installed), std::move(protected_names), cancellable);
+    return rows;
+  } catch (const BaseOperationCancelled &) {
+    return {};
+  }
 }
 
 std::vector<PackageRow>
