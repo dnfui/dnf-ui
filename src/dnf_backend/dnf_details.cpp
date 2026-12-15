@@ -369,35 +369,9 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
   return std::move(out).str();
 }
 
-static std::string
-format_changelog_entries(libdnf5::rpm::Package pkg)
-{
-  std::ostringstream out;
-
-  auto entries = pkg.get_changelogs();
-  if (entries.empty()) {
-    return _("No changelog entries found.");
-  }
-
-  std::sort(entries.begin(), entries.end(), [](const auto &left, const auto &right) {
-    return left.get_timestamp() > right.get_timestamp();
-  });
-
-  for (const auto &entry : entries) {
-    std::time_t ts = static_cast<std::time_t>(entry.get_timestamp());
-    std::tm tm_buf {};
-    localtime_r(&ts, &tm_buf);
-
-    out << _("Date") << ": " << std::put_time(&tm_buf, "%Y-%m-%d") << "\n"
-        << _("Author") << ": " << entry.get_author() << "\n"
-        << entry.get_text() << "\n\n";
-  }
-
-  return out.str();
-}
-
-std::string
-dnf_backend_get_package_changelog(const std::string &pkg_nevra)
+// Changelog entries own their text and can be used after the Base is released.
+static std::optional<std::vector<libdnf5::rpm::Changelog>>
+load_changelog_entries(const std::string &pkg_nevra)
 {
   {
     auto read = BaseManager::instance().acquire_read();
@@ -405,7 +379,7 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
 
     query.filter_nevra(pkg_nevra);
     if (query.empty()) {
-      return _("No changelog available.");
+      return std::nullopt;
     }
 
     // Prefer the local rpmdb changelog for an exact installed match.
@@ -415,7 +389,7 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
     if (!exact_installed.empty()) {
       exact_installed.filter_latest_evr();
       auto pkg = *exact_installed.begin();
-      return format_changelog_entries(pkg);
+      return pkg.get_changelogs();
     }
   }
 
@@ -426,10 +400,39 @@ dnf_backend_get_package_changelog(const std::string &pkg_nevra)
   available_changelog.filter_nevra(pkg_nevra);
 
   if (available_changelog.empty()) {
-    return _("No changelog available.");
+    return std::nullopt;
   }
 
   available_changelog.filter_latest_evr();
   auto pkg = *available_changelog.begin();
-  return format_changelog_entries(pkg);
+  return pkg.get_changelogs();
+}
+
+std::string
+dnf_backend_get_package_changelog(const std::string &pkg_nevra)
+{
+  auto entries = load_changelog_entries(pkg_nevra);
+  if (!entries) {
+    return _("No changelog available.");
+  }
+  if (entries->empty()) {
+    return _("No changelog entries found.");
+  }
+
+  std::sort(entries->begin(), entries->end(), [](const auto &left, const auto &right) {
+    return left.get_timestamp() > right.get_timestamp();
+  });
+
+  std::ostringstream out;
+  for (const auto &entry : *entries) {
+    std::time_t ts = static_cast<std::time_t>(entry.get_timestamp());
+    std::tm tm_buf {};
+    localtime_r(&ts, &tm_buf);
+
+    out << _("Date") << ": " << std::put_time(&tm_buf, "%Y-%m-%d") << "\n"
+        << _("Author") << ": " << entry.get_author() << "\n"
+        << entry.get_text() << "\n\n";
+  }
+
+  return std::move(out).str();
 }

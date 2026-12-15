@@ -17,4 +17,12 @@
     <size>358</size>
     <open-size>358</open-size>
   </data>
+  <data type="other">
+    <checksum type="sha256">d5cd14f86744e1d35f9848a1c00e991454610cb9e8f3b430d31288e9efcde10a</checksum>
+    <open-checksum type="sha256">d5cd14f86744e1d35f9848a1c00e991454610cb9e8f3b430d31288e9efcde10a</open-checksum>
+    <location href="repodata/other.xml"/>
+    <timestamp>1</timestamp>
+    <size>464</size>
+    <open-size>464</open-size>
+  </data>
 </repomd>

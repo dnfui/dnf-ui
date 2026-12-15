@@ -10,6 +10,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -104,6 +105,52 @@ TEST_CASE("Invalid NEVRA returns friendly message")
   REQUIRE(info.summary.empty());
   REQUIRE(info.description.empty());
   REQUIRE(info.fields.empty());
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Available changelog retains entries after releasing the temporary Base")
+{
+  auto results = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
+  REQUIRE(results.size() == 1);
+
+  const std::string changelog = dnf_backend_get_package_changelog(results.front().nevra);
+  const size_t newer = changelog.find("Author: Newer author\nNewer entry\n\n");
+  const size_t older = changelog.find("Author: Older author\nOlder entry\n\n");
+  REQUIRE(newer != std::string::npos);
+  REQUIRE(older != std::string::npos);
+  REQUIRE(newer < older);
+  REQUIRE(dnf_backend_get_package_changelog("invalid-0-0.x86_64") == "No changelog available.");
+}
+
+TEST_CASE("Installed changelog matches local rpmdb metadata")
+{
+  reset_backend_globals();
+
+  std::string nevra;
+  std::vector<libdnf5::rpm::Changelog> entries;
+  {
+    auto read = BaseManager::instance().acquire_read();
+    libdnf5::rpm::PackageQuery installed(read.base);
+    installed.filter_installed();
+    REQUIRE_FALSE(installed.empty());
+    for (const auto &pkg : installed) {
+      auto changelogs = pkg.get_changelogs();
+      if (!changelogs.empty()) {
+        nevra = pkg.get_nevra();
+        entries = std::move(changelogs);
+        break;
+      }
+    }
+  }
+
+  if (nevra.empty()) {
+    SKIP("The installed packages have no changelog entries.");
+  }
+
+  const std::string changelog = dnf_backend_get_package_changelog(nevra);
+  for (const auto &entry : entries) {
+    REQUIRE(changelog.find("Author: " + entry.get_author() + "\n" + entry.get_text() + "\n\n") != std::string::npos);
+  }
 }
 
 TEST_CASE("Package info formatting contains expected fields")
