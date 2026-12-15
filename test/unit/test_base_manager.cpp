@@ -16,6 +16,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <memory>
 #include <set>
@@ -250,21 +251,36 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Repository changelog reads do not l
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
 }
 
-TEST_CASE_METHOD(ProviderRepositoryFixture, "Changelog reads serialize temporary metadata and respect cancellation")
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Package details reads respect cancellation while waiting for metadata")
 {
   auto &manager = BaseManager::instance();
   const auto generation = manager.current_generation();
   auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
   GCancellable *cancel = cancellable.get();
 
-  bool temporary_read = false;
-  SECTION("Cancelled normal changelog lookup")
+  const std::string nevra = "dnfui-filelists-fixture-1-1.noarch";
+  const auto context = PackageDetailsContext::SELECTED_VERSION;
+  std::function<void()> query;
+
+  SECTION("Package information")
   {
-    temporary_read = false;
+    query = [&]() { dnf_backend_get_package_info_presentation(nevra, context, nullptr, 0, cancel); };
   }
-  SECTION("Cancelled temporary changelog load")
+  SECTION("Installed files")
   {
-    temporary_read = true;
+    query = [&]() { dnf_backend_get_installed_package_files(nevra, context, cancel); };
+  }
+  SECTION("Dependencies")
+  {
+    query = [&]() { dnf_backend_get_package_deps(nevra, context, nullptr, nullptr, cancel); };
+  }
+  SECTION("Normal changelog lookup")
+  {
+    query = [&]() { dnf_backend_get_package_changelog(nevra, cancel); };
+  }
+  SECTION("Temporary changelog load")
+  {
+    query = [&]() { auto read = manager.acquire_changelog_read(cancel); };
   }
 
   std::promise<void> worker_started;
@@ -277,15 +293,10 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Changelog reads serialize temporary
   {
     auto read = manager.acquire_changelog_read(nullptr);
     REQUIRE(read.base != nullptr);
-    result = std::async(std::launch::async, [&manager, &worker_started, temporary_read, cancel]() {
+    result = std::async(std::launch::async, [&worker_started, &query]() {
       worker_started.set_value();
       try {
-        if (temporary_read) {
-          auto next_read = manager.acquire_changelog_read(cancel);
-          (void)next_read;
-        } else {
-          dnf_backend_get_package_changelog("dnfui-filelists-fixture-1-1.noarch", cancel);
-        }
+        query();
       } catch (const BaseOperationCancelled &) {
         return true;
       }
@@ -302,9 +313,7 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Changelog reads serialize temporary
   REQUIRE(start_status == std::future_status::ready);
   REQUIRE(blocked_status == std::future_status::timeout);
   REQUIRE(cancelled_status == std::future_status::ready);
-  REQUIRE_THROWS_AS(manager.acquire_changelog_read(cancel), BaseOperationCancelled);
-  REQUIRE_THROWS_AS(dnf_backend_get_package_changelog("dnfui-filelists-fixture-1-1.noarch", cancel),
-                    BaseOperationCancelled);
+  REQUIRE_THROWS_AS(query(), BaseOperationCancelled);
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
   REQUIRE(manager.current_generation() == generation);
 }

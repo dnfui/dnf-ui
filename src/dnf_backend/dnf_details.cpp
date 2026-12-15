@@ -62,9 +62,10 @@ PackageInfoPresentation
 dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
                                           PackageDetailsContext context,
                                           const PackageRow *upgrade_row_override,
-                                          unsigned long long upgrade_download_size_override)
+                                          unsigned long long upgrade_download_size_override,
+                                          GCancellable *cancellable)
 {
-  auto read = BaseManager::instance().acquire_read();
+  auto read = BaseManager::instance().acquire_read(cancellable);
   libdnf5::Base &base = read.base;
 
   std::optional<libdnf5::rpm::Package> installed_package;
@@ -265,10 +266,12 @@ select_package_for_details(libdnf5::Base &base, const std::string &pkg_nevra, Pa
 }
 
 std::optional<std::vector<std::string>>
-dnf_backend_get_installed_package_files(const std::string &pkg_nevra, PackageDetailsContext context)
+dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
+                                        PackageDetailsContext context,
+                                        GCancellable *cancellable)
 {
   DNFUI_TRACE("Backend file list start nevra=%s", pkg_nevra.c_str());
-  auto read = BaseManager::instance().acquire_read();
+  auto read = BaseManager::instance().acquire_read(cancellable);
   auto pkg = select_package_for_details(read.base, pkg_nevra, context);
 
   if (!pkg) {
@@ -291,7 +294,8 @@ std::string
 dnf_backend_get_package_deps(const std::string &pkg_nevra,
                              PackageDetailsContext context,
                              std::vector<PackageRequirementLink> *requirement_links,
-                             std::vector<int> *heading_offsets)
+                             std::vector<int> *heading_offsets,
+                             GCancellable *cancellable)
 {
   if (requirement_links) {
     requirement_links->clear();
@@ -300,7 +304,7 @@ dnf_backend_get_package_deps(const std::string &pkg_nevra,
     heading_offsets->clear();
   }
 
-  auto read = BaseManager::instance().acquire_read();
+  auto read = BaseManager::instance().acquire_read(cancellable);
   libdnf5::Base &base = read.base;
   auto selected_pkg = select_package_for_details(base, pkg_nevra, context);
   if (!selected_pkg) {

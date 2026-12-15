@@ -255,7 +255,7 @@ Installed changelogs come from local rpmdb metadata.
 Available changelogs use a temporary Base with repository `other` metadata, after releasing the shared Base read lock.
 Live and cached repository changelog loads omit the installed repository because the normal Base has already checked it.
 The temporary read holds the manager lock until its Base is destroyed.
-Cancellation stops requests waiting for that lock and prevents further metadata loading when observed.
+All package details queries pass cancellation through to Base acquisition and metadata loading.
 
 A compact update row represents an installed package and the version that could replace it.
 Description, Details, Files and Dependencies describe the installed version when it is known.

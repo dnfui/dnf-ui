@@ -375,20 +375,22 @@ struct PackageInfoPresentation {
   std::string not_found_message;
 };
 
+// Package details queries throw BaseOperationCancelled if cancelled during Base acquisition.
 // In installed context, describe the installed package first and show newer candidate details separately.
 // Selected-version context describes the selected NEVRA.
 // When showing an upgrade, prefer a supplied newer target over a locally discovered candidate.
-PackageInfoPresentation
-dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
-                                          PackageDetailsContext context,
-                                          const PackageRow *upgrade_row_override = nullptr,
-                                          unsigned long long upgrade_download_size_override = 0);
+PackageInfoPresentation dnf_backend_get_package_info_presentation(const std::string &pkg_nevra,
+                                                                  PackageDetailsContext context,
+                                                                  const PackageRow *upgrade_row_override = nullptr,
+                                                                  unsigned long long upgrade_download_size_override = 0,
+                                                                  GCancellable *cancellable = nullptr);
 // Prefer the exact installed NEVRA. In installed context, fall back to the newest installed version
 // of the same name and architecture.
 // Return every recorded path, or nullopt when no installed file list is available.
 // An empty vector means an installed package has no recorded files.
 std::optional<std::vector<std::string>> dnf_backend_get_installed_package_files(const std::string &pkg_nevra,
-                                                                                PackageDetailsContext context);
+                                                                                PackageDetailsContext context,
+                                                                                GCancellable *cancellable = nullptr);
 // Zero-based Unicode character offsets into the formatted text, with end exclusive.
 struct PackageRequirementLink {
   int start = 0;
@@ -402,7 +404,8 @@ struct PackageRequirementLink {
 std::string dnf_backend_get_package_deps(const std::string &pkg_nevra,
                                          PackageDetailsContext context,
                                          std::vector<PackageRequirementLink> *requirement_links = nullptr,
-                                         std::vector<int> *heading_offsets = nullptr);
+                                         std::vector<int> *heading_offsets = nullptr,
+                                         GCancellable *cancellable = nullptr);
 // Read the changelog for the exact NEVRA, preferring local installed metadata.
 // Throws BaseOperationCancelled if cancellation is observed.
 std::string dnf_backend_get_package_changelog(const std::string &pkg_nevra, GCancellable *cancellable = nullptr);

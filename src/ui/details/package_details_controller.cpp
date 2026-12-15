@@ -288,7 +288,7 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
     }
 
     td->info = dnf_backend_get_package_info_presentation(
-        td->details_query_nevra, td->details_context, upgrade_row_override, td->upgrade_download_size);
+        td->details_query_nevra, td->details_context, upgrade_row_override, td->upgrade_download_size, cancellable);
     DNFUI_TRACE(
         "Package info details loaded nevra=%s fields=%zu", td->details_query_nevra.c_str(), td->info.fields.size());
 
@@ -299,6 +299,8 @@ on_package_details_task(GTask *task, gpointer, gpointer task_data, GCancellable 
 
     DNFUI_TRACE("Package info task done nevra=%s", td->details_query_nevra.c_str());
     g_task_return_boolean(task, TRUE);
+  } catch (const BaseOperationCancelled &) {
+    return_package_details_task_cancelled(task);
   } catch (const std::exception &e) {
     DNFUI_TRACE("Package info task failed nevra=%s error=%s", td->details_query_nevra.c_str(), e.what());
     g_task_return_error(task, g_error_new_literal(G_IO_ERROR, G_IO_ERROR_FAILED, e.what()));
@@ -362,7 +364,8 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
     switch (td->page) {
     case DeferredDetailsPage::FILES:
       DNFUI_TRACE("Package file list load start nevra=%s", td->details_query_nevra.c_str());
-      td->file_paths = dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context);
+      td->file_paths =
+          dnf_backend_get_installed_package_files(td->details_query_nevra, td->details_context, cancellable);
       DNFUI_TRACE("Package file list loaded nevra=%s paths=%zu",
                   td->details_query_nevra.c_str(),
                   td->file_paths ? td->file_paths->size() : size_t { 0 });
@@ -370,7 +373,7 @@ on_deferred_details_task(GTask *task, gpointer, gpointer task_data, GCancellable
     case DeferredDetailsPage::DEPENDENCIES:
       DNFUI_TRACE("Package dependencies load start nevra=%s", td->details_query_nevra.c_str());
       td->text = dnf_backend_get_package_deps(
-          td->details_query_nevra, td->details_context, &td->requirement_links, &td->heading_offsets);
+          td->details_query_nevra, td->details_context, &td->requirement_links, &td->heading_offsets, cancellable);
       DNFUI_TRACE("Package dependencies loaded nevra=%s bytes=%zu", td->details_query_nevra.c_str(), td->text.size());
       break;
     case DeferredDetailsPage::CHANGELOG:
