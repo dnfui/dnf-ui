@@ -401,6 +401,39 @@ read_repository_changelog(libdnf5::rpm::PackageQuery &query, bool restricted)
   return std::vector<libdnf5::rpm::Changelog> {};
 }
 
+struct RepositoryChangelog {
+  std::optional<std::vector<libdnf5::rpm::Changelog>> entries;
+  bool from_system_cache;
+};
+
+static RepositoryChangelog
+load_repository_changelog(const std::string &pkg_nevra, const std::string &repo_id, GCancellable *cancellable)
+{
+  std::string excluded_repo_id;
+  {
+    auto read = BaseManager::instance().acquire_changelog_read(cancellable, repo_id);
+    libdnf5::rpm::PackageQuery query(*read.base);
+    query.filter_nevra(pkg_nevra);
+    auto entries = read_repository_changelog(query, read.repository_restricted);
+    if (entries || !read.repository_restricted) {
+      return { std::move(entries), read.from_system_cache };
+    }
+
+    // Do not retry a skipped repository. An empty repository also cannot supply the requested package.
+    libdnf5::rpm::PackageQuery available(*read.base, libdnf5::rpm::PackageQuery::ExcludeFlags::IGNORE_EXCLUDES);
+    available.filter_available();
+    if (available.empty()) {
+      excluded_repo_id = repo_id;
+    }
+  }
+
+  // The selected repository may have lost the package or been skipped. Check the other enabled repositories.
+  auto read = BaseManager::instance().acquire_changelog_read(cancellable, {}, excluded_repo_id);
+  libdnf5::rpm::PackageQuery query(*read.base);
+  query.filter_nevra(pkg_nevra);
+  return { read_repository_changelog(query, false), read.from_system_cache };
+}
+
 static std::optional<std::vector<libdnf5::rpm::Changelog>>
 load_changelog_entries(const std::string &pkg_nevra, GCancellable *cancellable)
 {
@@ -410,7 +443,8 @@ load_changelog_entries(const std::string &pkg_nevra, GCancellable *cancellable)
     libdnf5::rpm::PackageQuery query(read.base);
 
     query.filter_nevra(pkg_nevra);
-    if (query.empty()) {
+    // A partial cache may not know about the requested package.
+    if (query.empty() && read.repo_state != BaseRepoState::CACHED_METADATA) {
       return std::nullopt;
     }
 
@@ -430,30 +464,22 @@ load_changelog_entries(const std::string &pkg_nevra, GCancellable *cancellable)
     }
   }
 
-  // IMPORTANT: Release the shared Base lock before building a temporary Base with repository changelog metadata.
-  std::string excluded_repo_id;
-  {
-    auto read = BaseManager::instance().acquire_changelog_read(cancellable, repo_id);
-    libdnf5::rpm::PackageQuery query(*read.base);
-    query.filter_nevra(pkg_nevra);
-    auto entries = read_repository_changelog(query, read.repository_restricted);
-    if (entries || !read.repository_restricted) {
-      return entries;
-    }
-
-    // Do not retry a skipped repository. An empty repository also cannot supply the requested package.
-    libdnf5::rpm::PackageQuery available(*read.base, libdnf5::rpm::PackageQuery::ExcludeFlags::IGNORE_EXCLUDES);
-    available.filter_available();
-    if (available.empty()) {
-      excluded_repo_id = repo_id;
-    }
+  // IMPORTANT: Release the normal Base lock before loading the temporary changelog Base.
+  auto changelog = load_repository_changelog(pkg_nevra, repo_id, cancellable);
+  if (!changelog.from_system_cache || (changelog.entries && !changelog.entries->empty())) {
+    return std::move(changelog.entries);
   }
 
-  // The selected repository may have lost the package or been skipped. Check the other enabled repositories.
-  auto read = BaseManager::instance().acquire_changelog_read(cancellable, {}, excluded_repo_id);
-  libdnf5::rpm::PackageQuery query(*read.base);
-  query.filter_nevra(pkg_nevra);
-  return read_repository_changelog(query, false);
+  // The system cache may have package metadata but no changelog for this version.
+  // Its temporary Base is already gone, so the two cache loads do not overlap.
+  if (auto read = BaseManager::instance().acquire_configured_changelog_cache(cancellable)) {
+    libdnf5::rpm::PackageQuery query(*read->base);
+    query.filter_nevra(pkg_nevra);
+    if (auto cached_entries = read_repository_changelog(query, false)) {
+      return cached_entries;
+    }
+  }
+  return std::move(changelog.entries);
 }
 
 std::string

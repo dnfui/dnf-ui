@@ -52,6 +52,7 @@ struct TemporaryBaseRead {
   BaseGuard guard;
   BaseRepoState repo_state;
   bool repository_restricted = false;
+  bool from_system_cache = false;
 
   TemporaryBaseRead(std::shared_ptr<libdnf5::Base> &&base_ptr, BaseGuard &&base_guard, BaseRepoState state);
   TemporaryBaseRead(TemporaryBaseRead &&) noexcept = default;
@@ -82,6 +83,8 @@ class BaseManager {
   TemporaryBaseRead acquire_changelog_read(GCancellable *cancellable,
                                            const std::string &repo_id = {},
                                            const std::string &excluded_repo_id = {});
+  // If the system cache could not supply a changelog, try the configured cache without going online.
+  std::optional<TemporaryBaseRead> acquire_configured_changelog_cache(GCancellable *cancellable);
   // Read only the rpmdb under the manager lock without invalidating the cached Base.
   TemporaryBaseRead acquire_system_only_read();
   // Invalidate the cached Base and read the rpmdb under one lock without advancing the generation.
@@ -124,6 +127,7 @@ class BaseManager {
   BaseManager(const BaseManager &) = delete;
   BaseManager &operator=(const BaseManager &) = delete;
 
+  std::unique_lock<std::mutex> lock_for_changelog(GCancellable *cancellable);
   std::shared_ptr<libdnf5::Base> build_initialized_system_only_base();
   // IMPORTANT: The caller must hold base_mutex while initializing the cached Base.
   void ensure_base_initialized(GCancellable *cancellable = nullptr);

@@ -9,6 +9,7 @@
 
 #include <libdnf5/repo/repo.hpp>
 #include <libdnf5/repo/repo_query.hpp>
+#include <libdnf5/repo/repo_sack.hpp>
 #include <libdnf5/rpm/package_query.hpp>
 
 #include <algorithm>
@@ -314,9 +315,12 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
 
   // The original repository sorts before the fixture repository when both caches are present.
   std::ofstream config(repo_dir.path / "changelog.repo");
-  config << "[dnfui-a-original]\nname=Original repository\nbaseurl=file://" << source.string() << "\nenabled=1\n";
+  config << "[dnfui-a-original]\nname=Original repository\nbaseurl=file://" << source.string()
+         << "\nenabled=1\nskip_if_unavailable=1\n";
   config.close();
   REQUIRE(config.good());
+
+  bool offline = false;
 
   SECTION("Only the original repository contains the package in the normal Base")
   {
@@ -363,6 +367,23 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
     REQUIRE(pkg.get_changelogs().empty());
   }
 
+  SECTION("Only the configured cache contains changelog entries")
+  {
+    libdnf5::Base base;
+    base.load_config();
+    base.get_config().get_plugins_option().set(false);
+    base.get_config().get_cachedir_option().set(system_cache_dir.path.string());
+    base.setup();
+    auto repo_sack = base.get_repo_sack();
+    auto repo = repo_sack->create_repo("dnfui-a-original");
+    repo->get_config().get_baseurl_option().set(std::vector<std::string> { "file://" + source.string() });
+    repo_sack->load_repos(libdnf5::repo::Repo::Type::AVAILABLE);
+    REQUIRE_FALSE(repo->get_metadata_path("primary").empty());
+    REQUIRE(repo->get_metadata_path("other").empty());
+    offline = true;
+  }
+
+  ScopedEnvVar live_load_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", offline ? "1" : "0");
   const std::string changelog = dnf_backend_get_package_changelog(nevra);
   REQUIRE(changelog.find("Newer entry") != std::string::npos);
   REQUIRE(changelog.find("Older entry") != std::string::npos);

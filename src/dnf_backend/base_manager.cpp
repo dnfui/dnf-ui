@@ -53,6 +53,7 @@ struct BuiltBase {
   std::shared_ptr<libdnf5::Base> base;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
   bool repository_restricted = false;
+  bool from_system_cache = false;
 };
 
 struct DownloadProgressState {
@@ -451,6 +452,7 @@ build_base_for_mode(RepoLoadMode mode,
     expire_repository_metadata_cache(*result.base);
   }
   load_repo_data(*result.base, mode, cancellable, load_changelog_metadata);
+  result.from_system_cache = mode == RepoLoadMode::CACHE_ONLY_METADATA;
   if (mode == RepoLoadMode::CACHE_ONLY_METADATA || mode == RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA) {
     result.repo_state = BaseRepoState::CACHED_METADATA;
   } else if (mode == RepoLoadMode::SYSTEM_ONLY) {
@@ -779,10 +781,8 @@ normal_repository_metadata_complete(libdnf5::Base &base)
   return false;
 }
 
-TemporaryBaseRead
-BaseManager::acquire_changelog_read(GCancellable *cancellable,
-                                    const std::string &repo_id,
-                                    const std::string &excluded_repo_id)
+std::unique_lock<std::mutex>
+BaseManager::lock_for_changelog(GCancellable *cancellable)
 {
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
@@ -791,6 +791,15 @@ BaseManager::acquire_changelog_read(GCancellable *cancellable,
   }
 
   throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+  return lock;
+}
+
+TemporaryBaseRead
+BaseManager::acquire_changelog_read(GCancellable *cancellable,
+                                    const std::string &repo_id,
+                                    const std::string &excluded_repo_id)
+{
+  auto lock = lock_for_changelog(cancellable);
   std::string restricted_repo_id;
   if (!repo_id.empty() && base_ptr && repo_state == BaseRepoState::LIVE_METADATA) {
     if (!repository_metadata_complete.has_value()) {
@@ -809,8 +818,27 @@ BaseManager::acquire_changelog_read(GCancellable *cancellable,
 
   TemporaryBaseRead read(std::move(built.base), BaseGuard(std::move(lock)), built.repo_state);
   read.repository_restricted = built.repository_restricted;
+  read.from_system_cache = built.from_system_cache;
   throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
   return read;
+}
+
+std::optional<TemporaryBaseRead>
+BaseManager::acquire_configured_changelog_cache(GCancellable *cancellable)
+{
+  auto lock = lock_for_changelog(cancellable);
+  try {
+    BuiltBase built = build_base_for_mode(
+        RepoLoadMode::CONFIGURED_CACHE_ONLY_METADATA, BaseRefreshMode::NORMAL, cancellable, {}, true);
+    throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+    return TemporaryBaseRead(std::move(built.base), BaseGuard(std::move(lock)), built.repo_state);
+  } catch (const BaseOperationCancelled &) {
+    throw;
+  } catch (const std::exception &error) {
+    throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
+    DNFUI_TRACE("Could not read the configured changelog cache: %s", error.what());
+    return std::nullopt;
+  }
 }
 
 BaseRepoState
