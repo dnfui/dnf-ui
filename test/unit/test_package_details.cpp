@@ -304,25 +304,50 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
   config.close();
   REQUIRE(config.good());
 
-  std::filesystem::path original_cache;
+  SECTION("Only the original repository contains the package in the normal Base")
   {
-    // Only the original repository should be visible in the cached normal Base.
-    ScopedEnvVar no_fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", "");
-    auto read = manager.acquire_read();
-    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
-    libdnf5::rpm::PackageQuery packages(read.base);
-    packages.filter_nevra(nevra);
-    REQUIRE(packages.size() == 1);
-    auto pkg = *packages.begin();
-    REQUIRE(pkg.get_repo_id() == "dnfui-a-original");
-    original_cache = pkg.get_repo()->get_cachedir();
+    std::filesystem::path original_cache;
+    {
+      // Only the original repository should be visible in the cached normal Base.
+      ScopedEnvVar no_fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", "");
+      auto read = manager.acquire_read();
+      REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+      libdnf5::rpm::PackageQuery packages(read.base);
+      packages.filter_nevra(nevra);
+      REQUIRE(packages.size() == 1);
+      auto pkg = *packages.begin();
+      REQUIRE(pkg.get_repo_id() == "dnfui-a-original");
+      original_cache = pkg.get_repo()->get_cachedir();
+    }
+
+    // Leave only the repository with changelogs cached before the lookup.
+    REQUIRE(std::filesystem::is_directory(original_cache));
+    std::filesystem::remove_all(original_cache);
+    REQUIRE_FALSE(std::filesystem::exists(original_cache));
+    REQUIRE(std::filesystem::is_directory(replacement_cache));
   }
 
-  // Leave only the repository with changelogs cached before the lookup.
-  REQUIRE(std::filesystem::is_directory(original_cache));
-  std::filesystem::remove_all(original_cache);
-  REQUIRE_FALSE(std::filesystem::exists(original_cache));
-  REQUIRE(std::filesystem::is_directory(replacement_cache));
+  SECTION("Both repositories contain the package in the normal Base")
+  {
+    {
+      auto read = manager.acquire_read();
+      REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+      libdnf5::rpm::PackageQuery packages(read.base);
+      packages.filter_nevra(nevra);
+      REQUIRE(packages.size() == 2);
+    }
+
+    // Confirm that the first match in an unrestricted changelog read has no entries.
+    auto read = manager.acquire_changelog_read(nullptr);
+    REQUIRE_FALSE(read.repository_restricted);
+    libdnf5::rpm::PackageQuery packages(*read.base);
+    packages.filter_nevra(nevra);
+    packages.filter_latest_evr();
+    REQUIRE(packages.size() == 2);
+    auto pkg = *packages.begin();
+    REQUIRE(pkg.get_repo_id() == "dnfui-a-original");
+    REQUIRE(pkg.get_changelogs().empty());
+  }
 
   const std::string changelog = dnf_backend_get_package_changelog(nevra);
   REQUIRE(changelog.find("Newer entry") != std::string::npos);

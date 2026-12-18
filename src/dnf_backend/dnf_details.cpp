@@ -387,13 +387,18 @@ read_repository_changelog(libdnf5::rpm::PackageQuery &query, bool restricted)
   }
 
   query.filter_latest_evr();
-  auto pkg = *query.begin();
-  auto entries = pkg.get_changelogs();
-  // Missing repository metadata is not the same as a package with no changelog entries.
-  if (restricted && entries.empty() && pkg.get_repo()->get_metadata_path("other").empty()) {
-    return std::nullopt;
+  // A matching package may lack changelog metadata even when another repository has it.
+  for (const auto &pkg : query) {
+    auto entries = pkg.get_changelogs();
+    if (!entries.empty()) {
+      return entries;
+    }
+    // Missing repository metadata is not the same as a package with no changelog entries.
+    if (restricted && pkg.get_repo()->get_metadata_path("other").empty()) {
+      return std::nullopt;
+    }
   }
-  return entries;
+  return std::vector<libdnf5::rpm::Changelog> {};
 }
 
 static std::optional<std::vector<libdnf5::rpm::Changelog>>
@@ -448,19 +453,7 @@ load_changelog_entries(const std::string &pkg_nevra, GCancellable *cancellable)
   auto read = BaseManager::instance().acquire_changelog_read(cancellable, {}, excluded_repo_id);
   libdnf5::rpm::PackageQuery query(*read.base);
   query.filter_nevra(pkg_nevra);
-  if (query.empty()) {
-    return std::nullopt;
-  }
-
-  query.filter_latest_evr();
-  // A matching package may lack changelog metadata even when another repository has it.
-  for (const auto &pkg : query) {
-    auto entries = pkg.get_changelogs();
-    if (!entries.empty()) {
-      return entries;
-    }
-  }
-  return std::vector<libdnf5::rpm::Changelog> {};
+  return read_repository_changelog(query, false);
 }
 
 std::string
