@@ -831,6 +831,9 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
     throw std::runtime_error("Repository rebuild failed (Base is null).");
   }
 
+  // Stop may arrive after the load finishes, while the replacement is still private.
+  throw_if_rebuild_cancelled(cancellable);
+
   base_ptr = rebuilt.base;
   repo_state = rebuilt.repo_state;
   repository_metadata_complete.reset();
