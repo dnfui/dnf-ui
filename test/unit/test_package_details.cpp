@@ -6,8 +6,12 @@
 #include "ui/package_query/package_query_state.hpp"
 #include "test_utils.hpp"
 
+#include <libdnf5/repo/repo.hpp>
+#include <libdnf5/repo/repo_query.hpp>
 #include <libdnf5/rpm/package_query.hpp>
 
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -125,6 +129,204 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Available changelog retains entries
   REQUIRE(older != std::string::npos);
   REQUIRE(newer < older);
   REQUIRE(dnf_backend_get_package_changelog("invalid-0-0.x86_64") == "No changelog available.");
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Available changelog skips unrelated repository loads")
+{
+  // The extra repository contains the same package but excludes it from ordinary queries.
+  std::ofstream config(repo_dir.path / "unrelated.repo");
+  config << "[dnfui-unrelated]\nname=Unrelated repository\nbaseurl=" << repo_url
+         << "\nenabled=1\nskip_if_unavailable=1\nexcludepkgs=dnfui-filelists-fixture\n";
+  config.close();
+  REQUIRE(config.good());
+
+  auto results = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
+  REQUIRE(results.size() == 1);
+  REQUIRE(results.front().repo == "dnfui-filelists-cache-test");
+
+  std::filesystem::path unrelated_cache;
+  {
+    auto read = BaseManager::instance().acquire_read();
+    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+    libdnf5::repo::RepoQuery repositories(read.base);
+    repositories.filter_id("dnfui-unrelated");
+    REQUIRE(repositories.size() == 1);
+    unrelated_cache = (*repositories.begin())->get_cachedir();
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra(results.front().nevra);
+    REQUIRE(packages.size() == 1);
+  }
+
+  REQUIRE(std::filesystem::is_directory(unrelated_cache));
+  std::filesystem::remove_all(unrelated_cache);
+  REQUIRE_FALSE(std::filesystem::exists(unrelated_cache));
+
+  const std::string changelog = dnf_backend_get_package_changelog(results.front().nevra);
+  REQUIRE(changelog.find("Newer entry") != std::string::npos);
+  REQUIRE_FALSE(std::filesystem::exists(unrelated_cache));
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Available changelog does not restrict incomplete normal metadata")
+{
+  TemporaryTestDirectory source_dir;
+  const auto source = source_dir.path / "repo";
+  std::ofstream config(repo_dir.path / "skipped.repo");
+  config << "[dnfui-skipped]\nname=Skipped repository\nbaseurl=file://" << source.string()
+         << "\nenabled=1\nskip_if_unavailable=1\n";
+  config.close();
+  REQUIRE(config.good());
+
+  auto results = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
+  REQUIRE(results.size() == 1);
+  std::filesystem::path skipped_cache;
+  {
+    auto read = BaseManager::instance().acquire_read();
+    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+    libdnf5::repo::RepoQuery repositories(read.base);
+    repositories.filter_id("dnfui-skipped");
+    REQUIRE(repositories.size() == 1);
+    skipped_cache = (*repositories.begin())->get_cachedir();
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra(results.front().nevra);
+    REQUIRE(packages.size() == 1);
+  }
+  const auto repomd = skipped_cache / "repodata" / "repomd.xml";
+  REQUIRE_FALSE(std::filesystem::exists(repomd));
+
+  // Make the previously skipped repository available without rebuilding the normal Base.
+  std::filesystem::copy(DNFUI_TEST_PROVIDER_REPO, source, std::filesystem::copy_options::recursive);
+  const std::string changelog = dnf_backend_get_package_changelog(results.front().nevra);
+  REQUIRE(changelog.find("Newer entry") != std::string::npos);
+  REQUIRE(std::filesystem::is_regular_file(repomd));
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture,
+                 "Available changelog falls back when the original repository is unavailable")
+{
+  // Use only repositories defined in the test configuration.
+  ScopedEnvVar no_fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", "");
+  TemporaryTestDirectory source_dir;
+  const auto source = source_dir.path / "repo";
+  std::filesystem::copy(DNFUI_TEST_PROVIDER_REPO, source, std::filesystem::copy_options::recursive);
+  const auto config_path = repo_dir.path / "changelog.repo";
+  {
+    std::ofstream config(config_path);
+    config << "[dnfui-original]\nname=Original repository\nbaseurl=file://" << source.string()
+           << "\nenabled=1\nskip_if_unavailable=1\n";
+    config.close();
+    REQUIRE(config.good());
+  }
+
+  auto results = dnf_backend_search_package_rows_interruptible(
+      "dnfui-filelists-fixture", backend_search_options(false, true), nullptr);
+  REQUIRE(results.size() == 1);
+  REQUIRE(results.front().repo == "dnfui-original");
+  std::filesystem::path original_cache;
+  {
+    auto read = BaseManager::instance().acquire_read();
+    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra(results.front().nevra);
+    REQUIRE(packages.size() == 1);
+    original_cache = (*packages.begin()).get_repo()->get_cachedir();
+  }
+
+  SECTION("Original repository removed from the configuration")
+  {
+    std::ofstream config(config_path);
+    config << "[dnfui-replacement]\nname=Replacement repository\nbaseurl=" << repo_url << "\nenabled=1\n";
+    config.close();
+    REQUIRE(config.good());
+  }
+
+  SECTION("Original repository is still enabled but unavailable")
+  {
+    // Keep the normal Base alive while removing its repository source and cached metadata.
+    REQUIRE(std::filesystem::is_directory(original_cache));
+    std::filesystem::remove_all(original_cache);
+    std::filesystem::remove_all(source);
+    REQUIRE_FALSE(std::filesystem::exists(original_cache));
+    REQUIRE_FALSE(std::filesystem::exists(source));
+
+    std::ofstream config(config_path, std::ios::app);
+    config << "[dnfui-replacement]\nname=Replacement repository\nbaseurl=" << repo_url << "\nenabled=1\n";
+    config.close();
+    REQUIRE(config.good());
+  }
+
+  const std::string changelog = dnf_backend_get_package_changelog(results.front().nevra);
+  REQUIRE(changelog.find("Newer entry") != std::string::npos);
+  REQUIRE(changelog.find("Older entry") != std::string::npos);
+}
+
+TEST_CASE_METHOD(ProviderRepositoryFixture,
+                 "Available changelog falls back when the original repository lacks changelogs")
+{
+  const std::string nevra = "dnfui-filelists-fixture-1-1.noarch";
+  auto &manager = BaseManager::instance();
+  std::filesystem::path replacement_cache;
+  {
+    auto read = manager.acquire_changelog_read(nullptr);
+    libdnf5::rpm::PackageQuery packages(*read.base);
+    packages.filter_nevra(nevra);
+    REQUIRE(packages.size() == 1);
+    auto pkg = *packages.begin();
+    REQUIRE(pkg.get_changelogs().size() == 2);
+    replacement_cache = pkg.get_repo()->get_cachedir();
+  }
+
+  TemporaryTestDirectory source_dir;
+  const auto source = source_dir.path / "repo";
+  std::filesystem::copy(DNFUI_TEST_PROVIDER_REPO, source, std::filesystem::copy_options::recursive);
+
+  // Remove only the changelog metadata from the repository index.
+  const auto repomd = source / "repodata" / "repomd.xml";
+  std::ifstream input(repomd);
+  REQUIRE(input.good());
+  std::string metadata { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
+  input.close();
+  const auto other_start = metadata.find("<data type=\"other\">");
+  REQUIRE(other_start != std::string::npos);
+  const std::string end_tag = "</data>";
+  const auto other_end = metadata.find(end_tag, other_start);
+  REQUIRE(other_end != std::string::npos);
+  metadata.erase(other_start, other_end - other_start + end_tag.size());
+  std::ofstream output(repomd);
+  output << metadata;
+  output.close();
+  REQUIRE(output.good());
+
+  // The original repository sorts before the fixture repository when both caches are present.
+  std::ofstream config(repo_dir.path / "changelog.repo");
+  config << "[dnfui-a-original]\nname=Original repository\nbaseurl=file://" << source.string() << "\nenabled=1\n";
+  config.close();
+  REQUIRE(config.good());
+
+  std::filesystem::path original_cache;
+  {
+    // Only the original repository should be visible in the cached normal Base.
+    ScopedEnvVar no_fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", "");
+    auto read = manager.acquire_read();
+    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra(nevra);
+    REQUIRE(packages.size() == 1);
+    auto pkg = *packages.begin();
+    REQUIRE(pkg.get_repo_id() == "dnfui-a-original");
+    original_cache = pkg.get_repo()->get_cachedir();
+  }
+
+  // Leave only the repository with changelogs cached before the lookup.
+  REQUIRE(std::filesystem::is_directory(original_cache));
+  std::filesystem::remove_all(original_cache);
+  REQUIRE_FALSE(std::filesystem::exists(original_cache));
+  REQUIRE(std::filesystem::is_directory(replacement_cache));
+
+  const std::string changelog = dnf_backend_get_package_changelog(nevra);
+  REQUIRE(changelog.find("Newer entry") != std::string::npos);
+  REQUIRE(changelog.find("Older entry") != std::string::npos);
 }
 
 TEST_CASE("Installed changelog matches local rpmdb metadata")

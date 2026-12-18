@@ -251,6 +251,65 @@ TEST_CASE_METHOD(ProviderRepositoryFixture, "Repository changelog reads do not l
   REQUIRE_FALSE(manager.has_cached_base_for_tests());
 }
 
+TEST_CASE_METHOD(ProviderRepositoryFixture, "Restricted changelog reads leave unrelated repositories unloaded")
+{
+  std::ofstream config(repo_dir.path / "additional.repo");
+  config << "[dnfui-additional]\nname=Additional repository\nbaseurl=" << repo_url << "\nenabled=1\n"
+         << "[dnfui-disabled]\nname=Disabled repository\nbaseurl=" << repo_url << "\nenabled=0\n";
+  config.close();
+  REQUIRE(config.good());
+
+  auto &manager = BaseManager::instance();
+  const auto generation = manager.current_generation();
+  {
+    auto read = manager.acquire_read();
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra("dnfui-filelists-fixture-1-1.noarch");
+    REQUIRE(packages.size() == 2);
+  }
+
+  {
+    auto read = manager.acquire_changelog_read(nullptr, "dnfui-filelists-cache-test");
+    REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+    REQUIRE(read.repository_restricted);
+    libdnf5::rpm::PackageQuery packages(*read.base);
+    packages.filter_available();
+    REQUIRE(packages.size() == 1);
+    auto pkg = *packages.begin();
+    REQUIRE(pkg.get_repo_id() == "dnfui-filelists-cache-test");
+    REQUIRE(pkg.get_changelogs().size() == 2);
+  }
+
+  {
+    auto read = manager.acquire_changelog_read(nullptr, "dnfui-disabled");
+    REQUIRE_FALSE(read.repository_restricted);
+    libdnf5::rpm::PackageQuery packages(*read.base);
+    packages.filter_available();
+    REQUIRE(packages.size() == 2);
+    packages.filter_repo_id("dnfui-disabled");
+    REQUIRE(packages.empty());
+  }
+
+  // A failed restricted live load should return cached metadata without restriction.
+  {
+    ScopedEnvVar full_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
+    auto read = manager.acquire_changelog_read(nullptr, "dnfui-filelists-cache-test");
+    REQUIRE(read.repo_state == BaseRepoState::CACHED_METADATA);
+    REQUIRE_FALSE(read.repository_restricted);
+    libdnf5::rpm::PackageQuery packages(*read.base);
+    packages.filter_nevra("dnfui-filelists-fixture-1-1.noarch");
+    REQUIRE_FALSE(packages.empty());
+  }
+  REQUIRE(manager.has_cached_base_for_tests());
+  REQUIRE(manager.current_generation() == generation);
+  {
+    auto read = manager.acquire_read();
+    libdnf5::rpm::PackageQuery packages(read.base);
+    packages.filter_nevra("dnfui-filelists-fixture-1-1.noarch");
+    REQUIRE(packages.size() == 2);
+  }
+}
+
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Package details reads respect cancellation while waiting for metadata")
 {
   auto &manager = BaseManager::instance();

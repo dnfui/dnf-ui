@@ -12,6 +12,7 @@
 #include <libdnf5/repo/repo.hpp>
 #include <libdnf5/repo/repo_cache.hpp>
 #include <libdnf5/repo/repo_query.hpp>
+#include <libdnf5/rpm/package_query.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -51,6 +52,7 @@ enum class RepoLoadMode {
 struct BuiltBase {
   std::shared_ptr<libdnf5::Base> base;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
+  bool repository_restricted = false;
 };
 
 struct DownloadProgressState {
@@ -280,7 +282,7 @@ create_configured_base(RepoLoadMode mode, bool load_changelog_metadata = false, 
   repo_sack->create_repos_from_system_configuration();
 #endif
 #ifdef DNFUI_BUILD_TESTS
-  if (const char *repo_url = std::getenv("DNFUI_TEST_PROVIDER_REPO_URL")) {
+  if (const char *repo_url = std::getenv("DNFUI_TEST_PROVIDER_REPO_URL"); repo_url && *repo_url) {
     auto repo = repo_sack->create_repo("dnfui-filelists-cache-test");
     repo->get_config().get_baseurl_option().set(std::vector<std::string> { repo_url });
     repo->get_config().get_enabled_option().set(true);
@@ -399,13 +401,41 @@ build_base_for_mode(RepoLoadMode mode,
                     GCancellable *cancellable,
                     BaseProgressCallback progress_callback,
                     bool load_changelog_metadata = false,
-                    bool load_filelists_metadata = false)
+                    bool load_filelists_metadata = false,
+                    const std::string &changelog_repo_id = {},
+                    const std::string &excluded_repo_id = {})
 {
   BuiltBase result;
   DNFUI_TRACE(
       "BaseManager build base start mode=%d refresh=%d", static_cast<int>(mode), static_cast<int>(refresh_mode));
   throw_if_rebuild_cancelled(cancellable);
   result.base = create_configured_base(mode, load_changelog_metadata, load_filelists_metadata);
+  if (!changelog_repo_id.empty()) {
+    // Limit only the private changelog Base. Never enable a repository that the user disabled.
+    libdnf5::repo::RepoQuery repositories(*result.base);
+    repositories.filter_enabled(true);
+    repositories.filter_type(libdnf5::repo::Repo::Type::AVAILABLE);
+    libdnf5::repo::RepoQuery selected(repositories);
+    selected.filter_id(changelog_repo_id);
+    if (!selected.empty()) {
+      result.repository_restricted = true;
+      for (auto repo : repositories) {
+        if (repo->get_id() != changelog_repo_id) {
+          repo->disable();
+        }
+      }
+    }
+  } else if (!excluded_repo_id.empty()) {
+    // The first attempt already established that this repository supplied no packages.
+    libdnf5::repo::RepoQuery repositories(*result.base);
+    repositories.filter_enabled(true);
+    repositories.filter_type(libdnf5::repo::Repo::Type::AVAILABLE);
+    repositories.filter_id(excluded_repo_id);
+    for (auto repo : repositories) {
+      repo->disable();
+    }
+  }
+
   const bool has_download_callbacks = cancellable || static_cast<bool>(progress_callback);
   if (has_download_callbacks) {
     result.base->set_download_callbacks(
@@ -482,11 +512,19 @@ static BuiltBase
 build_base_with_offline_fallback(BaseRefreshMode refresh_mode = BaseRefreshMode::NORMAL,
                                  GCancellable *cancellable = nullptr,
                                  BaseProgressCallback progress_callback = {},
-                                 bool load_changelog_metadata = false)
+                                 bool load_changelog_metadata = false,
+                                 const std::string &changelog_repo_id = {},
+                                 const std::string &excluded_repo_id = {})
 {
   try {
-    return build_base_for_mode(
-        RepoLoadMode::FULL, refresh_mode, cancellable, progress_callback, load_changelog_metadata);
+    return build_base_for_mode(RepoLoadMode::FULL,
+                               refresh_mode,
+                               cancellable,
+                               progress_callback,
+                               load_changelog_metadata,
+                               false,
+                               changelog_repo_id,
+                               excluded_repo_id);
   } catch (const BaseOperationCancelled &) {
     // IMPORTANT: Cancellation must end the operation rather than start another load attempt.
     DNFUI_TRACE("BaseManager live repo load stopped before fallback");
@@ -683,6 +721,7 @@ BaseManager::acquire_system_only_read_after_dropping_cached_base()
   // Otherwise another worker could recreate the cached Base before the scan finishes.
   std::unique_lock<std::mutex> lock(base_mutex);
   base_ptr.reset();
+  repository_metadata_complete.reset();
   trim_free_heap();
 
   auto built_base = build_initialized_system_only_base();
@@ -710,8 +749,40 @@ BaseManager::build_transaction_history_base()
   });
 }
 
+// LIVE_METADATA can include skipped repositories. Check package membership once per normal Base.
+static bool
+normal_repository_metadata_complete(libdnf5::Base &base)
+{
+  libdnf5::repo::RepoQuery repositories(base);
+  repositories.filter_enabled(true);
+  repositories.filter_type(libdnf5::repo::Repo::Type::AVAILABLE);
+  std::unordered_set<std::string> pending;
+  for (auto repo : repositories) {
+    if (repo->get_config().get_skip_if_unavailable_option().get_value()) {
+      pending.insert(repo->get_id());
+    }
+  }
+  if (pending.empty()) {
+    return true;
+  }
+
+  libdnf5::rpm::PackageQuery packages(base, libdnf5::rpm::PackageQuery::ExcludeFlags::IGNORE_EXCLUDES);
+  packages.filter_available();
+  for (const auto &pkg : packages) {
+    pending.erase(pkg.get_repo_id());
+    if (pending.empty()) {
+      return true;
+    }
+  }
+
+  // An empty repository cannot be distinguished from a skipped one through this query.
+  return false;
+}
+
 TemporaryBaseRead
-BaseManager::acquire_changelog_read(GCancellable *cancellable)
+BaseManager::acquire_changelog_read(GCancellable *cancellable,
+                                    const std::string &repo_id,
+                                    const std::string &excluded_repo_id)
 {
   std::unique_lock<std::mutex> lock(base_mutex, std::defer_lock);
   while (!lock.try_lock()) {
@@ -720,12 +791,24 @@ BaseManager::acquire_changelog_read(GCancellable *cancellable)
   }
 
   throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
-  BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, cancellable, {}, true);
+  std::string restricted_repo_id;
+  if (!repo_id.empty() && base_ptr && repo_state == BaseRepoState::LIVE_METADATA) {
+    if (!repository_metadata_complete.has_value()) {
+      repository_metadata_complete = normal_repository_metadata_complete(*base_ptr);
+    }
+    if (*repository_metadata_complete) {
+      restricted_repo_id = repo_id;
+    }
+  }
+
+  BuiltBase built = build_base_with_offline_fallback(
+      BaseRefreshMode::NORMAL, cancellable, {}, true, restricted_repo_id, excluded_repo_id);
   if (!built.base) {
     throw std::runtime_error("Changelog backend initialization failed (Base is null).");
   }
 
   TemporaryBaseRead read(std::move(built.base), BaseGuard(std::move(lock)), built.repo_state);
+  read.repository_restricted = built.repository_restricted;
   throw_if_base_operation_cancelled(cancellable, "Changelog query was cancelled.");
   return read;
 }
@@ -750,6 +833,7 @@ BaseManager::rebuild(BaseRefreshMode refresh_mode, GCancellable *cancellable, Ba
 
   base_ptr = rebuilt.base;
   repo_state = rebuilt.repo_state;
+  repository_metadata_complete.reset();
 
   // IMPORTANT: Advance the generation only after publishing the replacement so readers can reject outdated results.
   generation.fetch_add(1, std::memory_order_relaxed);
@@ -781,6 +865,7 @@ BaseManager::drop_cached_base(GCancellable *cancellable, bool trim_when_empty)
       return;
     }
     base_ptr.reset();
+    repository_metadata_complete.reset();
   }
 
   trim_free_heap();
@@ -794,6 +879,7 @@ BaseManager::initialize_system_only_base_for_tests()
   if (!base_ptr) {
     base_ptr = build_initialized_system_only_base();
     repo_state = BaseRepoState::INSTALLED_ONLY;
+    repository_metadata_complete.reset();
   }
 }
 #endif
@@ -811,6 +897,7 @@ BaseManager::ensure_base_initialized(GCancellable *cancellable)
     BuiltBase built = build_base_with_offline_fallback(BaseRefreshMode::NORMAL, cancellable);
     base_ptr = built.base;
     repo_state = built.repo_state;
+    repository_metadata_complete.reset();
   }
 }
 
@@ -827,6 +914,7 @@ BaseManager::reset_for_tests()
 {
   std::unique_lock<std::mutex> lock(base_mutex);
   base_ptr.reset();
+  repository_metadata_complete.reset();
   generation.store(0, std::memory_order_relaxed);
 }
 #endif

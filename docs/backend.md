@@ -254,6 +254,13 @@ The shared Base does not request optional changelog metadata.
 Installed changelogs come from local rpmdb metadata.
 Available changelogs use a temporary Base with repository `other` metadata, after releasing the shared Base read lock.
 Live and cached repository changelog loads omit the installed repository because the normal Base has already checked it.
+When complete normal metadata identifies a single matching package, the temporary Base first loads only its enabled
+repository.
+Ambiguous matches, incomplete or cached normal metadata, and a removed repository use unrestricted loading.
+The completeness check is performed once per cached normal Base, only when needed.
+A live load error proceeds directly to the ordinary cache fallback.
+If the restricted load supplies no changelog, retry with the other enabled repositories.
+Omit the original repository from that live retry only when it supplied no packages.
 The temporary read holds the manager lock until its Base is destroyed.
 All package details queries pass cancellation through to Base acquisition and metadata loading.
 

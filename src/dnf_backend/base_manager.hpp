@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -50,6 +51,7 @@ struct TemporaryBaseRead {
   std::shared_ptr<libdnf5::Base> base;
   BaseGuard guard;
   BaseRepoState repo_state;
+  bool repository_restricted = false;
 
   TemporaryBaseRead(std::shared_ptr<libdnf5::Base> &&base_ptr, BaseGuard &&base_guard, BaseRepoState state);
   TemporaryBaseRead(TemporaryBaseRead &&) noexcept = default;
@@ -74,8 +76,12 @@ class BaseManager {
   // Keep the cancellable alive until the call returns.
   TemporaryBaseRead acquire_filelists_read(GCancellable *cancellable);
   // Hold the lock until the temporary changelog Base is destroyed to avoid overlapping metadata loads.
+  // Restrict the live load to the requested repository only when the normal Base has complete metadata.
+  // An excluded repository is omitted from the live retry, but remains eligible for cache recovery.
   // Keep the cancellable alive until the call returns.
-  TemporaryBaseRead acquire_changelog_read(GCancellable *cancellable);
+  TemporaryBaseRead acquire_changelog_read(GCancellable *cancellable,
+                                           const std::string &repo_id = {},
+                                           const std::string &excluded_repo_id = {});
   // Read only the rpmdb under the manager lock without invalidating the cached Base.
   TemporaryBaseRead acquire_system_only_read();
   // Invalidate the cached Base and read the rpmdb under one lock without advancing the generation.
@@ -124,6 +130,8 @@ class BaseManager {
 
   std::shared_ptr<libdnf5::Base> base_ptr;
   BaseRepoState repo_state = BaseRepoState::LIVE_METADATA;
+  // Checked on the first restricted changelog request and reset when the cached Base is replaced.
+  std::optional<bool> repository_metadata_complete;
 
   std::atomic<uint64_t> generation { 0 };
 
