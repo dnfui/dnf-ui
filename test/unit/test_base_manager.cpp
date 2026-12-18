@@ -52,7 +52,7 @@ struct UnloadablePluginConfig {
 
 } // namespace
 
-TEST_CASE("BaseManager generation increments on rebuild")
+TEST_CASE_METHOD(ProviderRepositoryFixture, "BaseManager generation increments on rebuild")
 {
   auto before = dnf_backend_current_generation();
 
@@ -429,12 +429,13 @@ TEST_CASE("BaseManager reads package data without loading libdnf5 plugins")
 }
 
 // Releasing memory alone must not invalidate previously displayed package data.
-TEST_CASE("BaseManager cache drop keeps generation stable")
+TEST_CASE_METHOD(ProviderRepositoryFixture, "BaseManager cache drop keeps generation stable")
 {
   auto &mgr = BaseManager::instance();
 
-  REQUIRE_NOTHROW(mgr.acquire_read());
+  REQUIRE(mgr.rebuild() == BaseRepoState::LIVE_METADATA);
   const auto before = dnf_backend_current_generation();
+  REQUIRE(before > 0);
 
   dnf_backend_drop_cached_base();
 
@@ -443,10 +444,10 @@ TEST_CASE("BaseManager cache drop keeps generation stable")
 }
 
 // A newer request may cancel a pending cache drop to retain the Base it needs.
-TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Base lock")
+TEST_CASE_METHOD(ProviderRepositoryFixture,
+                 "BaseManager cache drop respects cancellation while waiting for the Base lock")
 {
   auto &manager = BaseManager::instance();
-  manager.reset_for_tests();
   manager.initialize_system_only_base_for_tests();
   const auto generation = manager.current_generation();
   auto cancellable = std::unique_ptr<GCancellable, decltype(&g_object_unref)>(g_cancellable_new(), g_object_unref);
@@ -494,10 +495,10 @@ TEST_CASE("BaseManager cache drop respects cancellation while waiting for the Ba
 }
 
 // IMPORTANT: Dropping the cached Base and reading installed state must hold the same lock.
-TEST_CASE("BaseManager system-only refresh read drops cached Base before holding the lock")
+TEST_CASE_METHOD(ProviderRepositoryFixture,
+                 "BaseManager system-only refresh read drops cached Base before holding the lock")
 {
   auto &mgr = BaseManager::instance();
-  mgr.reset_for_tests();
 
   REQUIRE_NOTHROW(mgr.acquire_read());
   REQUIRE(mgr.has_cached_base_for_tests());
@@ -532,31 +533,21 @@ TEST_CASE("BaseManager system-only refresh read drops cached Base before holding
 
   REQUIRE(normal_reader.get());
   REQUIRE(mgr.has_cached_base_for_tests());
-  mgr.reset_for_tests();
 }
 
-TEST_CASE("BaseManager falls back to installed-package-only initialization when repo-backed startup fails")
+TEST_CASE_METHOD(ProviderRepositoryFixture,
+                 "BaseManager falls back to installed-package-only initialization when repo-backed startup fails")
 {
-  reset_backend_globals();
-
-  auto &mgr = BaseManager::instance();
-  mgr.reset_for_tests();
-  {
-    // Force both live and cached metadata loading to fail to exercise the installed-only fallback.
-    ScopedEnvVar force_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
-    ScopedEnvVar force_cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
-    REQUIRE_NOTHROW(dnf_backend_refresh_installed_snapshot());
-    REQUIRE(dnf_backend_installed_snapshot_size_for_tests() > 0);
-  }
-  mgr.reset_for_tests();
+  // Force both live and cached metadata loading to fail to exercise the installed-only fallback.
+  ScopedEnvVar force_failure("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
+  ScopedEnvVar force_cache_failure("DNFUI_TEST_FORCE_CACHEONLY_REPO_LOAD_FAILURE", "1");
+  REQUIRE_NOTHROW(dnf_backend_refresh_installed_snapshot());
+  REQUIRE(dnf_backend_installed_snapshot_size_for_tests() > 0);
 }
 
-TEST_CASE("BaseManager rebuild keeps the app usable when repo-backed refresh fails")
+TEST_CASE_METHOD(ProviderRepositoryFixture, "BaseManager rebuild keeps the app usable when repo-backed refresh fails")
 {
-  reset_backend_globals();
-
   auto &mgr = BaseManager::instance();
-  mgr.reset_for_tests();
   REQUIRE_NOTHROW(mgr.acquire_read());
   const auto before = mgr.current_generation();
 
@@ -569,7 +560,6 @@ TEST_CASE("BaseManager rebuild keeps the app usable when repo-backed refresh fai
   REQUIRE(mgr.current_generation() > before);
   REQUIRE_NOTHROW(dnf_backend_refresh_installed_snapshot());
   REQUIRE(dnf_backend_installed_snapshot_size_for_tests() > 0);
-  mgr.reset_for_tests();
 }
 
 TEST_CASE_METHOD(ProviderRepositoryFixture, "Provides search works with installed packages offline")
@@ -596,9 +586,11 @@ TEST_CASE("File searches keep filelists separate from normal package queries")
 {
   TemporaryTestDirectory repo_dir;
   TemporaryTestDirectory cache_dir;
+  TemporaryTestDirectory system_cache_dir;
   const std::string repo_url = std::string("file://") + DNFUI_TEST_PROVIDER_REPO;
   ScopedEnvVar isolated_repos("DNFUI_TEST_REPOS_DIR", repo_dir.path.c_str());
   ScopedEnvVar isolated_cache("DNFUI_TEST_CACHE_DIR", cache_dir.path.c_str());
+  ScopedEnvVar isolated_system_cache("DNFUI_TEST_SYSTEM_CACHE_DIR", system_cache_dir.path.c_str());
   ScopedEnvVar fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", repo_url.c_str());
 
   libdnf5::Base configured_base;
@@ -869,6 +861,7 @@ TEST_CASE("BaseManager preserves offline cached packages without cached filelist
 {
   TemporaryTestDirectory repo_dir;
   TemporaryTestDirectory cache_dir;
+  TemporaryTestDirectory system_cache_dir;
   const std::string repo_url = std::string("file://") + DNFUI_TEST_PROVIDER_REPO;
 
   {
@@ -894,6 +887,7 @@ TEST_CASE("BaseManager preserves offline cached packages without cached filelist
   {
     ScopedEnvVar isolated_repos("DNFUI_TEST_REPOS_DIR", repo_dir.path.c_str());
     ScopedEnvVar isolated_cache("DNFUI_TEST_CACHE_DIR", cache_dir.path.c_str());
+    ScopedEnvVar isolated_system_cache("DNFUI_TEST_SYSTEM_CACHE_DIR", system_cache_dir.path.c_str());
     ScopedEnvVar fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", repo_url.c_str());
     ScopedEnvVar offline("DNFUI_TEST_FORCE_FULL_REPO_LOAD_FAILURE", "1");
 
@@ -925,11 +919,13 @@ TEST_CASE("File searches reject repositories that omit filelists metadata")
 {
   TemporaryTestDirectory repo_dir;
   TemporaryTestDirectory cache_dir;
+  TemporaryTestDirectory system_cache_dir;
   const auto fixture =
       std::filesystem::path(DNFUI_TEST_PROVIDER_REPO).parent_path() / "provider_repo_without_filelists";
   const std::string repo_url = std::string("file://") + fixture.string();
   ScopedEnvVar isolated_repos("DNFUI_TEST_REPOS_DIR", repo_dir.path.c_str());
   ScopedEnvVar isolated_cache("DNFUI_TEST_CACHE_DIR", cache_dir.path.c_str());
+  ScopedEnvVar isolated_system_cache("DNFUI_TEST_SYSTEM_CACHE_DIR", system_cache_dir.path.c_str());
   ScopedEnvVar fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", repo_url.c_str());
   auto &manager = BaseManager::instance();
   manager.reset_for_tests();

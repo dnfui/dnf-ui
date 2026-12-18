@@ -26,6 +26,8 @@ On Fedora, `catch-devel` provides `pkgconfig(catch2-with-main)`.
 
 Tests live in [test/unit](../test/unit) and are registered in [test/meson.build](../test/meson.build).
 The `dnfui-tests` executable covers backend queries, daemon clients, UI components, and transaction rules.
+Meson runs the BaseManager cases as a separate group using the same executable and private repository caches.
+Opt-in tests that use the real daemon run separately, without overlapping the other groups.
 The separate `dnfui-color-scheme-tests` executable checks theme behavior.
 See the [Catch2 tutorial](https://github.com/catchorg/Catch2/blob/devel/docs/tutorial.md) for writing tests.
 
@@ -90,7 +92,7 @@ Run the native test suite:
 make test
 ```
 
-Run both suites under a virtual display, requiring GTK to open a display.
+Run all test groups under a virtual display, requiring GTK to open a display.
 The `test` target enables the Meson test build, unlike plain `make`.
 On Fedora, `xvfb-run` needs `xorg-x11-server-Xvfb` and `xorg-x11-xauth`.
 
@@ -107,7 +109,7 @@ DNFUI_TEST_REQUIRE_DISPLAY=1 xvfb-run -a dbus-run-session -- \
 
 These commands do not enable the opt-in tests that require real package or repository changes.
 
-Build the application and backend CLI and run both test suites in Docker without a host display:
+Build the application and backend CLI and run the test suite in Docker without a host display:
 
 ```sh
 make dockersetup

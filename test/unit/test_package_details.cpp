@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "dnf_backend/dnf_backend.hpp"
+#include "dnf_backend/dnf_internal.hpp"
 #include "ui/package_query/package_query_state.hpp"
 #include "test_utils.hpp"
 
@@ -10,8 +11,10 @@
 #include <libdnf5/repo/repo_query.hpp>
 #include <libdnf5/rpm/package_query.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -19,70 +22,81 @@
 
 namespace {
 
-// Find an update that is not already installed so tests can distinguish the two details contexts.
+// Use the package sack directly; details tests do not need a full annotated installed list.
 bool
-find_update_pair_from_installed_annotation(PackageRow &installed_out, PackageRow &update_out)
+find_update_pair(PackageRow &installed_out, PackageRow &update_out)
 {
-  auto installed_rows = dnf_backend_get_installed_package_rows_interruptible(nullptr);
-  for (const auto &installed_row : installed_rows) {
-    if (installed_row.repo_candidate_relation != PackageRepoCandidateRelation::NEWER || !installed_row.repo_candidate ||
-        installed_row.repo_candidate->nevra.empty()) {
+  auto read = BaseManager::instance().acquire_read();
+  libdnf5::rpm::PackageQuery updates(read.base);
+  updates.filter_upgrades();
+  updates.filter_latest_evr();
+
+  for (const auto &candidate : updates) {
+    libdnf5::rpm::PackageQuery installed(read.base);
+    installed.filter_installed();
+    installed.filter_name(candidate.get_name(), libdnf5::sack::QueryCmp::EQ);
+    installed.filter_arch(candidate.get_arch());
+    installed.filter_latest_evr();
+    if (installed.empty()) {
       continue;
     }
 
-    auto candidates = dnf_backend_get_available_package_metadata_by_nevras_interruptible(
-        { installed_row.repo_candidate->nevra }, nullptr);
-    if (candidates.empty()) {
+    const auto current = *installed.begin();
+    if (libdnf5::rpm::evrcmp(candidate, current) <= 0) {
       continue;
     }
 
-    update_out = candidates.front();
-    InstalledPackageResolution resolution = dnf_backend_resolve_installed_package(update_out);
-    if (resolution.exact_installed || !resolution.has_installed_row ||
-        resolution.state != PackageInstallState::UPGRADEABLE) {
-      continue;
-    }
-    installed_out = resolution.installed_row;
+    installed_out = dnf_backend_internal::make_package_row(current);
+    update_out = dnf_backend_internal::make_package_row(candidate);
     return true;
   }
-
   return false;
 }
 
-int
-compare_backend_test_row_evr(const PackageRow &left, const PackageRow &right)
-{
-  int result = dnf_backend_compare_epoch_version_text(left.epoch, left.version, right.epoch, right.version);
-  if (result != 0) {
-    return result;
-  }
+enum class ParallelVersionPair {
+  ANY,
+  DIFFERENT_FILES,
+};
 
-  return dnf_backend_compare_rpm_version_text(left.release, right.release);
+bool
+have_same_file_paths(const libdnf5::rpm::Package &left, const libdnf5::rpm::Package &right)
+{
+  auto left_paths = left.get_files();
+  auto right_paths = right.get_files();
+  std::ranges::sort(left_paths);
+  std::ranges::sort(right_paths);
+  return left_paths == right_paths;
 }
 
 bool
-find_parallel_installed_versions(PackageRow &older_out, PackageRow &newer_out)
+find_parallel_installed_versions(PackageRow &older_out,
+                                 PackageRow &newer_out,
+                                 ParallelVersionPair requirement = ParallelVersionPair::ANY)
 {
-  auto installed_rows = dnf_backend_get_installed_package_rows_interruptible(nullptr);
+  auto read = BaseManager::instance().acquire_read();
+  libdnf5::rpm::PackageQuery installed(read.base);
+  installed.filter_duplicates();
 
-  for (size_t i = 0; i < installed_rows.size(); ++i) {
-    for (size_t j = i + 1; j < installed_rows.size(); ++j) {
-      if (installed_rows[i].name_arch_key() != installed_rows[j].name_arch_key() ||
-          installed_rows[i].nevra == installed_rows[j].nevra) {
+  std::map<std::pair<std::string, std::string>, std::vector<libdnf5::rpm::Package>> seen_versions;
+  for (const auto &pkg : installed) {
+    auto &same_package = seen_versions[{ pkg.get_name(), pkg.get_arch() }];
+    for (const auto &previous : same_package) {
+      // Ignore duplicate records for the same version.
+      const int comparison = libdnf5::rpm::evrcmp(pkg, previous);
+      if (comparison == 0) {
         continue;
       }
 
-      if (compare_backend_test_row_evr(installed_rows[i], installed_rows[j]) <= 0) {
-        older_out = installed_rows[i];
-        newer_out = installed_rows[j];
-      } else {
-        older_out = installed_rows[j];
-        newer_out = installed_rows[i];
+      if (requirement == ParallelVersionPair::DIFFERENT_FILES && have_same_file_paths(pkg, previous)) {
+        continue;
       }
+
+      older_out = dnf_backend_internal::make_package_row(comparison < 0 ? pkg : previous);
+      newer_out = dnf_backend_internal::make_package_row(comparison < 0 ? previous : pkg);
       return true;
     }
+    same_package.push_back(pkg);
   }
-
   return false;
 }
 
@@ -515,9 +529,8 @@ TEST_CASE("Package info selected-version mode uses selected package metadata")
 
   PackageRow installed_row;
   PackageRow update_row;
-  if (!find_update_pair_from_installed_annotation(installed_row, update_row)) {
-    SUCCEED("No installed package with a newer repo candidate in the test environment.");
-    return;
+  if (!find_update_pair(installed_row, update_row)) {
+    SKIP("No installed package with a newer repo candidate in the test environment.");
   }
 
   auto info = dnf_backend_get_package_info_presentation(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);
@@ -542,8 +555,7 @@ TEST_CASE("Package info installed context keeps exact installed version")
   PackageRow older_row;
   PackageRow newer_row;
   if (!find_parallel_installed_versions(older_row, newer_row)) {
-    SUCCEED("No parallel installed package versions in the test environment.");
-    return;
+    SKIP("No parallel installed package versions in the test environment.");
   }
 
   auto info = dnf_backend_get_package_info_presentation(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
@@ -648,9 +660,8 @@ TEST_CASE("Dependency info uses installed package for update rows")
 
   PackageRow installed_row;
   PackageRow update_row;
-  if (!find_update_pair_from_installed_annotation(installed_row, update_row)) {
-    SUCCEED("No installed package with a newer repo candidate in the test environment.");
-    return;
+  if (!find_update_pair(installed_row, update_row)) {
+    SKIP("No installed package with a newer repo candidate in the test environment.");
   }
 
   auto installed_deps = dnf_backend_get_package_deps(installed_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
@@ -703,10 +714,11 @@ TEST_CASE("File list preserves an older installed version")
 
   PackageRow older_row;
   PackageRow newer_row;
-  if (!find_parallel_installed_versions(older_row, newer_row)) {
-    SUCCEED("No parallel installed package versions in the test environment.");
-    return;
+  // Identical file lists cannot tell us whether the requested version was used.
+  if (!find_parallel_installed_versions(older_row, newer_row, ParallelVersionPair::DIFFERENT_FILES)) {
+    SKIP("No two installed versions of a package have different file lists.");
   }
+  CAPTURE(older_row.nevra, newer_row.nevra);
 
   auto installed_files =
       dnf_backend_get_installed_package_files(older_row.nevra, PackageDetailsContext::INSTALLED_CONTEXT);
@@ -729,9 +741,8 @@ TEST_CASE("File list query uses installed package for update rows")
 
   PackageRow installed_row;
   PackageRow update_row;
-  if (!find_update_pair_from_installed_annotation(installed_row, update_row)) {
-    SUCCEED("No installed package with a newer repo candidate in the test environment.");
-    return;
+  if (!find_update_pair(installed_row, update_row)) {
+    SKIP("No installed package with a newer repo candidate in the test environment.");
   }
 
   auto installed_files =
@@ -751,9 +762,8 @@ TEST_CASE("File list selected-version mode requires exact installed package")
 
   PackageRow installed_row;
   PackageRow update_row;
-  if (!find_update_pair_from_installed_annotation(installed_row, update_row)) {
-    SUCCEED("No installed package with a newer repo candidate in the test environment.");
-    return;
+  if (!find_update_pair(installed_row, update_row)) {
+    SKIP("No installed package with a newer repo candidate in the test environment.");
   }
 
   auto files = dnf_backend_get_installed_package_files(update_row.nevra, PackageDetailsContext::SELECTED_VERSION);

@@ -85,7 +85,28 @@ dnfui_tests = executable(
   ],
 )
 
-test('dnfui-tests', dnfui_tests, timeout: 120)
+# BaseManager cases use private repository caches and can run alongside host-backed cases.
+test(
+  'dnfui-tests',
+  dnfui_tests,
+  args: ['--filenames-as-tags', '~[#test_base_manager]~[dnf5daemon]'],
+  timeout: 120,
+)
+test(
+  'dnfui-base-manager-tests',
+  dnfui_tests,
+  args: ['--filenames-as-tags', '[#test_base_manager]~[dnf5daemon]'],
+  timeout: 120,
+)
+
+# Opt-in daemon cases may write to the real RPM database or repository configuration.
+test(
+  'dnfui-daemon-tests',
+  dnfui_tests,
+  args: ['[dnf5daemon]', '--allow-running-no-tests'],
+  is_parallel: false,
+  timeout: 120,
+)
 
 dnfui_color_scheme_tests = executable(
   'dnfui-color-scheme-tests',
