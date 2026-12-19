@@ -345,6 +345,48 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
     REQUIRE(std::filesystem::is_directory(replacement_cache));
   }
 
+  SECTION("Only the original repository is in the normal Base and its changelog is empty")
+  {
+    // The metadata file is present and valid but contains no changelog entries.
+    const std::string empty_other =
+        R"(<otherdata xmlns="http://linux.duke.edu/metadata/other" packages="0"></otherdata>)";
+    std::ofstream other(source / "repodata" / "other.xml");
+    other << empty_other;
+    other.close();
+    REQUIRE(other.good());
+
+    g_autofree char *checksum = g_compute_checksum_for_string(G_CHECKSUM_SHA256, empty_other.c_str(), -1);
+    REQUIRE(checksum != nullptr);
+    std::ofstream index(repomd);
+    index << metadata.substr(0, other_start) << "<data type=\"other\">"
+          << "<checksum type=\"sha256\">" << checksum << "</checksum>"
+          << "<location href=\"repodata/other.xml\"/>"
+          << "<size>" << empty_other.size() << "</size></data>" << metadata.substr(other_start);
+    index.close();
+    REQUIRE(index.good());
+
+    // Make the second repository visible only after the normal Base has been loaded.
+    {
+      ScopedEnvVar no_fixture_repo("DNFUI_TEST_PROVIDER_REPO_URL", "");
+      auto read = manager.acquire_read();
+      REQUIRE(read.repo_state == BaseRepoState::LIVE_METADATA);
+      libdnf5::rpm::PackageQuery packages(read.base);
+      packages.filter_nevra(nevra);
+      REQUIRE(packages.size() == 1);
+      REQUIRE((*packages.begin()).get_repo_id() == "dnfui-a-original");
+    }
+    {
+      auto read = manager.acquire_changelog_read(nullptr, "dnfui-a-original");
+      REQUIRE(read.repository_restricted);
+      libdnf5::rpm::PackageQuery packages(*read.base);
+      packages.filter_nevra(nevra);
+      REQUIRE(packages.size() == 1);
+      auto pkg = *packages.begin();
+      REQUIRE_FALSE(pkg.get_repo()->get_metadata_path("other").empty());
+      REQUIRE(pkg.get_changelogs().empty());
+    }
+  }
+
   SECTION("Both repositories contain the package in the normal Base")
   {
     {

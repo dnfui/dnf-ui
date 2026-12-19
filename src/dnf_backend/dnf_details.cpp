@@ -393,10 +393,6 @@ read_repository_changelog(libdnf5::rpm::PackageQuery &query, bool restricted)
     if (!entries.empty()) {
       return entries;
     }
-    // Missing repository metadata is not the same as a package with no changelog entries.
-    if (restricted && pkg.get_repo()->get_metadata_path("other").empty()) {
-      return std::nullopt;
-    }
   }
   return std::vector<libdnf5::rpm::Changelog> {};
 }
@@ -415,7 +411,7 @@ load_repository_changelog(const std::string &pkg_nevra, const std::string &repo_
     libdnf5::rpm::PackageQuery query(*read.base);
     query.filter_nevra(pkg_nevra);
     auto entries = read_repository_changelog(query, read.repository_restricted);
-    if (entries || !read.repository_restricted) {
+    if (!read.repository_restricted || (entries && !entries->empty())) {
       return { std::move(entries), read.from_system_cache };
     }
 
@@ -427,7 +423,7 @@ load_repository_changelog(const std::string &pkg_nevra, const std::string &repo_
     }
   }
 
-  // The selected repository may have lost the package or been skipped. Check the other enabled repositories.
+  // The selected repository may lack entries even if another enabled repository has them.
   auto read = BaseManager::instance().acquire_changelog_read(cancellable, {}, excluded_repo_id);
   libdnf5::rpm::PackageQuery query(*read.base);
   query.filter_nevra(pkg_nevra);
