@@ -136,7 +136,17 @@ on_resource_monitor_copy_clicked(GtkButton *button, gpointer user_data)
     g_string_append_printf(snapshot, "%s: %s\n", name, gtk_label_get_text(value));
   };
 
-  g_string_append_printf(snapshot, "\n\n%s\n", _("System Information"));
+  g_string_append_printf(snapshot, "\n\n%s\n", _("Memory (DNF UI only)"));
+  append_reading(_("Resident memory (RSS)"), state->resident);
+  append_reading(_("Peak RSS"), state->peak);
+  append_reading(_("Anonymous memory"), state->anonymous);
+  append_reading(_("File-backed memory"), state->file);
+  append_reading(_("Shared memory"), state->shared);
+  g_string_append_printf(snapshot, "\n%s\n", _("CPU"));
+  append_reading(_("Process CPU"), state->cpu);
+  g_string_append_printf(snapshot, "%s\n", _("Percentage of total logical CPU capacity."));
+
+  g_string_append_printf(snapshot, "\n%s\n", _("System Information"));
   append_reading(_("DNF UI version"), state->dnfui_version);
   append_reading(_("Snapshot time"), state->snapshot_time);
   append_reading(_("PID"), state->pid);
@@ -146,16 +156,6 @@ on_resource_monitor_copy_clicked(GtkButton *button, gpointer user_data)
   append_reading(_("Total RAM"), state->total_ram);
   append_reading(_("CPU model"), state->cpu_model);
   append_reading(_("Logical processors"), state->logical_processors);
-
-  g_string_append_printf(snapshot, "\n%s\n", _("Memory (DNF UI only)"));
-  append_reading(_("Resident memory (RSS)"), state->resident);
-  append_reading(_("Peak RSS"), state->peak);
-  append_reading(_("Anonymous memory"), state->anonymous);
-  append_reading(_("File-backed memory"), state->file);
-  append_reading(_("Shared memory"), state->shared);
-  g_string_append_printf(snapshot, "\n%s\n", _("CPU"));
-  append_reading(_("Process CPU"), state->cpu);
-  g_string_append_printf(snapshot, "%s\n", _("Percentage of total logical CPU capacity."));
 
   gdk_clipboard_set_text(gtk_widget_get_clipboard(GTK_WIDGET(button)), snapshot->str);
   g_string_free(snapshot, TRUE);
@@ -217,6 +217,41 @@ resource_monitor_show_window(GtkWindow *parent)
   gtk_box_append(GTK_BOX(window_box), scrolled);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), root);
 
+  GtkWidget *memory_frame = gtk_frame_new(_("Memory (DNF UI only)"));
+  gtk_box_append(GTK_BOX(root), memory_frame);
+  GtkWidget *memory_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+  gtk_widget_set_margin_start(memory_box, 12);
+  gtk_widget_set_margin_end(memory_box, 12);
+  gtk_widget_set_margin_top(memory_box, 12);
+  gtk_widget_set_margin_bottom(memory_box, 12);
+  gtk_frame_set_child(GTK_FRAME(memory_frame), memory_box);
+
+  state->resident = append_resource_value(memory_box, _("Resident memory (RSS)"));
+  state->memory_bar = GTK_PROGRESS_BAR(gtk_progress_bar_new());
+  gtk_box_append(GTK_BOX(memory_box), GTK_WIDGET(state->memory_bar));
+  state->memory_scale_label = append_resource_value(memory_box, _("Memory scale"));
+  state->peak = append_resource_value(memory_box, _("Peak RSS"));
+  state->anonymous = append_resource_value(memory_box, _("Anonymous memory"));
+  state->file = append_resource_value(memory_box, _("File-backed memory"));
+  state->shared = append_resource_value(memory_box, _("Shared memory"));
+
+  GtkWidget *cpu_frame = gtk_frame_new(_("CPU"));
+  gtk_box_append(GTK_BOX(root), cpu_frame);
+  GtkWidget *cpu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+  gtk_widget_set_margin_start(cpu_box, 12);
+  gtk_widget_set_margin_end(cpu_box, 12);
+  gtk_widget_set_margin_top(cpu_box, 12);
+  gtk_widget_set_margin_bottom(cpu_box, 12);
+  gtk_frame_set_child(GTK_FRAME(cpu_frame), cpu_box);
+
+  state->cpu = append_resource_value(cpu_box, _("Process CPU"));
+  state->cpu_bar = GTK_PROGRESS_BAR(gtk_progress_bar_new());
+  gtk_box_append(GTK_BOX(cpu_box), GTK_WIDGET(state->cpu_bar));
+  GtkWidget *cpu_note = gtk_label_new(_("Percentage of total logical CPU capacity."));
+  gtk_label_set_xalign(GTK_LABEL(cpu_note), 0.0f);
+  gtk_label_set_wrap(GTK_LABEL(cpu_note), TRUE);
+  gtk_box_append(GTK_BOX(cpu_box), cpu_note);
+
   // Read system information once per window rather than repeating it on every timer tick.
   const SystemInfo system = system_info_read();
   GtkWidget *system_frame = gtk_frame_new(_("System Information"));
@@ -262,41 +297,6 @@ resource_monitor_show_window(GtkWindow *parent)
   } else {
     gtk_label_set_text(state->logical_processors, _("Unavailable"));
   }
-
-  GtkWidget *memory_frame = gtk_frame_new(_("Memory (DNF UI only)"));
-  gtk_box_append(GTK_BOX(root), memory_frame);
-  GtkWidget *memory_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-  gtk_widget_set_margin_start(memory_box, 12);
-  gtk_widget_set_margin_end(memory_box, 12);
-  gtk_widget_set_margin_top(memory_box, 12);
-  gtk_widget_set_margin_bottom(memory_box, 12);
-  gtk_frame_set_child(GTK_FRAME(memory_frame), memory_box);
-
-  state->resident = append_resource_value(memory_box, _("Resident memory (RSS)"));
-  state->memory_bar = GTK_PROGRESS_BAR(gtk_progress_bar_new());
-  gtk_box_append(GTK_BOX(memory_box), GTK_WIDGET(state->memory_bar));
-  state->memory_scale_label = append_resource_value(memory_box, _("Memory scale"));
-  state->peak = append_resource_value(memory_box, _("Peak RSS"));
-  state->anonymous = append_resource_value(memory_box, _("Anonymous memory"));
-  state->file = append_resource_value(memory_box, _("File-backed memory"));
-  state->shared = append_resource_value(memory_box, _("Shared memory"));
-
-  GtkWidget *cpu_frame = gtk_frame_new(_("CPU"));
-  gtk_box_append(GTK_BOX(root), cpu_frame);
-  GtkWidget *cpu_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-  gtk_widget_set_margin_start(cpu_box, 12);
-  gtk_widget_set_margin_end(cpu_box, 12);
-  gtk_widget_set_margin_top(cpu_box, 12);
-  gtk_widget_set_margin_bottom(cpu_box, 12);
-  gtk_frame_set_child(GTK_FRAME(cpu_frame), cpu_box);
-
-  state->cpu = append_resource_value(cpu_box, _("Process CPU"));
-  state->cpu_bar = GTK_PROGRESS_BAR(gtk_progress_bar_new());
-  gtk_box_append(GTK_BOX(cpu_box), GTK_WIDGET(state->cpu_bar));
-  GtkWidget *cpu_note = gtk_label_new(_("Percentage of total logical CPU capacity."));
-  gtk_label_set_xalign(GTK_LABEL(cpu_note), 0.0f);
-  gtk_label_set_wrap(GTK_LABEL(cpu_note), TRUE);
-  gtk_box_append(GTK_BOX(cpu_box), cpu_note);
 
   GtkWidget *copy_button = gtk_button_new_with_label(_("Copy Snapshot"));
   gtk_widget_set_halign(copy_button, GTK_ALIGN_END);
