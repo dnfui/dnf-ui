@@ -19,6 +19,7 @@
 
 #include <gio/gio.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -949,7 +950,10 @@ repository_view_start_apply_changes(const std::shared_ptr<RepositoryWindowState>
 }
 
 void
-repository_view_add_review_section(GtkBox *box, const char *title, const std::vector<std::string> &repo_ids)
+repository_view_add_review_section(GtkBox *box,
+                                   const char *title,
+                                   const std::vector<std::string> &repo_ids,
+                                   const std::vector<RepositoryInfo> &repositories)
 {
   if (!box || repo_ids.empty()) {
     return;
@@ -961,11 +965,28 @@ repository_view_add_review_section(GtkBox *box, const char *title, const std::ve
   gtk_box_append(box, heading);
 
   for (const auto &repo_id : repo_ids) {
-    GtkWidget *label = gtk_label_new(repo_id.c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
-    gtk_label_set_selectable(GTK_LABEL(label), TRUE);
-    gtk_widget_set_focusable(label, FALSE);
-    gtk_box_append(box, label);
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_box_append(box, row);
+
+    auto repo = std::ranges::find(repositories, repo_id, &RepositoryInfo::id);
+    const bool show_name = repo != repositories.end() && !repo->name.empty() && repo->name != repo_id;
+    if (show_name) {
+      GtkWidget *name = gtk_label_new(repo->name.c_str());
+      gtk_label_set_xalign(GTK_LABEL(name), 0.0f);
+      gtk_label_set_wrap(GTK_LABEL(name), TRUE);
+      gtk_label_set_wrap_mode(GTK_LABEL(name), PANGO_WRAP_WORD_CHAR);
+      gtk_box_append(GTK_BOX(row), name);
+    }
+
+    GtkWidget *id = gtk_label_new(repo_id.c_str());
+    gtk_label_set_xalign(GTK_LABEL(id), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(id), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(id), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_selectable(GTK_LABEL(id), TRUE);
+    if (show_name) {
+      gtk_widget_add_css_class(id, "dim-label");
+    }
+    gtk_box_append(GTK_BOX(row), id);
   }
 }
 
@@ -1008,6 +1029,7 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
   GtkWidget *scroller = gtk_scrolled_window_new();
   gtk_widget_set_hexpand(scroller, TRUE);
   gtk_widget_set_vexpand(scroller, TRUE);
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
   gtk_box_append(GTK_BOX(outer), scroller);
 
   GtkWidget *contents = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -1017,8 +1039,8 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
   gtk_widget_set_margin_bottom(contents, 6);
   gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), contents);
 
-  repository_view_add_review_section(GTK_BOX(contents), _("To be enabled"), enable_ids);
-  repository_view_add_review_section(GTK_BOX(contents), _("To be disabled"), disable_ids);
+  repository_view_add_review_section(GTK_BOX(contents), _("To be enabled"), enable_ids, state->repositories);
+  repository_view_add_review_section(GTK_BOX(contents), _("To be disabled"), disable_ids, state->repositories);
 
   GtkWidget *summary = gtk_label_new(nullptr);
   std::string summary_text = dnfui_i18n_format_count(enable_ids.size() + disable_ids.size(),
@@ -1078,6 +1100,7 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
                    }),
                    dialog_data);
 
+  gtk_widget_grab_focus(cancel_button);
   gtk_window_present(dialog);
 }
 
