@@ -984,9 +984,6 @@ repository_view_add_review_section(GtkBox *box,
     gtk_label_set_wrap(GTK_LABEL(id), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(id), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_selectable(GTK_LABEL(id), TRUE);
-    if (show_name) {
-      gtk_widget_add_css_class(id, "dim-label");
-    }
     gtk_box_append(GTK_BOX(row), id);
   }
 }
