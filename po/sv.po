@@ -2101,3 +2101,18 @@ msgstr "Återställ filter"
 
 msgid "Reload List"
 msgstr "Läs in listan igen"
+
+msgid "Discard Repository Changes?"
+msgstr "Kasta ändringar i förråden?"
+
+msgid "Unapplied repository changes will be lost."
+msgstr "Ändringar i förråden som inte har verkställts går förlorade."
+
+msgid "Keep Editing"
+msgstr "Fortsätt redigera"
+
+msgid "Discard Changes"
+msgstr "Kasta ändringar"
+
+msgid "Quit and discard pending changes?"
+msgstr "Avsluta och kasta väntande ändringar?"

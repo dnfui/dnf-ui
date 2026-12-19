@@ -56,6 +56,7 @@ struct RepositoryWindowState {
   bool needs_reload = false;
   bool loading = false;
   bool applying = false;
+  bool discard_dialog_open = false;
   bool destroyed = false;
 };
 
@@ -1104,18 +1105,74 @@ repository_view_confirm_apply_changes(const std::shared_ptr<RepositoryWindowStat
   gtk_window_present(dialog);
 }
 
-// A repository Apply cannot be cancelled, so refuse close requests until it completes.
+void
+repository_view_confirm_discard(const std::shared_ptr<RepositoryWindowState> &state)
+{
+  state->discard_dialog_open = true;
+
+  GtkWindow *dialog = GTK_WINDOW(gtk_window_new());
+  gtk_window_set_title(dialog, _("Discard Repository Changes?"));
+  gtk_window_set_transient_for(dialog, state->window);
+  gtk_window_set_destroy_with_parent(dialog, TRUE);
+  gtk_window_set_modal(dialog, TRUE);
+
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+  gtk_widget_set_margin_start(box, 16);
+  gtk_widget_set_margin_end(box, 16);
+  gtk_widget_set_margin_top(box, 16);
+  gtk_widget_set_margin_bottom(box, 16);
+  gtk_window_set_child(dialog, box);
+
+  GtkWidget *notice = gtk_label_new(_("Unapplied repository changes will be lost."));
+  gtk_label_set_wrap(GTK_LABEL(notice), TRUE);
+  gtk_label_set_xalign(GTK_LABEL(notice), 0.0f);
+  gtk_box_append(GTK_BOX(box), notice);
+
+  GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+  gtk_box_append(GTK_BOX(box), buttons);
+
+  GtkWidget *keep = gtk_button_new_with_label(_("Keep Editing"));
+  gtk_box_append(GTK_BOX(buttons), keep);
+  g_signal_connect_swapped(keep, "clicked", G_CALLBACK(gtk_window_close), dialog);
+
+  GtkWidget *discard = gtk_button_new_with_label(_("Discard Changes"));
+  gtk_widget_add_css_class(discard, "destructive-action");
+  gtk_box_append(GTK_BOX(buttons), discard);
+  g_signal_connect_object(discard, "clicked", G_CALLBACK(gtk_window_destroy), state->window, G_CONNECT_SWAPPED);
+
+  g_signal_connect_data(
+      dialog,
+      "destroy",
+      G_CALLBACK(+[](GtkWidget *, gpointer data) {
+        auto &state = *static_cast<std::shared_ptr<RepositoryWindowState> *>(data);
+        state->discard_dialog_open = false;
+      }),
+      new std::shared_ptr<RepositoryWindowState>(state),
+      +[](gpointer data, GClosure *) { delete static_cast<std::shared_ptr<RepositoryWindowState> *>(data); },
+      GConnectFlags(0));
+
+  gtk_widget_grab_focus(keep);
+  gtk_window_present(dialog);
+}
+
 gboolean
 on_repository_window_close_request(GtkWindow *, gpointer user_data)
 {
   auto *state_holder = static_cast<std::shared_ptr<RepositoryWindowState> *>(user_data);
-  std::shared_ptr<RepositoryWindowState> state = state_holder ? *state_holder : nullptr;
-  if (!state || !state->applying) {
+  const auto &state = *state_holder;
+  // A repository Apply cannot be cancelled once it has started.
+  if (state->applying) {
+    gtk_label_set_text(state->status_label, _("Repository changes are still being applied."));
+    return TRUE;
+  }
+
+  if (state->pending_enabled.empty()) {
     return FALSE;
   }
 
-  if (state->status_label) {
-    gtk_label_set_text(state->status_label, _("Repository changes are still being applied."));
+  if (!state->discard_dialog_open) {
+    repository_view_confirm_discard(state);
   }
   return TRUE;
 }
@@ -1144,11 +1201,18 @@ on_repository_window_destroy(GtkWidget *, gpointer user_data)
 } // namespace
 
 void
-repository_view_close_window()
+repository_view_destroy_window()
 {
   if (g_repository_window) {
-    gtk_window_close(g_repository_window);
+    gtk_window_destroy(g_repository_window);
   }
+}
+
+bool
+repository_view_has_pending_changes()
+{
+  std::shared_ptr<RepositoryWindowState> state = g_repository_window_state.lock();
+  return state && !state->destroyed && !state->pending_enabled.empty();
 }
 
 bool

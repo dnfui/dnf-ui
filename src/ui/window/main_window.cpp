@@ -805,8 +805,11 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
 
   widgets->window_state.pending_quit_dialog_open = true;
 
+  const bool repository_changes_pending = repository_view_has_pending_changes();
+  const char *question =
+      repository_changes_pending ? _("Quit and discard pending changes?") : _("Quit and discard marked changes?");
   GtkWindow *dialog = GTK_WINDOW(gtk_window_new());
-  gtk_window_set_title(dialog, _("Quit and discard marked changes?"));
+  gtk_window_set_title(dialog, question);
   gtk_window_set_default_size(dialog, 480, -1);
   gtk_window_set_modal(dialog, TRUE);
 
@@ -840,18 +843,26 @@ show_pending_quit_dialog(MainWindowUiState *widgets)
   gtk_box_append(GTK_BOX(warning_box), warning_text);
 
   GtkWidget *title = gtk_label_new(nullptr);
-  gchar *title_markup = g_markup_printf_escaped("<big><b>%s</b></big>", _("Quit and discard marked changes?"));
+  gchar *title_markup = g_markup_printf_escaped("<big><b>%s</b></big>", question);
   gtk_label_set_markup(GTK_LABEL(title), title_markup);
   g_free(title_markup);
   gtk_label_set_xalign(GTK_LABEL(title), 0.0f);
   gtk_label_set_wrap(GTK_LABEL(title), TRUE);
   gtk_box_append(GTK_BOX(warning_text), title);
 
-  GtkWidget *message = gtk_label_new(
-      _("There are still marked changes that have not yet been applied. They will get lost if you choose to quit."));
-  gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
-  gtk_label_set_wrap(GTK_LABEL(message), TRUE);
-  gtk_box_append(GTK_BOX(warning_text), message);
+  if (!widgets->transaction_state.actions.empty()) {
+    GtkWidget *message = gtk_label_new(
+        _("There are still marked changes that have not yet been applied. They will get lost if you choose to quit."));
+    gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(message), TRUE);
+    gtk_box_append(GTK_BOX(warning_text), message);
+  }
+  if (repository_changes_pending) {
+    GtkWidget *message = gtk_label_new(_("Unapplied repository changes will be lost."));
+    gtk_label_set_xalign(GTK_LABEL(message), 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(message), TRUE);
+    gtk_box_append(GTK_BOX(warning_text), message);
+  }
 
   GtkWidget *button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_set_halign(button_box, GTK_ALIGN_END);
@@ -924,7 +935,8 @@ on_main_window_close_request(GtkWindow *window, gpointer user_data)
     return TRUE;
   }
 
-  if (widgets->window_state.allow_close_with_pending || widgets->transaction_state.actions.empty()) {
+  const bool has_pending_changes = !widgets->transaction_state.actions.empty() || repository_view_has_pending_changes();
+  if (widgets->window_state.allow_close_with_pending || !has_pending_changes) {
     config_save_window_geometry(window);
     if (widgets->results.inner_paned) {
       config_save_paned_position(widgets->results.inner_paned);
@@ -958,7 +970,7 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
                        widgets->window_state.backend_warmup_source_id = 0;
                      }
                      transaction_history_close_window();
-                     repository_view_close_window();
+                     repository_view_destroy_window();
                      resource_monitor_close_window();
                      dnf_command_reference_close_window();
                      if (widgets->window_state.backend_warmup_cancellable) {

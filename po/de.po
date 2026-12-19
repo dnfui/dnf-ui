@@ -2048,3 +2048,18 @@ msgstr "Filter zurücksetzen"
 
 msgid "Reload List"
 msgstr "Liste neu laden"
+
+msgid "Discard Repository Changes?"
+msgstr "Repository-Änderungen verwerfen?"
+
+msgid "Unapplied repository changes will be lost."
+msgstr "Nicht angewendete Repository-Änderungen gehen verloren."
+
+msgid "Keep Editing"
+msgstr "Weiter bearbeiten"
+
+msgid "Discard Changes"
+msgstr "Änderungen verwerfen"
+
+msgid "Quit and discard pending changes?"
+msgstr "Beenden und ausstehende Änderungen verwerfen?"

@@ -105,6 +105,7 @@ loading, pending checkbox changes, review, Apply, and updating the main package 
 Reload List reads the configured repositories without refreshing package metadata.
 It is disabled while changes are pending.
 Review Changes opens a confirmation before Apply writes the settings.
+Closing Repositories or quitting DNF UI asks before discarding pending repository changes.
 Apply rejects conflicting package work and cannot be cancelled or closed while it is running.
 
 The worker checks current repository settings and changes only those that need updating.

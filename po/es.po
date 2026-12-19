@@ -2048,3 +2048,18 @@ msgstr "Restablecer filtros"
 
 msgid "Reload List"
 msgstr "Recargar lista"
+
+msgid "Discard Repository Changes?"
+msgstr "¿Descartar cambios en los repositorios?"
+
+msgid "Unapplied repository changes will be lost."
+msgstr "Se perderán los cambios en los repositorios que no se hayan aplicado."
+
+msgid "Keep Editing"
+msgstr "Seguir editando"
+
+msgid "Discard Changes"
+msgstr "Descartar cambios"
+
+msgid "Quit and discard pending changes?"
+msgstr "¿Salir y descartar los cambios pendientes?"
