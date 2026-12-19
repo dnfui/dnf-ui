@@ -12,15 +12,15 @@ const std::vector<PackageTableColumnDefinition> &
 package_table_column_definitions()
 {
   static const std::vector<PackageTableColumnDefinition> columns = {
-    { PackageColumnKind::STATUS, "status", N_("Status"), 160, false, true },
-    { PackageColumnKind::PACKAGE, "package", N_("Package"), 180, false, true },
-    { PackageColumnKind::VERSION, "version", N_("Version"), 150, false, true },
-    { PackageColumnKind::UPDATE_VERSION, "update-version", N_("Update"), 150, false, true },
-    { PackageColumnKind::RELEASE, "release", N_("Release"), 150, false, true },
-    { PackageColumnKind::UPDATE_RELEASE, "update-release", N_("Update Release"), 150, false, true },
+    { PackageColumnKind::STATUS, "status", N_("Status"), 180, false, true },
+    { PackageColumnKind::PACKAGE, "package", N_("Package"), 170, false, true },
+    { PackageColumnKind::VERSION, "version", N_("Version"), 125, false, true },
+    { PackageColumnKind::UPDATE_VERSION, "update-version", N_("Update"), 125, false, true },
+    { PackageColumnKind::RELEASE, "release", N_("Release"), 150, false, false },
+    { PackageColumnKind::UPDATE_RELEASE, "update-release", N_("Update Release"), 150, false, false },
     { PackageColumnKind::ARCH, "arch", N_("Arch"), 95, false, true },
-    { PackageColumnKind::REPO, "repo", N_("Repo"), 130, false, true },
-    { PackageColumnKind::SIZE, "size", N_("Size"), 100, false, true },
+    { PackageColumnKind::REPO, "repo", N_("Repo"), 130, false, false },
+    { PackageColumnKind::SIZE, "size", N_("Size"), 100, false, false },
     { PackageColumnKind::SUMMARY, "summary", N_("Summary"), 0, true, true },
   };
 

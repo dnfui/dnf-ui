@@ -174,11 +174,9 @@ TEST_CASE("Package table columns use default visibility when missing")
 
   std::set<std::string> visible = package_table_load_visible_column_ids();
 
-  REQUIRE(visible == default_visible_package_table_columns());
-  REQUIRE(visible.count("package") == 1);
-  REQUIRE(visible.count("release") == 1);
-  REQUIRE(visible.count("update-release") == 1);
-  REQUIRE(visible.count("unknown-column") == 0);
+  const std::set<std::string> expected = { "status", "package", "version", "update-version", "arch", "summary" };
+  REQUIRE(visible == expected);
+  REQUIRE(config_load_map().count("package_table_hidden_columns") == 0);
 }
 
 TEST_CASE("Package table columns restore saved hidden ids")
@@ -191,6 +189,7 @@ TEST_CASE("Package table columns restore saved hidden ids")
   REQUIRE(visible.count("summary") == 0);
   REQUIRE(visible.count("package") == 1);
   REQUIRE(visible.count("release") == 1);
+  REQUIRE(visible.count("update-release") == 1);
 }
 
 TEST_CASE("Package table columns ignore unknown hidden ids")

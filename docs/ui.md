@@ -193,7 +193,9 @@ Other files in [src/ui/package_table](../src/ui/package_table):
 Size describes the installed version on compact upgrade rows.
 Missing size metadata leaves the cell blank.
 
-Column settings are stored as hidden column IDs in `dnfui.conf`.
+The default table shows status, package, version, available update, architecture, and summary.
+Use Columns to show release, update release, repository, or size.
+Existing column selections are kept as hidden column IDs in `dnfui.conf`.
 Saving failures leave visibility unchanged.
 The quick filter (typing with table focus or Ctrl+Shift+F) matches names and summaries without a backend query.
 Escape or closing the filter restores the full list.
