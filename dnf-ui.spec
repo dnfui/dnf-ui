@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 Name:           dnf-ui
-Version:        0.11.2
-Release:        1%{?dist}
+Version:        0.12.0
+Release:        2%{?dist}
 Summary:        GTK interface for DNF5
 
 License:        MIT
@@ -57,6 +57,23 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Sat Dec 19 2026 ErikMN <dnfui@proton.me> - 0.12.0-2
+- Fix a changelog test that blocked COPR builds on Fedora 44 and newer
+
+* Sat Dec 19 2026 ErikMN <dnfui@proton.me> - 0.12.0-1
+- Reduce peak memory use when browsing packages and loading package details
+- Find missing changelogs in other enabled repositories and in the offline cache
+- Keep the previous repository metadata when a refresh is stopped
+- Make the package table easier to scan and show clearer messages when searches find no matches
+- Mark or unmark the selected package from the toolbar, including marking installed packages for removal
+- Clear package marks with Ctrl+Shift+L without clearing the results, and find shortcuts in the Help menu
+- Tint the title bar while the app is busy and make download and install progress easier to see
+- Show explicitly marked installs separately in the transaction preview and let Escape cancel it
+- Make exact package searches easier in History, reset filters in one step, and keep results on invalid input
+- Separate reloading the repository list from reviewing changes, show repository names and IDs in the
+  confirmation, and warn before discarding unapplied edits
+- Show memory and CPU readings before system information in Resource Monitor
+
 * Sun Dec 13 2026 ErikMN <dnfui@proton.me> - 0.11.2-1
 - Improve visual consistency of the package Details tab
 - Fix incorrect error messages when cancelling package list exports
