@@ -862,6 +862,10 @@ transaction_history_show_window(GtkWindow *parent)
   state->package_entry = GTK_ENTRY(package_entry);
   history_setup_shortcuts(GTK_WIDGET(window), package_entry);
 
+  GtkWidget *exact_match_check_button = gtk_check_button_new_with_label(_("Exact match"));
+  gtk_box_append(GTK_BOX(top_row), exact_match_check_button);
+  state->exact_match_check_button = GTK_CHECK_BUTTON(exact_match_check_button);
+
   GtkWidget *text_entry = gtk_entry_new();
   gtk_entry_set_placeholder_text(GTK_ENTRY(text_entry), _("Command, repository, or architecture..."));
   gtk_widget_set_hexpand(text_entry, TRUE);
@@ -919,10 +923,6 @@ transaction_history_show_window(GtkWindow *parent)
   gtk_widget_set_hexpand(to_entry, TRUE);
   gtk_box_append(GTK_BOX(date_row), to_entry);
   state->to_entry = GTK_ENTRY(to_entry);
-
-  GtkWidget *exact_match_check_button = gtk_check_button_new_with_label(_("Exact match"));
-  gtk_box_append(GTK_BOX(date_row), exact_match_check_button);
-  state->exact_match_check_button = GTK_CHECK_BUTTON(exact_match_check_button);
 
   GtkWidget *search_button = ui_helpers_create_icon_button("system-search-symbolic", _("Search"));
   gtk_box_append(GTK_BOX(date_row), search_button);
