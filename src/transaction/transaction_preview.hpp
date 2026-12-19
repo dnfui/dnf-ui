@@ -11,6 +11,7 @@ struct TransactionPreviewPackage {
   std::string name;
   std::string arch;
   bool additional_removal = false;
+  bool marked_install = false;
 
   std::string name_arch_key() const
   {
@@ -31,6 +32,15 @@ struct TransactionPreview {
   std::vector<TransactionPreviewPackage> replaced;
   long long disk_space_delta = 0;
   bool requires_offline = false;
+
+  // Explicit install marks use exact NEVRAs; Upgrade All does not have individual marks.
+  void identify_marked_installs(const std::vector<std::string> &requested_installs)
+  {
+    const std::set<std::string> requested(requested_installs.begin(), requested_installs.end());
+    for (auto &package : install) {
+      package.marked_install = requested.count(package.label) != 0;
+    }
+  }
 
   // Compare exact NEVRAs to distinguish requested removals from additional removals in the preview.
   void identify_additional_removals(const std::vector<std::string> &requested_removals)

@@ -1471,10 +1471,10 @@ msgstr "Se liberarán %s de espacio en disco."
 msgid "Apply the following changes?"
 msgstr "¿Aplicar los siguientes cambios?"
 
-msgid ""
-"This is your last opportunity to look through the list of marked changes "
-"before they are applied."
-msgstr "Esta es su última oportunidad para revisar la lista de cambios marcados antes de aplicarlos."
+msgid "Review the changes below. The list includes any dependencies and other changes DNF added."
+msgstr ""
+"Revise los cambios que se indican a continuación. La lista incluye las dependencias y otros "
+"cambios añadidos por DNF."
 
 msgid "Warnings"
 msgstr "Avisos"
@@ -1482,6 +1482,12 @@ msgstr "Avisos"
 #. Show the resolved backend changes, not only the packages marked manually.
 msgid "To be installed"
 msgstr "Por instalar"
+
+msgid "Marked for installation"
+msgstr "Marcados para instalar"
+
+msgid "Other packages to install"
+msgstr "Otros paquetes que se instalarán"
 
 msgid "To be upgraded"
 msgstr "Por actualizar"

@@ -1523,12 +1523,8 @@ msgstr "%s diskutrymme kommer att frigöras."
 msgid "Apply the following changes?"
 msgstr "Verkställ följande ändringar?"
 
-msgid ""
-"This is your last opportunity to look through the list of marked changes "
-"before they are applied."
-msgstr ""
-"Detta är din sista möjlighet att gå igenom listan med markerade ändringar "
-"innan de verkställs."
+msgid "Review the changes below. The list includes any dependencies and other changes DNF added."
+msgstr "Granska ändringarna nedan. Listan innehåller även beroenden och andra ändringar som DNF har lagt till."
 
 msgid "Warnings"
 msgstr "Varningar"
@@ -1536,6 +1532,12 @@ msgstr "Varningar"
 #. Show the resolved backend changes, not only the packages marked manually.
 msgid "To be installed"
 msgstr "Kommer att installeras"
+
+msgid "Marked for installation"
+msgstr "Markerade för installation"
+
+msgid "Other packages to install"
+msgstr "Andra paket som ska installeras"
 
 msgid "To be upgraded"
 msgstr "Kommer att uppgraderas"

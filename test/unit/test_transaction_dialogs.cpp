@@ -170,6 +170,42 @@ find_label_with_text(GtkWidget *widget, const char *text)
   return nullptr;
 }
 
+TEST_CASE("Transaction summary distinguishes marked installs from other packages", "[gtk]")
+{
+  if (!transaction_dialog_display_available()) {
+    SKIP("A GTK display is required for transaction dialog tests.");
+  }
+
+  auto widgets = std::make_shared<MainWindowUiState>();
+  GtkWindow *parent = GTK_WINDOW(gtk_window_new());
+  widgets->query.entry = GTK_ENTRY(gtk_entry_new());
+  gtk_window_set_child(parent, GTK_WIDGET(widgets->query.entry));
+
+  TransactionPreview preview;
+  preview.install.push_back({ "NearTree-1-1.x86_64", "NearTree", "x86_64" });
+  preview.install.push_back({ "CVector-2-1.x86_64", "CVector", "x86_64" });
+  preview.identify_marked_installs({ "NearTree-1-1.x86_64" });
+
+  transaction_dialogs_show_summary_dialog(widgets.get(), preview, nullptr, nullptr);
+  GtkWindow *dialog = find_summary_dialog(parent);
+  REQUIRE(dialog != nullptr);
+  GtkWidget *marked = find_label_with_text(GTK_WIDGET(dialog), "Marked for installation");
+  GtkWidget *other = find_label_with_text(GTK_WIDGET(dialog), "Other packages to install");
+  REQUIRE(marked != nullptr);
+  REQUIRE(other != nullptr);
+  GtkWidget *marked_section = gtk_widget_get_parent(gtk_widget_get_parent(marked));
+  GtkWidget *other_section = gtk_widget_get_parent(gtk_widget_get_parent(other));
+  REQUIRE(find_label_with_text(marked_section, "NearTree-1-1.x86_64") != nullptr);
+  REQUIRE(find_label_with_text(marked_section, "CVector-2-1.x86_64") == nullptr);
+  REQUIRE(find_label_with_text(other_section, "CVector-2-1.x86_64") != nullptr);
+  REQUIRE(find_label_with_text(GTK_WIDGET(dialog), "2 packages will be installed.") != nullptr);
+
+  gtk_window_destroy(dialog);
+  g_object_run_dispose(G_OBJECT(dialog));
+  g_object_unref(dialog);
+  gtk_window_destroy(parent);
+}
+
 // Check the section icons as well as the headings and package labels.
 TEST_CASE("Transaction summary groups resolved changes by action", "[gtk]")
 {

@@ -772,6 +772,7 @@ on_preview_task(GTask *task, gpointer, gpointer task_data, GCancellable *cancell
     return;
   }
 
+  td->preview.identify_marked_installs(td->request.install);
   td->preview.identify_additional_removals(td->request.remove);
   DNFUI_TRACE("Transaction preview worker done path=%s empty=%d",
               td ? td->transaction_path.c_str() : "",

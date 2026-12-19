@@ -64,6 +64,9 @@ Follow these functions in [pending_transaction_apply.cpp](../src/ui/transaction/
 6. `on_apply_task` calls the daemon with interactive authorization and forwards progress.
 7. `on_apply_task_finished` updates the UI and starts any necessary package refresh or recovery.
 
+The preview lists all changes DNF resolved, including dependencies.
+When you mark packages for installation, the preview lists those packages separately from other installs.
+Escape and Cancel close the preview without clearing your marks.
 Successful Apply clears pending marks.
 See [Apply](#apply) and [Updating the package service](#updating-the-package-service) for the differences
 between live and offline work.

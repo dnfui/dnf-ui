@@ -159,8 +159,8 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   gtk_label_set_wrap(GTK_LABEL(title), TRUE);
   gtk_box_append(GTK_BOX(outer), title);
 
-  GtkWidget *intro = gtk_label_new(
-      _("This is your last opportunity to look through the list of marked changes before they are applied."));
+  GtkWidget *intro =
+      gtk_label_new(_("Review the changes below. The list includes any dependencies and other changes DNF added."));
   gtk_label_set_xalign(GTK_LABEL(intro), 0.0f);
   gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
   gtk_box_append(GTK_BOX(outer), intro);
@@ -207,8 +207,23 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   }
 
   // Show every resolved package change from dnf5daemon, including changes the user did not mark.
-  append_transaction_package_summary_section(
-      GTK_BOX(contents), _("To be installed"), preview.install, "list-add-symbolic", "document-new-symbolic");
+  std::vector<std::string> marked_installs;
+  std::vector<std::string> other_installs;
+  for (const auto &package : preview.install) {
+    (package.marked_install ? marked_installs : other_installs).push_back(package.label);
+  }
+  if (marked_installs.empty()) {
+    append_transaction_summary_section(
+        GTK_BOX(contents), _("To be installed"), other_installs, "list-add-symbolic", "document-new-symbolic");
+  } else {
+    append_transaction_summary_section(
+        GTK_BOX(contents), _("Marked for installation"), marked_installs, "list-add-symbolic", "document-new-symbolic");
+    append_transaction_summary_section(GTK_BOX(contents),
+                                       _("Other packages to install"),
+                                       other_installs,
+                                       "list-add-symbolic",
+                                       "document-new-symbolic");
+  }
   append_transaction_package_summary_section(GTK_BOX(contents),
                                              _("To be upgraded"),
                                              preview.upgrade,
