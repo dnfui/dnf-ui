@@ -13,6 +13,7 @@ The search and details views build their own contents.
 keyboard shortcuts, and manages window size and pane positions.
 
 [main_menu.cpp](../src/ui/window/main_menu.cpp) owns menu actions.
+Open Help → Shortcuts to see keyboard shortcuts without leaving the current view.
 The DNF5 Command Reference is read-only.
 Commands can be copied but are never executed.
 Distribution release-upgrade instructions depend on the installed distribution.

@@ -229,6 +229,110 @@ on_menu_discard_prepared_updates(GSimpleAction *, GVariant *, gpointer user_data
   }
 }
 
+static GtkWidget *
+create_shortcut_chip(const char *shortcut)
+{
+  GtkWidget *label = gtk_label_new(shortcut);
+  gtk_widget_set_halign(label, GTK_ALIGN_START);
+  gtk_widget_add_css_class(label, "package-shortcut-chip");
+  return label;
+}
+
+static void
+append_shortcut_row(GtkGrid *grid, int row, GtkWidget *shortcut, const char *description)
+{
+  gtk_grid_attach(grid, shortcut, 0, row, 1, 1);
+
+  GtkWidget *label = gtk_label_new(description);
+  gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+  gtk_label_set_wrap(GTK_LABEL(label), TRUE);
+  gtk_widget_set_hexpand(label, TRUE);
+  gtk_widget_add_css_class(label, "package-shortcut-text");
+  gtk_grid_attach(grid, label, 1, row, 1, 1);
+}
+
+static void
+on_menu_shortcuts(GSimpleAction *, GVariant *, gpointer user_data)
+{
+  const auto *data = static_cast<MainMenuActionData *>(user_data);
+  if (!data || !data->window) {
+    return;
+  }
+
+  GtkWindow *parent = GTK_WINDOW(data->window);
+  GtkWindow *dialog = GTK_WINDOW(gtk_window_new());
+  gtk_window_set_title(dialog, _("Shortcuts"));
+  gtk_window_set_application(dialog, gtk_window_get_application(parent));
+  gtk_window_set_default_size(dialog, 510, 490);
+  gtk_window_set_transient_for(dialog, parent);
+  gtk_window_set_destroy_with_parent(dialog, TRUE);
+  gtk_window_set_modal(dialog, TRUE);
+
+  GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
+  gtk_widget_set_margin_start(outer, 16);
+  gtk_widget_set_margin_end(outer, 16);
+  gtk_widget_set_margin_top(outer, 16);
+  gtk_widget_set_margin_bottom(outer, 16);
+  gtk_window_set_child(dialog, outer);
+
+  GtkWidget *scroller = gtk_scrolled_window_new();
+  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+  gtk_scrolled_window_set_overlay_scrolling(GTK_SCROLLED_WINDOW(scroller), FALSE);
+  gtk_widget_set_vexpand(scroller, TRUE);
+  gtk_box_append(GTK_BOX(outer), scroller);
+
+  GtkWidget *shortcut_grid = gtk_grid_new();
+  gtk_grid_set_row_spacing(GTK_GRID(shortcut_grid), 6);
+  gtk_grid_set_column_spacing(GTK_GRID(shortcut_grid), 14);
+  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), shortcut_grid);
+
+  append_shortcut_row(GTK_GRID(shortcut_grid), 0, create_shortcut_chip("Ctrl+F"), _("Focus search"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 1, create_shortcut_chip("Ctrl+L"), _("Clear package list"));
+  append_shortcut_row(
+      GTK_GRID(shortcut_grid), 2, create_shortcut_chip("Ctrl+A"), _("Mark all (Upgradable or Unneeded list)"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 3, create_shortcut_chip("Ctrl+E"), _("Export package list"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 4, create_shortcut_chip("Ctrl+Enter"), _("Review Changes..."));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 5, create_shortcut_chip("F5"), _("Refresh repositories"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 6, create_shortcut_chip("Ctrl+H"), _("Toggle history panel"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 7, create_shortcut_chip("Ctrl+I"), _("Toggle package info panel"));
+  append_shortcut_row(
+      GTK_GRID(shortcut_grid), 8, create_shortcut_chip(_("Ctrl+Shift+H")), _("Open transaction history"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 9, create_shortcut_chip(_("Ctrl+Shift+R")), _("Open repositories"));
+
+  append_shortcut_row(
+      GTK_GRID(shortcut_grid), 10, create_shortcut_chip("Ctrl+Shift+L"), _("Clear all pending package changes."));
+
+  GtkWidget *quit_keys = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+  gtk_box_append(GTK_BOX(quit_keys), create_shortcut_chip("Ctrl+Q"));
+  GtkWidget *or_label = gtk_label_new(_("or"));
+  gtk_widget_add_css_class(or_label, "package-shortcut-text");
+  gtk_box_append(GTK_BOX(quit_keys), or_label);
+  gtk_box_append(GTK_BOX(quit_keys), create_shortcut_chip("Ctrl+W"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 11, quit_keys, _("Quit"));
+
+  GtkWidget *close = gtk_button_new_with_label(_("Close"));
+  gtk_widget_set_halign(close, GTK_ALIGN_END);
+  gtk_box_append(GTK_BOX(outer), close);
+  g_signal_connect_swapped(close, "clicked", G_CALLBACK(gtk_window_close), dialog);
+
+  GtkEventController *keys = gtk_event_controller_key_new();
+  g_signal_connect_swapped(
+      keys,
+      "key-pressed",
+      G_CALLBACK(+[](GtkWindow *window, guint keyval, guint, GdkModifierType modifiers) -> gboolean {
+        if (keyval != GDK_KEY_Escape || (modifiers & gtk_accelerator_get_default_mod_mask()) != 0) {
+          return FALSE;
+        }
+        gtk_window_close(window);
+        return TRUE;
+      }),
+      dialog);
+  gtk_widget_add_controller(GTK_WIDGET(dialog), keys);
+
+  gtk_window_set_focus(dialog, close);
+  gtk_window_present(dialog);
+}
+
 static void
 on_menu_dnf5_command_reference(GSimpleAction *, GVariant *, gpointer user_data)
 {
@@ -458,6 +562,7 @@ main_menu_create()
   g_object_unref(package_menu);
 
   GMenu *help_menu = g_menu_new();
+  g_menu_append(help_menu, _("Shortcuts"), "win.shortcuts");
   g_menu_append(help_menu, _("DNF5 Command Reference..."), "win.dnf5-command-reference");
   g_menu_append(help_menu, _("About DNF UI"), "win.about");
   g_menu_append_submenu(menu_bar, _("Help"), G_MENU_MODEL(help_menu));
@@ -491,6 +596,7 @@ main_menu_connect_actions(const MainMenuWidgets &menu_widgets, MainWindowUiState
     { "show-history", nullptr, nullptr, "false", on_menu_show_history_changed, {} },
     { "show-info", nullptr, nullptr, "true", on_menu_show_info_changed, {} },
     { "about", on_menu_about, nullptr, nullptr, nullptr, {} },
+    { "shortcuts", on_menu_shortcuts, nullptr, nullptr, nullptr, {} },
     { "restore-default-columns", on_menu_restore_default_columns, nullptr, nullptr, nullptr, {} },
     { "export-package-list", on_menu_export_package_list, nullptr, nullptr, nullptr, {} },
     { "transaction-history", on_menu_transaction_history, nullptr, nullptr, nullptr, {} },
