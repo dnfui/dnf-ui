@@ -52,6 +52,7 @@ struct TransactionHistoryWindowState {
   GtkLabel *duration_label = nullptr;
   GtkSpinner *spinner = nullptr;
   GtkButton *search_button = nullptr;
+  GtkButton *reset_filters_button = nullptr;
   GtkButton *newer_button = nullptr;
   GtkButton *older_button = nullptr;
   GtkSpinButton *page_spin_button = nullptr;
@@ -427,6 +428,7 @@ history_set_loading(const std::shared_ptr<TransactionHistoryWindowState> &state,
   gtk_widget_set_sensitive(GTK_WIDGET(state->action_menu_button), controls_sensitive);
   gtk_widget_set_sensitive(GTK_WIDGET(state->result_dropdown), controls_sensitive);
   gtk_widget_set_sensitive(GTK_WIDGET(state->search_button), controls_sensitive);
+  gtk_widget_set_sensitive(GTK_WIDGET(state->reset_filters_button), controls_sensitive);
   gtk_widget_set_sensitive(GTK_WIDGET(state->newer_button), controls_sensitive && state->current_page > 1);
   gtk_widget_set_sensitive(GTK_WIDGET(state->older_button), controls_sensitive && state->has_older_history);
   gtk_widget_set_sensitive(GTK_WIDGET(state->page_spin_button), controls_sensitive);
@@ -583,6 +585,19 @@ history_reload_from_controls(const std::shared_ptr<TransactionHistoryWindowState
   }
 
   history_start_load(state, TransactionHistoryCursor {}, filters.backend, _("Search"), true);
+}
+
+void
+history_reset_filters(const std::shared_ptr<TransactionHistoryWindowState> &state)
+{
+  gtk_editable_set_text(GTK_EDITABLE(state->package_entry), "");
+  gtk_editable_set_text(GTK_EDITABLE(state->text_entry), "");
+  gtk_editable_set_text(GTK_EDITABLE(state->from_entry), "");
+  gtk_editable_set_text(GTK_EDITABLE(state->to_entry), "");
+  gtk_check_button_set_active(state->exact_match_check_button, FALSE);
+  history_set_all_action_checks(state, true);
+  gtk_drop_down_set_selected(state->result_dropdown, 0);
+  history_reload_from_controls(state);
 }
 
 // Page navigation uses the applied filter, not edits that have not been searched yet.
@@ -928,6 +943,10 @@ transaction_history_show_window(GtkWindow *parent)
   gtk_box_append(GTK_BOX(date_row), search_button);
   state->search_button = GTK_BUTTON(search_button);
 
+  GtkWidget *reset_filters_button = gtk_button_new_with_label(_("Reset filters"));
+  gtk_box_append(GTK_BOX(date_row), reset_filters_button);
+  state->reset_filters_button = GTK_BUTTON(reset_filters_button);
+
   GtkWidget *status_label = gtk_label_new(_("Loading transaction history..."));
   gtk_label_set_xalign(GTK_LABEL(status_label), 0.0f);
   gtk_label_set_wrap(GTK_LABEL(status_label), TRUE);
@@ -1012,6 +1031,17 @@ transaction_history_show_window(GtkWindow *parent)
                      auto *state_holder = static_cast<std::shared_ptr<TransactionHistoryWindowState> *>(user_data);
                      if (state_holder) {
                        history_reload_from_controls(*state_holder);
+                     }
+                   }),
+                   state_holder);
+
+  g_signal_connect(reset_filters_button,
+                   "clicked",
+                   G_CALLBACK(+[](GtkButton *, gpointer user_data) {
+                     auto *state_holder = static_cast<std::shared_ptr<TransactionHistoryWindowState> *>(user_data);
+                     if (state_holder && *state_holder && !(*state_holder)->loading &&
+                         !(*state_holder)->transaction_busy) {
+                       history_reset_filters(*state_holder);
                      }
                    }),
                    state_holder);

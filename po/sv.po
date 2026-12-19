@@ -2092,3 +2092,6 @@ msgstr "Granska ändringar..."
 
 msgid "No updates available"
 msgstr "Inga uppdateringar tillgängliga"
+
+msgid "Reset filters"
+msgstr "Återställ filter"

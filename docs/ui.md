@@ -217,6 +217,7 @@ The transaction controller chooses the default action on row activation.
 It loads backend values on a worker and shows 100 package changes per page, with navigation and query timing.
 It avoids a full scan for a total page count.
 Filters apply when submitted, not while typing.
+Reset filters clears all filters and returns to the newest changes.
 Package-name Exact match uses the complete name.
 The backend filters across all history and retains matching rows and scan position for later pages.
 See [transaction history](backend.md#transaction-history).

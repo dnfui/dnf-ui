@@ -2037,3 +2037,6 @@ msgstr "Revisar alterações..."
 
 msgid "No updates available"
 msgstr "Nenhuma atualização disponível"
+
+msgid "Reset filters"
+msgstr "Redefinir filtros"
