@@ -2043,3 +2043,6 @@ msgstr "Nenhuma atualização disponível"
 
 msgid "Reset filters"
 msgstr "Redefinir filtros"
+
+msgid "Reload List"
+msgstr "Recarregar lista"

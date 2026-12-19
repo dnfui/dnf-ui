@@ -2045,3 +2045,6 @@ msgstr "No hay actualizaciones disponibles"
 
 msgid "Reset filters"
 msgstr "Restablecer filtros"
+
+msgid "Reload List"
+msgstr "Recargar lista"

@@ -1180,7 +1180,7 @@ repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowU
   gtk_widget_set_hexpand(title_label, TRUE);
   gtk_box_append(GTK_BOX(top_row), title_label);
 
-  GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Refresh"));
+  GtkWidget *refresh_button = ui_helpers_create_icon_button("view-refresh-symbolic", _("Reload List"));
   gtk_box_append(GTK_BOX(top_row), refresh_button);
   state->refresh_button = GTK_BUTTON(refresh_button);
 
@@ -1189,7 +1189,7 @@ repository_view_show_window(GtkWindow *parent, const std::shared_ptr<MainWindowU
   gtk_box_append(GTK_BOX(top_row), clear_pending_button);
   state->clear_pending_button = GTK_BUTTON(clear_pending_button);
 
-  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Apply"));
+  GtkWidget *apply_button = ui_helpers_create_icon_button("system-run-symbolic", _("Review Changes..."));
   gtk_widget_set_sensitive(apply_button, FALSE);
   gtk_box_append(GTK_BOX(top_row), apply_button);
   state->apply_button = GTK_BUTTON(apply_button);

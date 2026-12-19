@@ -102,7 +102,9 @@ See [repository refresh](backend.md#repository-refresh) for the refresh order an
 
 [repository_view.cpp](../src/ui/repository/repository_view.cpp) owns the Repositories window (Ctrl+Shift+R), including
 loading, pending checkbox changes, review, Apply, and updating the main package view.
-Reload is disabled while changes are pending.
+Reload List reads the configured repositories without refreshing package metadata.
+It is disabled while changes are pending.
+Review Changes opens a confirmation before Apply writes the settings.
 Apply rejects conflicting package work and cannot be cancelled or closed while it is running.
 
 The worker checks current repository settings and changes only those that need updating.

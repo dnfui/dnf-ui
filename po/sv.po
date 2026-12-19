@@ -2098,3 +2098,6 @@ msgstr "Inga uppdateringar tillgängliga"
 
 msgid "Reset filters"
 msgstr "Återställ filter"
+
+msgid "Reload List"
+msgstr "Läs in listan igen"
