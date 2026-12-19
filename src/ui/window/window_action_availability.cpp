@@ -100,10 +100,18 @@ window_update_main_window_sensitivity(MainWindowUiState *widgets)
 
   const auto &transaction = widgets->transaction_state;
   GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(widgets->query.entry));
-  if (root && GTK_IS_WINDOW(root)) {
-    gtk_widget_set_sensitive(GTK_WIDGET(root),
-                             !transaction.confirmation_dialog_open && !transaction.apply_in_progress &&
-                                 !widgets->window_state.repository_apply_in_progress);
+  if (!root || !GTK_IS_WINDOW(root)) {
+    return;
+  }
+
+  GtkWidget *window = GTK_WIDGET(root);
+  const bool locked = transaction.confirmation_dialog_open || transaction.apply_in_progress ||
+      widgets->window_state.repository_apply_in_progress;
+  gtk_widget_set_sensitive(window, !locked);
+  if (locked || transaction.preview_request_in_progress) {
+    gtk_widget_add_css_class(window, "operation-lock");
+  } else {
+    gtk_widget_remove_css_class(window, "operation-lock");
   }
 }
 

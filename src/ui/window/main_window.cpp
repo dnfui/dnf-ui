@@ -38,11 +38,47 @@ static void connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState
 static void show_pending_quit_dialog(MainWindowUiState *widgets);
 static gboolean on_main_window_close_request(GtkWindow *window, gpointer user_data);
 
+static void
+update_title_bar_theme(GtkWidget *title_bar)
+{
+  GdkRGBA foreground;
+  gtk_widget_get_color(title_bar, &foreground);
+
+  // Use the rendered theme, including named dark variants, rather than the desktop preference.
+  if (foreground.red + foreground.green + foreground.blue < 1.5f) {
+    gtk_widget_add_css_class(title_bar, "light-theme");
+  } else {
+    gtk_widget_remove_css_class(title_bar, "light-theme");
+  }
+}
+
 static GtkWidget *
 create_window(GtkApplication *app)
 {
   GtkWidget *window = gtk_application_window_new(app);
   gtk_window_set_title(GTK_WINDOW(window), _("DNF UI"));
+
+  // The window manager's title bar cannot be styled by the app.
+  GtkWidget *title_bar = gtk_header_bar_new();
+  gtk_widget_add_css_class(title_bar, "main-title-bar");
+  gtk_window_set_titlebar(GTK_WINDOW(window), title_bar);
+  g_signal_connect(title_bar, "map", G_CALLBACK(update_title_bar_theme), nullptr);
+  GtkSettings *settings = gtk_widget_get_settings(title_bar);
+  g_signal_connect_object(settings,
+                          "notify::gtk-theme-name",
+                          G_CALLBACK(update_title_bar_theme),
+                          title_bar,
+                          GConnectFlags(G_CONNECT_SWAPPED | G_CONNECT_AFTER));
+  g_signal_connect_object(settings,
+                          "notify::gtk-application-prefer-dark-theme",
+                          G_CALLBACK(update_title_bar_theme),
+                          title_bar,
+                          GConnectFlags(G_CONNECT_SWAPPED | G_CONNECT_AFTER));
+  g_signal_connect_object(settings,
+                          "notify::gtk-interface-color-scheme",
+                          G_CALLBACK(update_title_bar_theme),
+                          title_bar,
+                          GConnectFlags(G_CONNECT_SWAPPED | G_CONNECT_AFTER));
   config_load_window_geometry(GTK_WINDOW(window));
 
   return window;
@@ -273,6 +309,25 @@ setup_css()
       ".status-bar.status-success { background-color: alpha(@success_color, 0.16); } "
       ".status-bar.status-warning { background-color: alpha(@warning_color, 0.16); } "
       ".status-bar.status-error { background-color: alpha(@error_color, 0.16); } "
+      ".main-title-bar.busy, .main-title-bar.loading-package-data, .operation-lock .main-title-bar { "
+      "  background-image: none; "
+      "  background-color: mix(@theme_bg_color, @error_color, 0.18); "
+      "} "
+      ".operation-lock .main-title-bar { "
+      "  background-color: mix(@theme_bg_color, @error_color, 0.32); "
+      "} "
+      ".main-title-bar.light-theme.busy, .main-title-bar.light-theme.loading-package-data { "
+      "  background-color: mix(@theme_bg_color, @error_color, 0.30); "
+      "} "
+      ".operation-lock .main-title-bar.light-theme { "
+      "  background-color: mix(@theme_bg_color, @error_color, 0.43); "
+      "} "
+      ".operation-lock .main-title-bar windowcontrols button:disabled, "
+      ".operation-lock .main-title-bar windowcontrols button:disabled > image { "
+      "  background: none; "
+      "  border-color: transparent; "
+      "  box-shadow: none; "
+      "} "
       ".top-controls { "
       "  padding: 9px 14px 5px; "
       "  border-bottom: 1px solid alpha(@theme_fg_color, 0.13); "
@@ -919,6 +974,26 @@ connect_cleanup(GtkWidget *window, std::shared_ptr<MainWindowUiState> widgets)
                    held_widgets);
 }
 
+static void
+on_query_spinner_changed(GtkSpinner *spinner, GParamSpec *, GtkWidget *title_bar)
+{
+  if (gtk_spinner_get_spinning(spinner)) {
+    gtk_widget_add_css_class(title_bar, "busy");
+  } else {
+    gtk_widget_remove_css_class(title_bar, "busy");
+  }
+}
+
+static void
+on_warmup_label_visibility_changed(GtkWidget *label, GParamSpec *, GtkWidget *title_bar)
+{
+  if (gtk_widget_get_visible(label)) {
+    gtk_widget_add_css_class(title_bar, "loading-package-data");
+  } else {
+    gtk_widget_remove_css_class(title_bar, "loading-package-data");
+  }
+}
+
 MainWindow
 main_window_create(GtkApplication *app)
 {
@@ -927,6 +1002,15 @@ main_window_create(GtkApplication *app)
 
   auto widgets = std::make_shared<MainWindowUiState>();
   main_window_build_layout(&ui, main_menu_create(), *widgets);
+
+  GtkWidget *title_bar = gtk_window_get_titlebar(GTK_WINDOW(ui.window));
+  g_signal_connect_object(
+      widgets->query.spinner, "notify::spinning", G_CALLBACK(on_query_spinner_changed), title_bar, G_CONNECT_DEFAULT);
+  g_signal_connect_object(widgets->window_state.backend_warmup_label,
+                          "notify::visible",
+                          G_CALLBACK(on_warmup_label_visibility_changed),
+                          title_bar,
+                          G_CONNECT_DEFAULT);
   connect_package_table_callbacks(widgets.get());
 
   const char *filter_accels[] = { "<Control><Shift>f", nullptr };

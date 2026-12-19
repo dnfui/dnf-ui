@@ -802,7 +802,10 @@ TEST_CASE("Window action availability combines operation and selection state", "
   };
   auto sensitive = [](auto *widget) { return gtk_widget_get_sensitive(GTK_WIDGET(widget)); };
 
+  auto has_lock_tint = [window] { return gtk_widget_has_css_class(GTK_WIDGET(window), "operation-lock"); };
+
   update();
+  CHECK_FALSE(has_lock_tint());
   CHECK(sensitive(query.entry));
   CHECK(sensitive(query.refresh_button));
   CHECK(sensitive(query.options_button));
@@ -873,6 +876,8 @@ TEST_CASE("Window action availability combines operation and selection state", "
   g_object_unref(request.cancellable);
   request = {};
   update();
+  CHECK(sensitive(window));
+  CHECK(has_lock_tint());
   CHECK(sensitive(query.entry));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.mark_listed_upgrades_button));
@@ -952,9 +957,11 @@ TEST_CASE("Window action availability combines operation and selection state", "
   update();
   window_set_repository_apply_in_progress(&widgets, false);
   CHECK_FALSE(sensitive(window));
+  CHECK(has_lock_tint());
   transaction.apply_in_progress = false;
   update();
   CHECK(sensitive(window));
+  CHECK_FALSE(has_lock_tint());
 
   // A query started during preview can finish while confirmation is open.
   transaction.preview_request_in_progress = true;
