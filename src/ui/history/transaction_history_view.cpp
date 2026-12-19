@@ -60,7 +60,6 @@ struct TransactionHistoryWindowState {
   GCancellable *cancellable = nullptr;
   std::shared_ptr<TransactionHistoryQuery> query;
   std::vector<TransactionHistoryPackageRow> rows;
-  TransactionHistoryCursor current_cursor;
   TransactionHistoryCursor next_cursor;
   TransactionHistoryFilter current_filter;
   size_t current_page = 1;
@@ -444,7 +443,7 @@ history_set_loading(const std::shared_ptr<TransactionHistoryWindowState> &state,
 }
 
 void
-history_list_append_row(GtkListBox *list_box, const TransactionHistoryPackageRow &row)
+history_list_append_row(GtkListBox *list_box, const TransactionHistoryPackageRow &row, bool show_command)
 {
   GtkWidget *list_row = gtk_list_box_row_new();
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
@@ -482,7 +481,7 @@ history_list_append_row(GtkListBox *list_box, const TransactionHistoryPackageRow
   gtk_widget_add_css_class(details_label, "package-meta");
   gtk_box_append(GTK_BOX(box), details_label);
 
-  if (!row.description.empty()) {
+  if (show_command && !row.description.empty()) {
     std::string description = _("Command");
     description += ": ";
     description += row.description;
@@ -509,19 +508,19 @@ history_render_rows(const std::shared_ptr<TransactionHistoryWindowState> &state)
   history_list_clear(state->list_box);
 
   if (state->rows.empty()) {
-    if (state->current_cursor.row_offset > 0) {
-      gtk_label_set_text(GTK_LABEL(state->status_label), _("No transaction history rows were found on this page."));
-    } else {
-      gtk_label_set_text(GTK_LABEL(state->status_label),
-                         history_filter_is_active(state->current_filter)
-                             ? _("No transaction history rows match the filter.")
-                             : _("No transaction history was found."));
-    }
+    gtk_label_set_text(state->status_label,
+                       history_filter_is_active(state->current_filter)
+                           ? _("No transaction history rows match the filter.")
+                           : _("No transaction history was found."));
     return;
   }
 
+  // Start each page with the command, even when a transaction spans several pages.
+  const TransactionHistoryPackageRow *previous_row = nullptr;
   for (const auto &row : state->rows) {
-    history_list_append_row(state->list_box, row);
+    bool first_in_transaction = !previous_row || previous_row->transaction_id != row.transaction_id;
+    history_list_append_row(state->list_box, row, first_in_transaction);
+    previous_row = &row;
   }
 
   std::string status =
@@ -549,38 +548,14 @@ history_cancel_active_load(const std::shared_ptr<TransactionHistoryWindowState> 
   state->cancellable = nullptr;
 }
 
-void
-history_show_filter_error(const std::shared_ptr<TransactionHistoryWindowState> &state, const std::string &error)
-{
-  if (!state || state->destroyed) {
-    return;
-  }
-
-  // Ignore any earlier load result so it cannot replace the filter error.
-  history_cancel_active_load(state);
-  ++state->load_id;
-  state->query_invalidated = true;
-  state->rows.clear();
-  state->current_cursor = TransactionHistoryCursor {};
-  state->next_cursor = TransactionHistoryCursor {};
-  state->current_page = 1;
-  state->has_older_history = false;
-  if (state->page_spin_button) {
-    gtk_spin_button_set_value(state->page_spin_button, 1);
-  }
-  history_clear_duration_label(state);
-  history_list_clear(state->list_box);
-  history_set_loading(state, false);
-  gtk_label_set_text(GTK_LABEL(state->status_label), error.c_str());
-}
-
 // Search applies the current controls and starts a new query at the first page.
 void
 history_reload_from_controls(const std::shared_ptr<TransactionHistoryWindowState> &state)
 {
   HistoryFilters filters = history_current_filters(state);
   if (!filters.error.empty()) {
-    history_show_filter_error(state, filters.error);
+    // An invalid edit does not change the applied filters or the visible page.
+    gtk_label_set_text(state->status_label, filters.error.c_str());
     return;
   }
 
@@ -667,7 +642,7 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
     return;
   }
 
-  history_set_loading(state, false);
+  gtk_spin_button_set_value(state->page_spin_button, static_cast<double>(state->current_page));
   history_show_duration_label(state, task_user_data->duration_title, task_user_data->started_at_us);
 
   GError *error = nullptr;
@@ -679,6 +654,7 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
   }
 
   if (!loaded) {
+    history_set_loading(state, false);
     if (error && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
       std::string message = _("Failed to load transaction history.");
       message += " ";
@@ -693,7 +669,12 @@ on_history_load_finished(GObject *, GAsyncResult *result, gpointer user_data)
 
   state->query = std::move(task_user_data->query);
   state->query_invalidated = false;
-  state->current_cursor = task_user_data->cursor;
+  if (task_user_data->cursor.row_offset > 0 && task_user_data->page.rows.empty()) {
+    // Keep the displayed page. The retained query still remembers where the scan ended.
+    history_set_loading(state, false);
+    gtk_label_set_text(state->status_label, _("That page does not exist."));
+    return;
+  }
   state->current_page = history_page_for_cursor(task_user_data->cursor);
   state->rows = std::move(task_user_data->page.rows);
   state->next_cursor = task_user_data->page.next_cursor;
@@ -732,8 +713,10 @@ history_start_load(const std::shared_ptr<TransactionHistoryWindowState> &state,
     state->query_invalidated = false;
   }
 
-  state->rows.clear();
-  history_list_clear(state->list_box);
+  if (start_new_query) {
+    state->rows.clear();
+    history_list_clear(state->list_box);
+  }
 
   history_clear_duration_label(state);
   history_set_loading(state, true);
@@ -812,6 +795,7 @@ transaction_history_set_transaction_busy(bool busy)
     history_cancel_active_load(state);
     ++state->load_id;
     state->query_invalidated = true;
+    gtk_spin_button_set_value(state->page_spin_button, static_cast<double>(state->current_page));
     history_set_loading(state, false);
     gtk_label_set_text(state->status_label, _("Transaction is running. History controls are disabled."));
     return;
@@ -881,12 +865,6 @@ transaction_history_show_window(GtkWindow *parent)
   gtk_box_append(GTK_BOX(top_row), exact_match_check_button);
   state->exact_match_check_button = GTK_CHECK_BUTTON(exact_match_check_button);
 
-  GtkWidget *text_entry = gtk_entry_new();
-  gtk_entry_set_placeholder_text(GTK_ENTRY(text_entry), _("Command, repository, or architecture..."));
-  gtk_widget_set_hexpand(text_entry, TRUE);
-  gtk_box_append(GTK_BOX(top_row), text_entry);
-  state->text_entry = GTK_ENTRY(text_entry);
-
   GtkWidget *action_menu_button = gtk_menu_button_new();
   gtk_menu_button_set_label(GTK_MENU_BUTTON(action_menu_button), _("All actions"));
   gtk_box_append(GTK_BOX(top_row), action_menu_button);
@@ -923,6 +901,19 @@ transaction_history_show_window(GtkWindow *parent)
   GtkWidget *result_dropdown = gtk_drop_down_new_from_strings(result_labels);
   gtk_box_append(GTK_BOX(top_row), result_dropdown);
   state->result_dropdown = GTK_DROP_DOWN(result_dropdown);
+
+  GtkWidget *details_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_box_append(GTK_BOX(root), details_row);
+
+  GtkWidget *details_label = gtk_label_new(_("Details"));
+  gtk_box_append(GTK_BOX(details_row), details_label);
+
+  GtkWidget *text_entry = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(text_entry), _("Command, repository, or architecture..."));
+  gtk_widget_set_hexpand(text_entry, TRUE);
+  gtk_label_set_mnemonic_widget(GTK_LABEL(details_label), text_entry);
+  gtk_box_append(GTK_BOX(details_row), text_entry);
+  state->text_entry = GTK_ENTRY(text_entry);
 
   GtkWidget *date_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_box_append(GTK_BOX(root), date_row);

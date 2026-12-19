@@ -216,6 +216,7 @@ The transaction controller chooses the default action on row activation.
 [transaction_history_view.cpp](../src/ui/history/transaction_history_view.cpp) owns the read-only History window.
 It loads backend values on a worker and shows 100 package changes per page, with navigation and query timing.
 It avoids a full scan for a total page count.
+Jumping past the end keeps the current page visible.
 Filters apply when submitted, not while typing.
 Reset filters clears all filters and returns to the newest changes.
 Package-name Exact match uses the complete name.

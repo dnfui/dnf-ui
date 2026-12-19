@@ -644,8 +644,11 @@ msgstr "Inga åtgärder"
 msgid "%zu actions"
 msgstr "%zu åtgärder"
 
-msgid "Dates must use YYYY-MM-DD."
-msgstr "Datum måste använda ÅÅÅÅ-MM-DD."
+msgid "Enter a valid From date (YYYY-MM-DD)."
+msgstr "Ange ett giltigt från-datum (ÅÅÅÅ-MM-DD)."
+
+msgid "Enter a valid To date (YYYY-MM-DD)."
+msgstr "Ange ett giltigt till-datum (ÅÅÅÅ-MM-DD)."
 
 msgid "The start date must be before the end date."
 msgstr "Startdatum måste vara före slutdatum."
@@ -671,8 +674,8 @@ msgstr "Misslyckades"
 msgid "Command"
 msgstr "Kommando"
 
-msgid "No transaction history rows were found on this page."
-msgstr "Inga transaktionshistorikrader hittades på den här sidan."
+msgid "That page does not exist."
+msgstr "Den sidan finns inte."
 
 msgid "No transaction history rows match the filter."
 msgstr "Inga transaktionshistorikrader matchar filtret."

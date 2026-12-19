@@ -610,8 +610,11 @@ msgstr "Keine Aktionen"
 msgid "%zu actions"
 msgstr "%zu Aktionen"
 
-msgid "Dates must use YYYY-MM-DD."
-msgstr "Datumsangaben müssen das Format JJJJ-MM-TT verwenden."
+msgid "Enter a valid From date (YYYY-MM-DD)."
+msgstr "Geben Sie ein gültiges Von-Datum ein (JJJJ-MM-TT)."
+
+msgid "Enter a valid To date (YYYY-MM-DD)."
+msgstr "Geben Sie ein gültiges Bis-Datum ein (JJJJ-MM-TT)."
 
 msgid "The start date must be before the end date."
 msgstr "Das Startdatum muss vor dem Enddatum liegen."
@@ -637,8 +640,8 @@ msgstr "Fehlgeschlagen"
 msgid "Command"
 msgstr "Befehl"
 
-msgid "No transaction history rows were found on this page."
-msgstr "Auf dieser Seite wurden keine Einträge im Transaktionsverlauf gefunden."
+msgid "That page does not exist."
+msgstr "Diese Seite existiert nicht."
 
 msgid "No transaction history rows match the filter."
 msgstr "Keine Einträge im Transaktionsverlauf entsprechen dem Filter."

@@ -29,7 +29,7 @@ history_trim_filter_text(const char *text)
 namespace {
 
 bool
-history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp, std::string &error)
+history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp)
 {
   std::string value = history_trim_filter_text(text);
   if (value.empty()) {
@@ -39,7 +39,6 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
   }
 
   if (value.size() != 10 || value[4] != '-' || value[7] != '-') {
-    error = _("Dates must use YYYY-MM-DD.");
     return false;
   }
 
@@ -48,7 +47,6 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
       continue;
     }
     if (value[i] < '0' || value[i] > '9') {
-      error = _("Dates must use YYYY-MM-DD.");
       return false;
     }
   }
@@ -58,7 +56,6 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
   int day = 0;
   char extra = 0;
   if (std::sscanf(value.c_str(), "%d-%d-%d%c", &year, &month, &day, &extra) != 3) {
-    error = _("Dates must use YYYY-MM-DD.");
     return false;
   }
 
@@ -76,7 +73,6 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
   std::time_t parsed = std::mktime(&local);
   if (parsed == static_cast<std::time_t>(-1) || local.tm_year != year - 1900 || local.tm_mon != month - 1 ||
       local.tm_mday != day) {
-    error = _("Dates must use YYYY-MM-DD.");
     return false;
   }
 
@@ -89,11 +85,13 @@ history_parse_date_filter(const char *text, bool end_of_day, int64_t &timestamp,
 bool
 history_parse_date_range(const char *from_text, const char *to_text, int64_t &from, int64_t &to, std::string &error)
 {
-  if (!history_parse_date_filter(from_text, false, from, error)) {
+  if (!history_parse_date_filter(from_text, false, from)) {
+    error = _("Enter a valid From date (YYYY-MM-DD).");
     return false;
   }
 
-  if (!history_parse_date_filter(to_text, true, to, error)) {
+  if (!history_parse_date_filter(to_text, true, to)) {
+    error = _("Enter a valid To date (YYYY-MM-DD).");
     return false;
   }
 

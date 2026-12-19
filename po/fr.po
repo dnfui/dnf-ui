@@ -610,8 +610,11 @@ msgstr "Aucune action"
 msgid "%zu actions"
 msgstr "%zu actions"
 
-msgid "Dates must use YYYY-MM-DD."
-msgstr "Les dates doivent utiliser le format AAAA-MM-JJ."
+msgid "Enter a valid From date (YYYY-MM-DD)."
+msgstr "Saisissez une date de début valide (AAAA-MM-JJ)."
+
+msgid "Enter a valid To date (YYYY-MM-DD)."
+msgstr "Saisissez une date de fin valide (AAAA-MM-JJ)."
 
 msgid "The start date must be before the end date."
 msgstr "La date de début doit précéder la date de fin."
@@ -637,8 +640,8 @@ msgstr "Échec"
 msgid "Command"
 msgstr "Commande"
 
-msgid "No transaction history rows were found on this page."
-msgstr "Aucune entrée d'historique des transactions trouvée sur cette page."
+msgid "That page does not exist."
+msgstr "Cette page n’existe pas."
 
 msgid "No transaction history rows match the filter."
 msgstr "Aucune entrée d'historique des transactions ne correspond au filtre."
