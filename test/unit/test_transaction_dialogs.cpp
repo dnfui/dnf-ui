@@ -109,7 +109,11 @@ TEST_CASE("Transaction summary cancellation restores the main controls", "[gtk]"
   REQUIRE(dialog != nullptr);
   REQUIRE_FALSE(gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.entry)));
 
-  gtk_window_destroy(dialog);
+  GtkWidget *focused = gtk_window_get_focus(dialog);
+  REQUIRE(GTK_IS_BUTTON(focused));
+  REQUIRE(std::string(gtk_button_get_label(GTK_BUTTON(focused))) == "Cancel");
+
+  gtk_window_close(dialog);
   g_object_run_dispose(G_OBJECT(dialog));
   REQUIRE(gtk_widget_is_sensitive(GTK_WIDGET(widgets->query.entry)));
   REQUIRE(widgets->transaction_state.preview_transaction_path.empty());

@@ -308,15 +308,21 @@ transaction_dialogs_show_summary_dialog(MainWindowUiState *widgets,
   g_object_set_data_full(G_OBJECT(dialog), "summary-dialog-apply-data", apply_data, summary_dialog_apply_data_free);
   set_confirmation_dialog_open(widgets, true);
 
-  g_signal_connect(cancel_button,
-                   "clicked",
-                   G_CALLBACK(+[](GtkButton *button, gpointer) {
-                     GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(button));
-                     if (root && GTK_IS_WINDOW(root)) {
-                       gtk_window_destroy(GTK_WINDOW(root));
-                     }
-                   }),
-                   nullptr);
+  g_signal_connect_swapped(cancel_button, "clicked", G_CALLBACK(gtk_window_close), dialog);
+
+  GtkShortcutController *shortcuts = GTK_SHORTCUT_CONTROLLER(gtk_shortcut_controller_new());
+  gtk_shortcut_controller_set_scope(shortcuts, GTK_SHORTCUT_SCOPE_MANAGED);
+  gtk_shortcut_controller_add_shortcut(shortcuts,
+                                       gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_Escape, GdkModifierType(0)),
+                                                        gtk_callback_action_new(
+                                                            +[](GtkWidget *window, GVariant *, gpointer) -> gboolean {
+                                                              gtk_window_close(GTK_WINDOW(window));
+                                                              return TRUE;
+                                                            },
+                                                            nullptr,
+                                                            nullptr)));
+  gtk_widget_add_controller(GTK_WIDGET(dialog), GTK_EVENT_CONTROLLER(shortcuts));
+  gtk_window_set_focus(dialog, cancel_button);
 
   g_signal_connect(dialog,
                    "destroy",
