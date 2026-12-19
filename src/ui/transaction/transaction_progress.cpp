@@ -168,6 +168,7 @@ transaction_progress_create_window(MainWindowUiState *widgets, size_t pending_co
   gtk_box_append(GTK_BOX(stage_box), GTK_WIDGET(progress->stage_label));
 
   progress->progress_bar = GTK_PROGRESS_BAR(gtk_progress_bar_new());
+  gtk_widget_add_css_class(GTK_WIDGET(progress->progress_bar), "transaction-progress");
   gtk_progress_bar_set_fraction(progress->progress_bar, 0.0);
   gtk_progress_bar_set_show_text(progress->progress_bar, FALSE);
   gtk_widget_set_hexpand(GTK_WIDGET(progress->progress_bar), TRUE);
