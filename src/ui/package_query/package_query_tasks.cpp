@@ -564,15 +564,21 @@ on_search_task_finished(GObject *, GAsyncResult *res, gpointer user_data)
                                              td->options.mode);
 
     const size_t count = package_query_show_result_rows(widgets, std::move(td->packages));
-    std::string msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
-    if (installed_only) {
-      msg += " ";
-      msg += _("Only installed packages were searched. Results may be incomplete.");
-    } else if (cached_metadata) {
-      msg += " ";
-      msg += _("Using cached repository data. Results may differ from an online search.");
+    std::string msg;
+    const char *color = "gray";
+    if (count > 0) {
+      msg = dnfui_i18n_format_count(count, "Found %zu package.", "Found %zu packages.");
+      color = "green";
     }
-    ui_helpers_set_status(widgets->query.status_label, msg, installed_only || cached_metadata ? "blue" : "green");
+    if (installed_only || cached_metadata) {
+      if (!msg.empty()) {
+        msg += ' ';
+      }
+      msg += installed_only ? _("Only installed packages were searched. Results may be incomplete.")
+                            : _("Using cached repository data. Results may differ from an online search.");
+      color = "blue";
+    }
+    ui_helpers_set_status(widgets->query.status_label, msg, color);
     package_query_show_duration_label(widgets, _("Search"), td->started_at_us);
     package_query_finish_results_refresh(widgets);
   } else {

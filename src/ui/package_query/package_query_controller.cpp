@@ -70,9 +70,14 @@ perform_search(MainWindowUiState *widgets, const std::string &term, const DnfBac
                                     widgets->results.selected_nevra,
                                     count == 0 ? PackageTableEmptyState::NO_RESULTS : PackageTableEmptyState::READY);
 
-    std::string msg = dnfui_i18n_format_count(count, "Loaded %zu cached result.", "Loaded %zu cached results.");
+    std::string msg;
+    if (count > 0) {
+      msg = dnfui_i18n_format_count(count, "Loaded %zu cached result.", "Loaded %zu cached results.");
+    }
     if (cached_metadata) {
-      msg += " ";
+      if (!msg.empty()) {
+        msg += ' ';
+      }
       msg += _("Using cached repository data. Results may differ from an online search.");
     }
     ui_helpers_set_status(widgets->query.status_label, msg, cached_metadata ? "blue" : "gray");
