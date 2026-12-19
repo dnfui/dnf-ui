@@ -313,7 +313,6 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
   output.close();
   REQUIRE(output.good());
 
-  // The original repository sorts before the fixture repository when both caches are present.
   std::ofstream config(repo_dir.path / "changelog.repo");
   config << "[dnfui-a-original]\nname=Original repository\nbaseurl=file://" << source.string()
          << "\nenabled=1\nskip_if_unavailable=1\n";
@@ -397,16 +396,20 @@ TEST_CASE_METHOD(ProviderRepositoryFixture,
       REQUIRE(packages.size() == 2);
     }
 
-    // Confirm that the first match in an unrestricted changelog read has no entries.
+    // Equal package versions can arrive in either repository order.
     auto read = manager.acquire_changelog_read(nullptr);
     REQUIRE_FALSE(read.repository_restricted);
     libdnf5::rpm::PackageQuery packages(*read.base);
     packages.filter_nevra(nevra);
     packages.filter_latest_evr();
     REQUIRE(packages.size() == 2);
-    auto pkg = *packages.begin();
-    REQUIRE(pkg.get_repo_id() == "dnfui-a-original");
-    REQUIRE(pkg.get_changelogs().empty());
+    std::map<std::string, std::size_t> changelog_counts;
+    for (const auto &pkg : packages) {
+      changelog_counts.emplace(pkg.get_repo_id(), pkg.get_changelogs().size());
+    }
+    const std::map<std::string, std::size_t> expected = { { "dnfui-a-original", 0 },
+                                                          { "dnfui-filelists-cache-test", 2 } };
+    REQUIRE(changelog_counts == expected);
   }
 
   SECTION("Only the configured cache contains changelog entries")
