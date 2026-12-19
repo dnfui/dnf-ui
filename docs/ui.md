@@ -79,6 +79,7 @@ Other requirements open Provides search.
 Pending displays the exact marked package identities in the main table, even when package metadata is unavailable.
 The Pending button shows the number of marked actions when there are pending changes.
 Double-click a pending row or use its Unmark action to remove the mark and row without a backend query.
+Ctrl+Shift+L clears all pending package marks, like the Clear button. Ctrl+L only clears the displayed list.
 Latest only affects Search and List Packages, not the installed, pending or daemon upgrade lists.
 All-version views show exact NEVRAs, separating installed rows from update targets.
 List Unneeded displays dependencies that libdnf5 considers unnecessary, without removing them.

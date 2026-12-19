@@ -300,13 +300,16 @@ create_empty_package_view(PackageTableEmptyState state)
       GTK_GRID(shortcut_grid), 8, create_shortcut_chip(_("Ctrl+Shift+H")), _("Open transaction history"));
   append_shortcut_row(GTK_GRID(shortcut_grid), 9, create_shortcut_chip(_("Ctrl+Shift+R")), _("Open repositories"));
 
+  append_shortcut_row(
+      GTK_GRID(shortcut_grid), 10, create_shortcut_chip("Ctrl+Shift+L"), _("Clear all pending package changes."));
+
   GtkWidget *quit_keys = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
   gtk_box_append(GTK_BOX(quit_keys), create_shortcut_chip("Ctrl+Q"));
   GtkWidget *or_label = gtk_label_new(_("or"));
   gtk_widget_add_css_class(or_label, "package-shortcut-text");
   gtk_box_append(GTK_BOX(quit_keys), or_label);
   gtk_box_append(GTK_BOX(quit_keys), create_shortcut_chip("Ctrl+W"));
-  append_shortcut_row(GTK_GRID(shortcut_grid), 10, quit_keys, _("Quit"));
+  append_shortcut_row(GTK_GRID(shortcut_grid), 11, quit_keys, _("Quit"));
 
   gtk_box_append(GTK_BOX(outer), shortcuts);
 

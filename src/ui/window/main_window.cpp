@@ -153,6 +153,22 @@ setup_shortcuts(GtkWidget *window, GtkWidget *entry, MainWindowUiState *widgets)
                                                  NULL));
   gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), clear_list);
 
+  GtkShortcut *clear_pending = gtk_shortcut_new(
+      gtk_keyval_trigger_new(GDK_KEY_l, static_cast<GdkModifierType>(GDK_CONTROL_MASK | GDK_SHIFT_MASK)),
+      gtk_callback_action_new(
+          +[](GtkWidget *, GVariant *, gpointer user_data) -> gboolean {
+            auto *widgets = static_cast<MainWindowUiState *>(user_data);
+            GtkButton *button = widgets->transaction_widgets.clear_pending_button;
+            if (!gtk_widget_is_sensitive(GTK_WIDGET(button))) {
+              return FALSE;
+            }
+            pending_transaction_on_clear_pending_button_clicked(button, widgets);
+            return TRUE;
+          },
+          widgets,
+          nullptr));
+  gtk_shortcut_controller_add_shortcut(GTK_SHORTCUT_CONTROLLER(shortcuts), clear_pending);
+
   GtkShortcut *export_package_list =
       gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_e, GDK_CONTROL_MASK),
                        gtk_callback_action_new(
