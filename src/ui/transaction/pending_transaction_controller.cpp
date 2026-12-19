@@ -100,6 +100,22 @@ pending_transaction_activate_package(MainWindowUiState *widgets, const PackageTa
 }
 
 void
+pending_transaction_on_primary_mark_button_clicked(GtkButton *button, gpointer user_data)
+{
+  auto *widgets = static_cast<MainWindowUiState *>(user_data);
+  switch (widgets->transaction_state.primary_mark_action) {
+  case PrimaryMarkAction::INSTALL_SIDE:
+    pending_transaction_on_install_button_clicked(button, widgets);
+    break;
+  case PrimaryMarkAction::REMOVE:
+    pending_transaction_on_remove_button_clicked(button, widgets);
+    break;
+  case PrimaryMarkAction::NONE:
+    break;
+  }
+}
+
+void
 pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data)
 {
   MainWindowUiState *widgets = static_cast<MainWindowUiState *>(user_data);

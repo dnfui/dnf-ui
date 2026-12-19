@@ -719,9 +719,9 @@ connect_signals(const AppWidgets *ui, MainWindowUiState *widgets)
   g_signal_connect(
       widgets->query.list_pending_button, "clicked", G_CALLBACK(package_query_on_list_pending_button_clicked), widgets);
 
-  g_signal_connect(widgets->transaction_widgets.install_button,
+  g_signal_connect(widgets->transaction_widgets.primary_mark_button,
                    "clicked",
-                   G_CALLBACK(pending_transaction_on_install_button_clicked),
+                   G_CALLBACK(pending_transaction_on_primary_mark_button_clicked),
                    widgets);
 
   g_signal_connect(widgets->transaction_widgets.reinstall_button,

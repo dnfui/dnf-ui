@@ -69,6 +69,8 @@ The worker queries the backend and returns package rows.
 The completion function checks whether the result is still current, then fills the table and
 restores any saved selection.
 The table reports selection changes to the selection controller, which loads details and updates the package actions.
+The toolbar offers the selected package's install, upgrade, or downgrade action when available.
+For a removable installed package without one of those actions, it offers Mark for Removal instead.
 
 The search modes are Packages (package names and optionally descriptions), Provides (RPM capabilities), and Files
 (paths, filenames, and filename wildcards).

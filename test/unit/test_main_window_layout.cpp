@@ -47,7 +47,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
 
   REQUIRE(GTK_IS_BUTTON(widgets.query.list_pending_button));
   CHECK(gtk_stack_get_child_by_name(widgets.results.details.details_stack, "pending") == nullptr);
-  REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.install_button));
+  REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.primary_mark_button));
   REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.apply_button));
   REQUIRE(GTK_IS_BUTTON(widgets.transaction_widgets.clear_pending_button));
   REQUIRE(GTK_IS_SCROLLED_WINDOW(widgets.table.list_scroller));
@@ -59,10 +59,10 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   ui_helpers_set_icon_button(widgets.query.search_button,
                              "edit-find-symbolic",
                              "Rechercher les packages correspondant aux critères sélectionnés");
-  GtkWidget *install_button = GTK_WIDGET(widgets.transaction_widgets.install_button);
-  CHECK_FALSE(gtk_widget_get_visible(install_button));
-  ui_helpers_set_icon_button(GTK_BUTTON(install_button), "list-add-symbolic", "Marquer pour installation");
-  gtk_widget_set_visible(install_button, TRUE);
+  GtkWidget *primary_mark_button = GTK_WIDGET(widgets.transaction_widgets.primary_mark_button);
+  CHECK_FALSE(gtk_widget_get_visible(primary_mark_button));
+  ui_helpers_set_icon_button(GTK_BUTTON(primary_mark_button), "list-add-symbolic", "Marquer pour installation");
+  gtk_widget_set_visible(primary_mark_button, TRUE);
   ui_helpers_set_icon_button(
       widgets.transaction_widgets.apply_button, "system-run-symbolic", "Appliquer les transactions");
   ui_helpers_set_icon_button(
@@ -88,9 +88,9 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.count_label), scroller));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.apply_button), scroller));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.clear_pending_button), scroller));
-  CHECK(gtk_widget_is_ancestor(install_button, scroller));
-  CHECK(gtk_widget_get_ancestor(install_button, GTK_TYPE_POPOVER) == nullptr);
-  GtkWidget *actions_menu = gtk_widget_get_next_sibling(install_button);
+  CHECK(gtk_widget_is_ancestor(primary_mark_button, scroller));
+  CHECK(gtk_widget_get_ancestor(primary_mark_button, GTK_TYPE_POPOVER) == nullptr);
+  GtkWidget *actions_menu = gtk_widget_get_next_sibling(primary_mark_button);
   REQUIRE(GTK_IS_MENU_BUTTON(actions_menu));
   GtkWidget *action_popover = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(actions_menu)));
   REQUIRE(GTK_IS_POPOVER(action_popover));

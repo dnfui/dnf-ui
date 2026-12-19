@@ -74,11 +74,13 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
       repository_busy ? !repository_stopping && !apply_busy : query_idle && transaction_available;
   gtk_widget_set_sensitive(GTK_WIDGET(query.refresh_button), refresh_available);
   gtk_widget_set_sensitive(GTK_WIDGET(widgets->table.list_scroller), !backend_blocked && !pending_query_busy);
-  gtk_widget_set_sensitive(GTK_WIDGET(buttons.install_button),
-                           transaction_available && transaction.selection_can_install);
-  gtk_widget_set_visible(GTK_WIDGET(buttons.install_button), transaction.selection_can_install);
+  const bool has_primary_mark = transaction.primary_mark_action != PrimaryMarkAction::NONE;
+  gtk_widget_set_sensitive(GTK_WIDGET(buttons.primary_mark_button), transaction_available && has_primary_mark);
+  gtk_widget_set_visible(GTK_WIDGET(buttons.primary_mark_button), has_primary_mark);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.remove_button),
                            transaction_available && transaction.selection_can_remove);
+  gtk_widget_set_visible(GTK_WIDGET(buttons.remove_button),
+                         transaction.primary_mark_action != PrimaryMarkAction::REMOVE);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.reinstall_button),
                            transaction_available && transaction.selection_can_reinstall);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.upgrade_all_button), transaction_available);

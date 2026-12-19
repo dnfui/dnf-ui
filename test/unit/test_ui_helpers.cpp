@@ -689,10 +689,10 @@ TEST_CASE("Resolved package actions update the transaction button labels and mar
   }
 
   PendingTransactionWidgets widgets;
-  widgets.install_button = GTK_BUTTON(gtk_button_new());
+  widgets.primary_mark_button = GTK_BUTTON(gtk_button_new());
   widgets.remove_button = GTK_BUTTON(ui_helpers_create_icon_button("user-trash-symbolic", ""));
   widgets.reinstall_button = GTK_BUTTON(ui_helpers_create_icon_button("document-revert-symbolic", ""));
-  g_object_ref_sink(widgets.install_button);
+  g_object_ref_sink(widgets.primary_mark_button);
   g_object_ref_sink(widgets.remove_button);
   g_object_ref_sink(widgets.reinstall_button);
 
@@ -702,7 +702,7 @@ TEST_CASE("Resolved package actions update the transaction button labels and mar
   };
 
   auto mark_icon = [&widgets]() {
-    GtkWidget *box = gtk_button_get_child(widgets.install_button);
+    GtkWidget *box = gtk_button_get_child(widgets.primary_mark_button);
     GtkWidget *image = gtk_widget_get_first_child(box);
     REQUIRE(GTK_IS_IMAGE(image));
     CHECK(gtk_widget_get_visible(image));
@@ -714,63 +714,77 @@ TEST_CASE("Resolved package actions update the transaction button labels and mar
   actions.can_remove = true;
   actions.can_reinstall = true;
   actions.rows.install_is_upgrade = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Upgrade"));
   CHECK(mark_icon() ==
         ui_helpers_icon_name_with_fallback("software-update-available-symbolic", "view-refresh-symbolic"));
 
   actions.install_is_pending = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Unmark Upgrade"));
   CHECK(mark_icon() == "edit-clear-symbolic");
 
   actions.install_is_pending = false;
   actions.remove_is_pending = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Unmark Removal"));
 
   actions.remove_is_pending = false;
   actions.reinstall_is_pending = true;
-  pending_transaction_update_selection_labels(widgets, actions);
+  pending_transaction_update_selection_buttons(widgets, actions);
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
   actions.install_is_pending = true;
   actions.remove_is_pending = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Unmark Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 
   actions.install_is_pending = false;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
   actions = {};
   actions.can_install = true;
   actions.rows.install_is_downgrade = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Downgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Downgrade"));
   CHECK(mark_icon() == ui_helpers_icon_name_with_fallback("document-revert-symbolic", "view-refresh-symbolic"));
   actions.install_is_pending = true;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Downgrade"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Unmark Downgrade"));
   CHECK(mark_icon() == "edit-clear-symbolic");
 
   actions.rows.install_is_downgrade = false;
-  pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Install"));
+  pending_transaction_update_selection_buttons(widgets, actions);
+  CHECK(label(widgets.primary_mark_button) == _("Unmark Install"));
   CHECK(mark_icon() == "edit-clear-symbolic");
 
-  pending_transaction_update_selection_labels(widgets, {});
-  CHECK(label(widgets.install_button) == _("Mark for Install"));
+  actions.install_is_pending = false;
+  CHECK(pending_transaction_update_selection_buttons(widgets, actions) == PrimaryMarkAction::INSTALL_SIDE);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Install"));
   CHECK(mark_icon() == "list-add-symbolic");
+
+  actions.can_install = false;
+  actions.can_remove = true;
+  CHECK(pending_transaction_update_selection_buttons(widgets, actions) == PrimaryMarkAction::REMOVE);
+  CHECK(label(widgets.primary_mark_button) == _("Mark for Removal"));
+  CHECK(mark_icon() == "user-trash-symbolic");
+
+  actions.remove_is_pending = true;
+  CHECK(pending_transaction_update_selection_buttons(widgets, actions) == PrimaryMarkAction::REMOVE);
+  CHECK(label(widgets.primary_mark_button) == _("Unmark Removal"));
+  CHECK(mark_icon() == "edit-clear-symbolic");
+
+  CHECK(pending_transaction_update_selection_buttons(widgets, {}) == PrimaryMarkAction::NONE);
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 
-  g_object_unref(widgets.install_button);
+  g_object_unref(widgets.primary_mark_button);
   g_object_unref(widgets.remove_button);
   g_object_unref(widgets.reinstall_button);
 }
@@ -803,7 +817,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   widgets.table.list_scroller = GTK_SCROLLED_WINDOW(add(gtk_scrolled_window_new()));
 
   auto &buttons = widgets.transaction_widgets;
-  buttons.install_button = GTK_BUTTON(add(gtk_button_new()));
+  buttons.primary_mark_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.remove_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.reinstall_button = GTK_BUTTON(add(gtk_button_new()));
   buttons.upgrade_all_button = GTK_BUTTON(add(gtk_button_new()));
@@ -812,7 +826,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   buttons.clear_pending_button = GTK_BUTTON(add(gtk_button_new()));
 
   auto &transaction = widgets.transaction_state;
-  transaction.selection_can_install = true;
+  transaction.primary_mark_action = PrimaryMarkAction::INSTALL_SIDE;
   transaction.selection_can_remove = true;
   transaction.actions.push_back({ PendingAction::INSTALL, "example-1-1.noarch", "example-1-1.noarch" });
 
@@ -829,8 +843,8 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.refresh_button));
   CHECK(sensitive(query.options_button));
   CHECK(sensitive(query.list_pending_button));
-  CHECK(sensitive(buttons.install_button));
-  CHECK(gtk_widget_get_visible(GTK_WIDGET(buttons.install_button)));
+  CHECK(sensitive(buttons.primary_mark_button));
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(buttons.primary_mark_button)));
   CHECK(sensitive(buttons.remove_button));
   CHECK_FALSE(sensitive(buttons.reinstall_button));
   CHECK(sensitive(buttons.apply_button));
@@ -857,7 +871,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.list_pending_button));
   CHECK_FALSE(sensitive(query.search_button));
   CHECK_FALSE(sensitive(query.list_button));
-  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.primary_mark_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));
 
@@ -879,7 +893,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   update();
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));
-  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.primary_mark_button));
   CHECK_FALSE(sensitive(query.list_pending_button));
   CHECK(sensitive(query.list_upgradeable_button));
   transaction.selection_can_remove = false;
@@ -887,7 +901,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK_FALSE(sensitive(buttons.remove_button));
   transaction.preview_request_in_progress = false;
   update();
-  CHECK(sensitive(buttons.install_button));
+  CHECK(sensitive(buttons.primary_mark_button));
   CHECK_FALSE(sensitive(buttons.remove_button));
   CHECK(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.mark_listed_upgrades_button));
@@ -906,14 +920,14 @@ TEST_CASE("Window action availability combines operation and selection state", "
   update(true);
   CHECK_FALSE(sensitive(query.entry));
   CHECK_FALSE(sensitive(widgets.table.list_scroller));
-  CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(sensitive(buttons.primary_mark_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK(sensitive(query.refresh_button));
   update(true, true);
   CHECK_FALSE(sensitive(query.refresh_button));
   update();
   CHECK(sensitive(query.refresh_button));
-  CHECK(sensitive(buttons.install_button));
+  CHECK(sensitive(buttons.primary_mark_button));
 
   transaction.apply_in_progress = true;
   update();
@@ -938,15 +952,26 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.entry));
   CHECK(sensitive(widgets.table.list_scroller));
   CHECK(sensitive(buttons.mark_listed_upgrades_button));
-  CHECK(sensitive(buttons.install_button));
+  CHECK(sensitive(buttons.primary_mark_button));
   CHECK_FALSE(sensitive(buttons.reinstall_button));
 
+  transaction.primary_mark_action = PrimaryMarkAction::REMOVE;
+  transaction.selection_can_remove = true;
+  update();
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(buttons.primary_mark_button)));
+  CHECK(sensitive(buttons.primary_mark_button));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(buttons.remove_button)));
+  transaction.preview_request_in_progress = true;
+  update();
+  CHECK_FALSE(sensitive(buttons.primary_mark_button));
+  transaction.preview_request_in_progress = false;
+
   transaction.actions.clear();
-  transaction.selection_can_install = false;
+  transaction.primary_mark_action = PrimaryMarkAction::NONE;
   transaction.selection_can_remove = false;
   update();
-  CHECK_FALSE(sensitive(buttons.install_button));
-  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(buttons.install_button)));
+  CHECK_FALSE(sensitive(buttons.primary_mark_button));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(buttons.primary_mark_button)));
   CHECK_FALSE(sensitive(buttons.remove_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));

@@ -15,10 +15,10 @@
 static void
 update_selection_buttons(MainWindowUiState *widgets, const PendingTransactionSelectionActions &actions)
 {
-  widgets->transaction_state.selection_can_install = actions.can_install;
   widgets->transaction_state.selection_can_remove = actions.can_remove;
   widgets->transaction_state.selection_can_reinstall = actions.can_reinstall;
-  pending_transaction_update_selection_labels(widgets->transaction_widgets, actions);
+  widgets->transaction_state.primary_mark_action =
+      pending_transaction_update_selection_buttons(widgets->transaction_widgets, actions);
   window_update_action_availability(widgets);
 }
 

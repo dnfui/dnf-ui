@@ -209,16 +209,16 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_pending_button);
   query.list_pending_button = GTK_BUTTON(list_pending_button);
 
-  // Keep the selected package's install-side action next to the remaining actions.
+  // Keep the selected package's mark shortcut next to the remaining actions.
   GtkWidget *package_actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_add_css_class(package_actions, "linked");
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), package_actions);
 
-  GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
-  gtk_widget_add_css_class(install_button, "mark-package-button");
-  gtk_widget_set_visible(install_button, FALSE);
-  gtk_box_append(GTK_BOX(package_actions), install_button);
-  widgets.transaction_widgets.install_button = GTK_BUTTON(install_button);
+  GtkWidget *primary_mark_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
+  gtk_widget_add_css_class(primary_mark_button, "mark-package-button");
+  gtk_widget_set_visible(primary_mark_button, FALSE);
+  gtk_box_append(GTK_BOX(package_actions), primary_mark_button);
+  widgets.transaction_widgets.primary_mark_button = GTK_BUTTON(primary_mark_button);
 
   GtkWidget *transaction_menu = gtk_menu_button_new();
   gtk_menu_button_set_label(GTK_MENU_BUTTON(transaction_menu), _("Package Actions"));
@@ -226,7 +226,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_accessible_update_property(
       GTK_ACCESSIBLE(transaction_menu), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Package Actions"), -1);
   gtk_box_append(GTK_BOX(package_actions), transaction_menu);
-  g_signal_connect_object(install_button,
+  g_signal_connect_object(primary_mark_button,
                           "notify::visible",
                           G_CALLBACK(+[](GtkWidget *button, GParamSpec *, GtkMenuButton *menu) {
                             if (gtk_widget_get_visible(button)) {

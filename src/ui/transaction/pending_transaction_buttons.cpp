@@ -37,20 +37,17 @@ pending_transaction_install_action_icon(const PendingTransactionSelectionActions
   return "list-add-symbolic";
 }
 
-void
-pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
-                                            const PendingTransactionSelectionActions &actions)
+PrimaryMarkAction
+pending_transaction_update_selection_buttons(PendingTransactionWidgets &widgets,
+                                             const PendingTransactionSelectionActions &actions)
 {
   // Show only one Unmark label. Install, upgrade and downgrade take priority, followed by reinstall and removal.
   const bool reinstall_pending = !actions.install_is_pending && actions.reinstall_is_pending;
   const bool remove_pending = !actions.install_is_pending && !reinstall_pending && actions.remove_is_pending;
 
-  ui_helpers_set_icon_button(widgets.install_button,
-                             pending_transaction_install_action_icon(actions),
-                             pending_transaction_install_action_label(actions));
-  ui_helpers_set_icon_button(widgets.remove_button,
-                             remove_pending ? "edit-clear-symbolic" : "user-trash-symbolic",
-                             remove_pending ? _("Unmark Removal") : _("Mark for Removal"));
+  const char *remove_icon = remove_pending ? "edit-clear-symbolic" : "user-trash-symbolic";
+  const char *remove_label = remove_pending ? _("Unmark Removal") : _("Mark for Removal");
+  ui_helpers_set_icon_button(widgets.remove_button, remove_icon, remove_label);
 
   if (reinstall_pending) {
     ui_helpers_set_icon_button(widgets.reinstall_button, "edit-clear-symbolic", _("Unmark Reinstall"));
@@ -58,6 +55,21 @@ pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
     ui_helpers_set_icon_button_with_fallback(
         widgets.reinstall_button, "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
   }
+
+  // Keep the upgrade or downgrade shortcut when both actions are available.
+  if (actions.can_install) {
+    ui_helpers_set_icon_button(widgets.primary_mark_button,
+                               pending_transaction_install_action_icon(actions),
+                               pending_transaction_install_action_label(actions));
+    return PrimaryMarkAction::INSTALL_SIDE;
+  }
+
+  if (actions.can_remove) {
+    ui_helpers_set_icon_button(widgets.primary_mark_button, remove_icon, remove_label);
+    return PrimaryMarkAction::REMOVE;
+  }
+
+  return PrimaryMarkAction::NONE;
 }
 
 void

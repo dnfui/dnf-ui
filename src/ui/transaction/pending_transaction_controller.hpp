@@ -7,6 +7,7 @@
 
 #include <gtk/gtk.h>
 
+void pending_transaction_on_primary_mark_button_clicked(GtkButton *, gpointer user_data);
 void pending_transaction_on_install_button_clicked(GtkButton *, gpointer user_data);
 void pending_transaction_on_remove_button_clicked(GtkButton *, gpointer user_data);
 void pending_transaction_on_reinstall_button_clicked(GtkButton *, gpointer user_data);

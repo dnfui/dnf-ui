@@ -12,12 +12,18 @@
 #include "transaction/pending_action.hpp"
 #include "ui/transaction/failed_apply_refresh_state.hpp"
 
+enum class PrimaryMarkAction {
+  NONE,
+  INSTALL_SIDE,
+  REMOVE,
+};
+
 struct PendingTransactionState {
   bool preview_request_in_progress = false;
   bool confirmation_dialog_open = false;
   bool apply_in_progress = false;
   // Remember which actions the selection permits while temporary operation restrictions disable the buttons.
-  bool selection_can_install = false;
+  PrimaryMarkAction primary_mark_action = PrimaryMarkAction::NONE;
   bool selection_can_remove = false;
   bool selection_can_reinstall = false;
   // Remember whether the prepared preview came from Upgrade All rather than the pending action list.
@@ -30,7 +36,7 @@ struct PendingTransactionState {
 };
 
 struct PendingTransactionWidgets {
-  GtkButton *install_button = nullptr;
+  GtkButton *primary_mark_button = nullptr;
   GtkButton *remove_button = nullptr;
   GtkButton *reinstall_button = nullptr;
   GtkButton *upgrade_all_button = nullptr;
