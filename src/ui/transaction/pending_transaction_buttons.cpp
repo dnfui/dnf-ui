@@ -29,8 +29,9 @@ pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
   const bool reinstall_pending = !actions.install_is_pending && actions.reinstall_is_pending;
   const bool remove_pending = !actions.install_is_pending && !reinstall_pending && actions.remove_is_pending;
 
-  ui_helpers_set_icon_button(
-      widgets.install_button, actions.install_is_pending ? "edit-clear-symbolic" : "list-add-symbolic", install_label);
+  if (widgets.install_button) {
+    gtk_button_set_label(widgets.install_button, install_label);
+  }
   ui_helpers_set_icon_button(widgets.remove_button,
                              remove_pending ? "edit-clear-symbolic" : "user-trash-symbolic",
                              remove_pending ? _("Unmark Removal") : _("Mark for Removal"));

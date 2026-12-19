@@ -76,6 +76,7 @@ window_apply_action_availability(MainWindowUiState *widgets, bool repository_bus
   gtk_widget_set_sensitive(GTK_WIDGET(widgets->table.list_scroller), !backend_blocked && !pending_query_busy);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.install_button),
                            transaction_available && transaction.selection_can_install);
+  gtk_widget_set_visible(GTK_WIDGET(buttons.install_button), transaction.selection_can_install);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.remove_button),
                            transaction_available && transaction.selection_can_remove);
   gtk_widget_set_sensitive(GTK_WIDGET(buttons.reinstall_button),

@@ -59,8 +59,10 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   ui_helpers_set_icon_button(widgets.query.search_button,
                              "edit-find-symbolic",
                              "Rechercher les packages correspondant aux critères sélectionnés");
-  ui_helpers_set_icon_button(
-      widgets.transaction_widgets.install_button, "list-add-symbolic", "Marquer pour installation");
+  GtkWidget *install_button = GTK_WIDGET(widgets.transaction_widgets.install_button);
+  CHECK_FALSE(gtk_widget_get_visible(install_button));
+  gtk_button_set_label(GTK_BUTTON(install_button), "Marquer pour installation");
+  gtk_widget_set_visible(install_button, TRUE);
   ui_helpers_set_icon_button(
       widgets.transaction_widgets.apply_button, "system-run-symbolic", "Appliquer les transactions");
   ui_helpers_set_icon_button(
@@ -86,9 +88,14 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.table.count_label), scroller));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.apply_button), scroller));
   CHECK_FALSE(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.clear_pending_button), scroller));
-  GtkWidget *action_popover =
-      gtk_widget_get_ancestor(GTK_WIDGET(widgets.transaction_widgets.install_button), GTK_TYPE_POPOVER);
-  REQUIRE(action_popover != nullptr);
+  CHECK(gtk_widget_is_ancestor(install_button, scroller));
+  CHECK(gtk_widget_get_ancestor(install_button, GTK_TYPE_POPOVER) == nullptr);
+  GtkWidget *actions_menu = gtk_widget_get_next_sibling(install_button);
+  REQUIRE(GTK_IS_MENU_BUTTON(actions_menu));
+  GtkWidget *action_popover = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(actions_menu)));
+  REQUIRE(GTK_IS_POPOVER(action_popover));
+  CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.remove_button), action_popover));
+  CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.reinstall_button), action_popover));
   CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.mark_listed_upgrades_button), action_popover));
   CHECK(gtk_widget_is_ancestor(GTK_WIDGET(widgets.transaction_widgets.upgrade_all_button), action_popover));
 

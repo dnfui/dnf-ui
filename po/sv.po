@@ -1848,9 +1848,6 @@ msgstr "Förhandsgranska alla tillgängliga paketuppgraderingar."
 msgid "Refresh package data from enabled repositories."
 msgstr "Uppdatera paketdata från aktiverade förråd."
 
-msgid "Add the selected package to pending changes."
-msgstr "Lägg till det valda paketet bland väntande ändringar."
-
 msgid "Reinstall the selected installed package."
 msgstr "Installera om det valda installerade paketet."
 

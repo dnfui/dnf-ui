@@ -689,7 +689,7 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   }
 
   PendingTransactionWidgets widgets;
-  widgets.install_button = GTK_BUTTON(ui_helpers_create_icon_button("list-add-symbolic", ""));
+  widgets.install_button = GTK_BUTTON(gtk_button_new());
   widgets.remove_button = GTK_BUTTON(ui_helpers_create_icon_button("user-trash-symbolic", ""));
   widgets.reinstall_button = GTK_BUTTON(ui_helpers_create_icon_button("document-revert-symbolic", ""));
   g_object_ref_sink(widgets.install_button);
@@ -707,16 +707,16 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   actions.can_reinstall = true;
   actions.rows.install_is_upgrade = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
 
   actions.install_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Upgrade"));
 
   actions.install_is_pending = false;
   actions.remove_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Unmark Removal"));
 
   actions.remove_is_pending = false;
@@ -727,13 +727,13 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   actions.install_is_pending = true;
   actions.remove_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 
   actions.install_is_pending = false;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
@@ -741,13 +741,13 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   actions.can_install = true;
   actions.rows.install_is_downgrade = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Mark for Downgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Downgrade"));
   actions.install_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(label(widgets.install_button) == _("Unmark Downgrade"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Downgrade"));
 
   pending_transaction_update_selection_labels(widgets, {});
-  CHECK(label(widgets.install_button) == _("Mark for Install"));
+  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Install"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 
@@ -811,6 +811,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   CHECK(sensitive(query.options_button));
   CHECK(sensitive(query.list_pending_button));
   CHECK(sensitive(buttons.install_button));
+  CHECK(gtk_widget_get_visible(GTK_WIDGET(buttons.install_button)));
   CHECK(sensitive(buttons.remove_button));
   CHECK_FALSE(sensitive(buttons.reinstall_button));
   CHECK(sensitive(buttons.apply_button));
@@ -926,6 +927,7 @@ TEST_CASE("Window action availability combines operation and selection state", "
   transaction.selection_can_remove = false;
   update();
   CHECK_FALSE(sensitive(buttons.install_button));
+  CHECK_FALSE(gtk_widget_get_visible(GTK_WIDGET(buttons.install_button)));
   CHECK_FALSE(sensitive(buttons.remove_button));
   CHECK_FALSE(sensitive(buttons.apply_button));
   CHECK_FALSE(sensitive(buttons.clear_pending_button));

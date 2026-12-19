@@ -1795,9 +1795,6 @@ msgstr "Vorschau aller verfügbaren Paketaktualisierungen anzeigen."
 msgid "Refresh package data from enabled repositories."
 msgstr "Paketdaten aus aktivierten Repositories aktualisieren."
 
-msgid "Add the selected package to pending changes."
-msgstr "Ausgewähltes Paket zu den ausstehenden Änderungen hinzufügen."
-
 msgid "Reinstall the selected installed package."
 msgstr "Ausgewähltes installiertes Paket erneut installieren."
 

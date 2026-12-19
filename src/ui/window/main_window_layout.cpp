@@ -209,9 +209,34 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), list_pending_button);
   query.list_pending_button = GTK_BUTTON(list_pending_button);
 
-  // Keep package actions together without a separate toolbar row.
+  // Keep the selected package's install-side action next to the remaining actions.
+  GtkWidget *package_actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  gtk_widget_add_css_class(package_actions, "linked");
+  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), package_actions);
+
+  GtkWidget *install_button = gtk_button_new_with_label(_("Mark for Install"));
+  gtk_widget_set_visible(install_button, FALSE);
+  gtk_box_append(GTK_BOX(package_actions), install_button);
+  widgets.transaction_widgets.install_button = GTK_BUTTON(install_button);
+
   GtkWidget *transaction_menu = gtk_menu_button_new();
   gtk_menu_button_set_label(GTK_MENU_BUTTON(transaction_menu), _("Package Actions"));
+  gtk_widget_set_tooltip_text(transaction_menu, _("Package Actions"));
+  gtk_accessible_update_property(
+      GTK_ACCESSIBLE(transaction_menu), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Package Actions"), -1);
+  gtk_box_append(GTK_BOX(package_actions), transaction_menu);
+  g_signal_connect_object(install_button,
+                          "notify::visible",
+                          G_CALLBACK(+[](GtkWidget *button, GParamSpec *, GtkMenuButton *menu) {
+                            if (gtk_widget_get_visible(button)) {
+                              gtk_menu_button_set_icon_name(menu, "pan-down-symbolic");
+                            } else {
+                              gtk_menu_button_set_label(menu, _("Package Actions"));
+                            }
+                          }),
+                          transaction_menu,
+                          G_CONNECT_DEFAULT);
+
   GtkWidget *transaction_popover = gtk_popover_new();
   GtkWidget *transaction_buttons = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
   gtk_widget_set_margin_start(transaction_buttons, 6);
@@ -220,13 +245,6 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_set_margin_bottom(transaction_buttons, 6);
   gtk_popover_set_child(GTK_POPOVER(transaction_popover), transaction_buttons);
   gtk_menu_button_set_popover(GTK_MENU_BUTTON(transaction_menu), transaction_popover);
-  ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), transaction_menu);
-
-  GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
-  gtk_widget_add_css_class(install_button, "flat");
-  gtk_widget_set_tooltip_text(install_button, _("Add the selected package to pending changes."));
-  gtk_box_append(GTK_BOX(transaction_buttons), install_button);
-  widgets.transaction_widgets.install_button = GTK_BUTTON(install_button);
 
   GtkWidget *reinstall_button = ui_helpers_create_icon_button_with_fallback(
       "document-revert-symbolic", "view-refresh-symbolic", _("Mark for Reinstall"));
@@ -256,9 +274,7 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_box_append(GTK_BOX(transaction_buttons), upgrade_all_button);
   widgets.transaction_widgets.upgrade_all_button = GTK_BUTTON(upgrade_all_button);
 
-  GtkWidget *action_buttons[] = {
-    install_button, reinstall_button, remove_button, mark_listed_upgrades_button, upgrade_all_button
-  };
+  GtkWidget *action_buttons[] = { reinstall_button, remove_button, mark_listed_upgrades_button, upgrade_all_button };
   for (GtkWidget *button : action_buttons) {
     gtk_widget_set_halign(gtk_button_get_child(GTK_BUTTON(button)), GTK_ALIGN_START);
     g_signal_connect_object(button,
