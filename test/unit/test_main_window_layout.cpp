@@ -61,7 +61,7 @@ TEST_CASE("Main window controls scroll on small displays", "[gtk]")
                              "Rechercher les packages correspondant aux critères sélectionnés");
   GtkWidget *install_button = GTK_WIDGET(widgets.transaction_widgets.install_button);
   CHECK_FALSE(gtk_widget_get_visible(install_button));
-  gtk_button_set_label(GTK_BUTTON(install_button), "Marquer pour installation");
+  ui_helpers_set_icon_button(GTK_BUTTON(install_button), "list-add-symbolic", "Marquer pour installation");
   gtk_widget_set_visible(install_button, TRUE);
   ui_helpers_set_icon_button(
       widgets.transaction_widgets.apply_button, "system-run-symbolic", "Appliquer les transactions");

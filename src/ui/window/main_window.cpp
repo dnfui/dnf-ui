@@ -338,6 +338,7 @@ setup_css()
       "  border-spacing: 7px; "
       "} "
       ".button-flow > flowboxchild { padding: 0; } "
+      ".mark-package-button { padding-left: 5px; padding-right: 5px; } "
       ".prepared-updates-banner { "
       "  padding: 8px 10px; "
       "  border: 1px solid @warning_color; "

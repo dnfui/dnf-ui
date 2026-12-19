@@ -19,19 +19,35 @@ pending_transaction_install_action_label(const PendingTransactionSelectionAction
   return actions.install_is_pending ? _("Unmark Install") : _("Mark for Install");
 }
 
+const char *
+pending_transaction_install_action_icon(const PendingTransactionSelectionActions &actions)
+{
+  if (actions.install_is_pending) {
+    return "edit-clear-symbolic";
+  }
+
+  if (actions.rows.install_is_upgrade) {
+    return ui_helpers_icon_name_with_fallback("software-update-available-symbolic", "view-refresh-symbolic");
+  }
+
+  if (actions.rows.install_is_downgrade) {
+    return ui_helpers_icon_name_with_fallback("document-revert-symbolic", "view-refresh-symbolic");
+  }
+
+  return "list-add-symbolic";
+}
+
 void
 pending_transaction_update_selection_labels(PendingTransactionWidgets &widgets,
                                             const PendingTransactionSelectionActions &actions)
 {
-  const char *install_label = pending_transaction_install_action_label(actions);
-
   // Show only one Unmark label. Install, upgrade and downgrade take priority, followed by reinstall and removal.
   const bool reinstall_pending = !actions.install_is_pending && actions.reinstall_is_pending;
   const bool remove_pending = !actions.install_is_pending && !reinstall_pending && actions.remove_is_pending;
 
-  if (widgets.install_button) {
-    gtk_button_set_label(widgets.install_button, install_label);
-  }
+  ui_helpers_set_icon_button(widgets.install_button,
+                             pending_transaction_install_action_icon(actions),
+                             pending_transaction_install_action_label(actions));
   ui_helpers_set_icon_button(widgets.remove_button,
                              remove_pending ? "edit-clear-symbolic" : "user-trash-symbolic",
                              remove_pending ? _("Unmark Removal") : _("Mark for Removal"));

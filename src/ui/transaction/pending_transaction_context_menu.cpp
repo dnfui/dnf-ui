@@ -28,24 +28,6 @@ append_context_menu_action(GtkBox *box,
   gtk_box_append(box, button);
 }
 
-static const char *
-install_context_menu_icon(const PendingTransactionSelectionActions &actions)
-{
-  if (actions.install_is_pending) {
-    return "edit-clear-symbolic";
-  }
-
-  if (actions.rows.install_is_upgrade) {
-    return ui_helpers_icon_name_with_fallback("software-update-available-symbolic", "view-refresh-symbolic");
-  }
-
-  if (actions.rows.install_is_downgrade) {
-    return ui_helpers_icon_name_with_fallback("document-revert-symbolic", "view-refresh-symbolic");
-  }
-
-  return "list-add-symbolic";
-}
-
 void
 pending_transaction_show_context_menu(GtkWidget *anchor,
                                       MainWindowUiState *widgets,
@@ -87,7 +69,7 @@ pending_transaction_show_context_menu(GtkWidget *anchor,
   // Reuse the main button handlers so context-menu actions go through the same checks before changing marks.
   append_context_menu_action(GTK_BOX(box),
                              install_label,
-                             install_context_menu_icon(actions),
+                             pending_transaction_install_action_icon(actions),
                              actions.can_install,
                              G_CALLBACK(+[](GtkButton *button, gpointer user_data) {
                                if (GtkWidget *popover = gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER)) {

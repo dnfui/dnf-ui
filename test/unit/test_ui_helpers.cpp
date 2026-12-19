@@ -682,7 +682,7 @@ TEST_CASE("Details request reset preserves or replaces content as requested", "[
   g_object_unref(panel);
 }
 
-TEST_CASE("Resolved package actions update the transaction button labels", "[gtk]")
+TEST_CASE("Resolved package actions update the transaction button labels and mark icon", "[gtk]")
 {
   if (!test_gtk_display_available()) {
     SKIP("A GTK display is required for transaction button tests.");
@@ -701,22 +701,33 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
     return std::string(gtk_label_get_text(GTK_LABEL(gtk_widget_get_last_child(box))));
   };
 
+  auto mark_icon = [&widgets]() {
+    GtkWidget *box = gtk_button_get_child(widgets.install_button);
+    GtkWidget *image = gtk_widget_get_first_child(box);
+    REQUIRE(GTK_IS_IMAGE(image));
+    CHECK(gtk_widget_get_visible(image));
+    return std::string(gtk_image_get_icon_name(GTK_IMAGE(image)));
+  };
+
   PendingTransactionSelectionActions actions;
   actions.can_install = true;
   actions.can_remove = true;
   actions.can_reinstall = true;
   actions.rows.install_is_upgrade = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
+  CHECK(mark_icon() ==
+        ui_helpers_icon_name_with_fallback("software-update-available-symbolic", "view-refresh-symbolic"));
 
   actions.install_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Upgrade"));
+  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
+  CHECK(mark_icon() == "edit-clear-symbolic");
 
   actions.install_is_pending = false;
   actions.remove_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Unmark Removal"));
 
   actions.remove_is_pending = false;
@@ -727,13 +738,13 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   actions.install_is_pending = true;
   actions.remove_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Upgrade"));
+  CHECK(label(widgets.install_button) == _("Unmark Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 
   actions.install_is_pending = false;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Upgrade"));
+  CHECK(label(widgets.install_button) == _("Mark for Upgrade"));
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Unmark Reinstall"));
 
@@ -741,13 +752,21 @@ TEST_CASE("Resolved package actions update the transaction button labels", "[gtk
   actions.can_install = true;
   actions.rows.install_is_downgrade = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Downgrade"));
+  CHECK(label(widgets.install_button) == _("Mark for Downgrade"));
+  CHECK(mark_icon() == ui_helpers_icon_name_with_fallback("document-revert-symbolic", "view-refresh-symbolic"));
   actions.install_is_pending = true;
   pending_transaction_update_selection_labels(widgets, actions);
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Unmark Downgrade"));
+  CHECK(label(widgets.install_button) == _("Unmark Downgrade"));
+  CHECK(mark_icon() == "edit-clear-symbolic");
+
+  actions.rows.install_is_downgrade = false;
+  pending_transaction_update_selection_labels(widgets, actions);
+  CHECK(label(widgets.install_button) == _("Unmark Install"));
+  CHECK(mark_icon() == "edit-clear-symbolic");
 
   pending_transaction_update_selection_labels(widgets, {});
-  CHECK(std::string(gtk_button_get_label(widgets.install_button)) == _("Mark for Install"));
+  CHECK(label(widgets.install_button) == _("Mark for Install"));
+  CHECK(mark_icon() == "list-add-symbolic");
   CHECK(label(widgets.remove_button) == _("Mark for Removal"));
   CHECK(label(widgets.reinstall_button) == _("Mark for Reinstall"));
 

@@ -214,7 +214,8 @@ main_window_build_layout(AppWidgets *ui, GtkWidget *menu_bar, MainWindowUiState 
   gtk_widget_add_css_class(package_actions, "linked");
   ui_helpers_append_flow_button(GTK_FLOW_BOX(query_buttons), package_actions);
 
-  GtkWidget *install_button = gtk_button_new_with_label(_("Mark for Install"));
+  GtkWidget *install_button = ui_helpers_create_icon_button("list-add-symbolic", _("Mark for Install"));
+  gtk_widget_add_css_class(install_button, "mark-package-button");
   gtk_widget_set_visible(install_button, FALSE);
   gtk_box_append(GTK_BOX(package_actions), install_button);
   widgets.transaction_widgets.install_button = GTK_BUTTON(install_button);
