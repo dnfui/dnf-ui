@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 Name:           dnf-ui
-Version:        0.12.0
-Release:        2%{?dist}
+Version:        0.12.1
+Release:        1%{?dist}
 Summary:        GTK interface for DNF5
 
 License:        MIT
@@ -57,6 +57,9 @@ appstreamcli validate --no-net %{buildroot}%{_datadir}/metainfo/io.github.dnfui.
 %{_datadir}/metainfo/io.github.dnfui.dnfui.metainfo.xml
 
 %changelog
+* Sun Dec 20 2026 ErikMN <dnfui@proton.me> - 0.12.1-1
+- Fix a transparent window when opening DNF UI in light mode with Yaru Blue
+
 * Sat Dec 19 2026 ErikMN <dnfui@proton.me> - 0.12.0-2
 - Fix a changelog test that blocked COPR builds on Fedora 44 and newer
 

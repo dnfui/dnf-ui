@@ -2,7 +2,7 @@
 project(
   'dnf-ui',
   'cpp',
-  version: '0.12.0',
+  version: '0.12.1',
   default_options: [
     'cpp_std=c++20',
     'warning_level=0',
