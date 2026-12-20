@@ -105,20 +105,23 @@ NEVRA="$(dnfui-backend-cli search --exact bash | awk 'NR == 1 { print $1 }')"
 dnfui-backend-cli details "$NEVRA"
 ```
 
-Daemon-backed probes:
+Read-only daemon probes (the CLI can preview transactions, but it doesn't apply them):
 
 ```sh
 dnfui-backend-cli list-upgrades
 dnfui-backend-cli repos list
-dnfui-backend-cli repos enable REPO_ID
-dnfui-backend-cli repos disable REPO_ID
 dnfui-backend-cli preview install cowsay
 dnfui-backend-cli preview-upgrade-all
 ```
 
-The CLI only previews transactions.
-It does not apply package changes.
-Repository enable and disable commands do change system repository configuration through dnf5daemon.
+**These commands change repository configuration** through dnf5daemon.
+Run them in a container or on a disposable test system:
+
+```sh
+dnfui-backend-cli repos enable REPO_ID
+dnfui-backend-cli repos disable REPO_ID
+```
+
 The GUI self-protection check is process-specific, so the development CLI does not represent the GUI rule that blocks
 **DNF UI** from removing or replacing itself.
 
@@ -209,29 +212,10 @@ Heaptrack adds runtime overhead, so measure normal query timings and RSS separat
 
 Fedora RPM packaging is included for this application.
 
-Build a source RPM from the current tracked working tree:
-
-```sh
-make srpm
-```
-
-Build binary and source RPMs locally:
-
-```sh
-make rpm
-```
-
-Build a source RPM in Docker:
-
-```sh
-make dockersrpm
-```
-
-Build binary and source RPMs in Docker:
-
-```sh
-make dockerrpm
-```
+| Build                  | Native      | Docker            |
+| ---------------------- | ----------- | ----------------- |
+| Source RPM             | `make srpm` | `make dockersrpm` |
+| Binary and source RPMs | `make rpm`  | `make dockerrpm`  |
 
 Artifacts are written under `./rpmbuild/`.
 
@@ -253,6 +237,8 @@ mock -r fedora-rawhide-x86_64 --rebuild dnf-ui-latest.src.rpm
 ```
 
 Use a different `-r` value if you want to build for another Fedora release or architecture.
+If Mock needs group access, follow the [Mock setup guide](https://rpm-software-management.github.io/mock/#setup).
+**Do not add untrusted accounts to the `mock` group.** It grants elevated access.
 
 ## Docker GDB
 

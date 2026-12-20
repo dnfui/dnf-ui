@@ -4,89 +4,9 @@ This document explains the test layout and what each group protects.
 
 For the external API behavior these tests help protect, see [External API assumptions](api-assumptions.md).
 
-## Test types
-
-The project uses:
-
-- Catch2 tests under [test/unit](../test/unit)
-- Docker helpers under [docker](../docker)
-
-The Catch2 tests are the fastest place to check backend and client behavior.
-
-## Test dependencies
-
-The test build needs:
-
-- `pkgconfig(gio-2.0)`
-- `pkgconfig(catch2-with-main)`
-
-On Fedora, `catch-devel` provides `pkgconfig(catch2-with-main)`.
-
-## Catch2 tests
-
-Tests live in [test/unit](../test/unit) and are registered in [test/meson.build](../test/meson.build).
-The `dnfui-tests` executable covers backend queries, daemon clients, UI components, and transaction rules.
-Meson runs the BaseManager cases as a separate group using the same executable and private repository caches.
-Opt-in tests that use the real daemon run separately, without overlapping the other groups.
-The separate `dnfui-color-scheme-tests` executable checks theme behavior.
-See the [Catch2 tutorial](https://github.com/catchorg/Catch2/blob/devel/docs/tutorial.md) for writing tests.
-
-For UI work, start with these existing tests:
-
-| Area | Test file in `test/unit` |
-| --- | --- |
-| Main window sizing and toolbar scrolling | `test_main_window_layout.cpp` |
-| Search options and history | `test_package_query_view.cpp` |
-| Table interactions | `test_package_table_view.cpp` |
-| Table sorting and status | `test_package_table_sort.cpp`, `test_package_table_status.cpp` |
-| Daemon upgrade rows | `test_package_table_upgrade_rows.cpp` |
-| Details presentation, file filtering, and reset | `test_ui_helpers.cpp` |
-| Task lifetime, cancellation, and Base release | `test_widget_tasks.cpp` |
-| Window availability, selected action labels | `test_ui_helpers.cpp` |
-| Pending action identity | `test_pending_transaction_action_rows.cpp` |
-| Transaction request validation | `test_pending_transaction_request.cpp` |
-| Confirmation and window locking | `test_transaction_dialogs.cpp`, `test_ui_helpers.cpp` |
-| Failed Apply recovery | `test_failed_apply_refresh_state.cpp` |
-| Repository Apply | `test_repository_apply_model.cpp`, `test_repository_apply_operation.cpp` |
-| Transaction history | `test_transaction_history.cpp` |
-
-The repository Apply tests substitute operations to avoid modifying system repositories.
-Offline and daemon client fixtures cover request and response behavior without applying system package changes.
-Real daemon tests are separate opt-in workflows.
-
-Use standalone views for local GTK behavior and plain state or model tests for package rules where possible.
-GTK tests skip when a display is unavailable unless `DNFUI_TEST_REQUIRE_DISPLAY` is set.
-Tests that open windows, including dialog and color scheme tests, need a display.
-
-### Main window sizing on small displays
-
-The top controls wrap at smaller widths.
-Keep their minimum size inside the scrollable area so translated labels and extra rows cannot set the
-minimum size of the whole window.
-GTK sends that minimum to the compositor, which may leave the window oversized or unable to fill
-the work area when maximized.
-See [issue #30](https://github.com/dnfui/dnf-ui/issues/30).
-
-The GTK layout test allocates the assembled window at compact and wide sizes and checks both scroll axes.
-When changing the main window layout, also check window sizing under GNOME Wayland:
-
-1. Use French and a short logical work area, such as 800 by 485 pixels.
-   Restore the window, narrow it to about 640 logical pixels, then maximize it.
-   Check that the window fills the available work area.
-2. With the window short and narrow, tab through the controls and back again.
-   Check that hidden controls scroll into view and that the package list remains independently scrollable.
-3. Repeat with enlarged text.
-   At a size that accommodates the full toolbar, check that the controls remain fully visible and neither
-   toolbar scrollbar is needed.
-
-## Daemon smoke tests
-
-Use Docker and native Fedora testing to verify upgrade-target listing, preview, apply, cancel, failure, session cleanup,
-and repository enable or disable behavior.
-
 ## Common commands
 
-Run the native test suite:
+Run the native test suite from the repository root:
 
 ```sh
 make test
@@ -142,16 +62,17 @@ The test removes the package and repository before continuing.
 The scheduled GitHub CI runs this Docker target daily against the current Fedora-packaged
 dnf5daemon in `fedora:latest`.
 
-Run the dnf5daemon transaction client tests on native Fedora in a disposable test environment.
-This target skips daemon apply tests by default, but the test setup uses `sudo dnf5` to remove and restore `cowsay` or
-the configured test package:
+**Use a disposable Fedora system for the next command.**
+Even though this target skips daemon Apply tests, its setup uses `sudo dnf5` to remove `cowsay`
+(or your configured test package):
 
 ```sh
 make dnf5daemontest
 ```
 
 Set `DNFUI_TEST_DNF5DAEMON_INSTALL_SPEC` to use another package.
-On exit, the script attempts to restore the test package's previous installed state.
+On exit, the script tries to reinstall the package if it was installed before the test.
+It does not record or restore the exact version.
 The optional downgrade preview test runs when `DNFUI_TEST_DNF5DAEMON_DOWNGRADE_SPEC` names a safe installed package
 version that can be downgraded in the test environment.
 To also test real dnf5daemon apply calls, use a disposable Fedora VM or test machine.
@@ -168,6 +89,87 @@ desktop authorization prompt.
 Without that package, run `make dnf5daemonapplytest` from the desktop session where a Polkit authentication agent can
 show the authorization dialog.
 Running the apply target over SSH may fail with `Not authorized`.
+
+## Test types
+
+The project uses:
+
+- Catch2 tests under [test/unit](../test/unit)
+- Docker helpers under [docker](../docker)
+
+The Catch2 tests are the fastest place to check backend and client behavior.
+
+## Test dependencies
+
+The test build needs:
+
+- `pkgconfig(gio-2.0)`
+- `pkgconfig(catch2-with-main)`
+
+On Fedora, `catch-devel` provides `pkgconfig(catch2-with-main)`.
+
+## Catch2 tests
+
+Tests live in [test/unit](../test/unit) and are registered in [test/meson.build](../test/meson.build).
+The `dnfui-tests` executable covers backend queries, daemon clients, UI components, and transaction rules.
+Meson runs the BaseManager cases as a separate group using the same executable and private repository caches.
+Opt-in tests that use the real daemon run separately, without overlapping the other groups.
+The separate `dnfui-color-scheme-tests` executable checks theme behavior.
+See the [Catch2 tutorial](https://github.com/catchorg/Catch2/blob/devel/docs/tutorial.md) for writing tests.
+
+For UI work, start with these existing tests:
+
+| Area                                            | Test file in `test/unit`                                       |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| Main window sizing and toolbar scrolling        | `test_main_window_layout.cpp`                                  |
+| Search options and history                      | `test_package_query_view.cpp`                                  |
+| Table interactions                              | `test_package_table_view.cpp`                                  |
+| Table sorting and status                        | `test_package_table_sort.cpp`, `test_package_table_status.cpp` |
+| Daemon upgrade rows                             | `test_package_table_upgrade_rows.cpp`                          |
+| Details presentation, file filtering, and reset | `test_ui_helpers.cpp`                                          |
+| Task lifetime, cancellation, and Base release   | `test_widget_tasks.cpp`                                        |
+| Window availability, selected action labels     | `test_ui_helpers.cpp`                                          |
+| Pending action identity                         | `test_pending_transaction_action_rows.cpp`                     |
+| Transaction request validation                  | `test_pending_transaction_request.cpp`                         |
+| Confirmation and window locking                 | `test_transaction_dialogs.cpp`, `test_ui_helpers.cpp`          |
+| Failed Apply recovery                           | `test_failed_apply_refresh_state.cpp`                          |
+| Repository Apply model                          | `test_repository_apply_model.cpp`                              |
+| Repository Apply operation                      | `test_repository_apply_operation.cpp`                          |
+| Transaction history                             | `test_transaction_history.cpp`                                 |
+
+The repository Apply tests substitute operations to avoid modifying system repositories.
+Offline and daemon client fixtures cover request and response behavior without applying system package changes.
+Real daemon tests are separate opt-in workflows.
+
+Use standalone views for local GTK behavior and plain state or model tests for package rules where possible.
+GTK tests skip when a display is unavailable unless `DNFUI_TEST_REQUIRE_DISPLAY` is set.
+Tests that open windows, including dialog and color scheme tests, need a display.
+
+### Main window sizing on small displays
+
+The top controls wrap at smaller widths.
+Keep their minimum size inside the scrollable area so translated labels and extra rows cannot set the
+minimum size of the whole window.
+GTK sends that minimum to the compositor, which may leave the window oversized or unable to fill
+the work area when maximized.
+See [issue #30](https://github.com/dnfui/dnf-ui/issues/30).
+
+The GTK layout test allocates the assembled window at compact and wide sizes and checks both scroll axes.
+When changing the main window layout, also check window sizing under GNOME Wayland:
+
+1. Use French and a short logical work area, such as 800 by 485 pixels.
+   Restore the window, narrow it to about 640 logical pixels, then maximize it.
+   Check that the window fills the available work area.
+2. With the window short and narrow, tab through the controls and back again.
+   Check that hidden controls scroll into view and that the package list remains independently scrollable.
+3. Repeat with enlarged text.
+   At a size that accommodates the full toolbar, check that the controls remain fully visible and neither
+   toolbar scrollbar is needed.
+
+## Daemon smoke tests
+
+Use Docker and native Fedora testing to verify upgrade-target listing, preview, apply, cancel, failure, session cleanup,
+and repository enable or disable behavior.
 
 ### Additional removal warning
 
@@ -319,8 +321,9 @@ Upgradable row handling:
 ## Docker notes
 
 The container runs its own system bus and dnf5daemon.
-The daemon tests also check that a prepared session fails and remains releasable after another
-session changes package state.
+One test previews the same removal in two sessions.
+After the second session removes the package, the test checks that Apply fails in the first session
+and that the client can close that session.
 Use native Fedora to test desktop Polkit prompts.
 
 ## Fedora review checks

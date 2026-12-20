@@ -94,15 +94,15 @@ See [Development](development.md) for build and packaging commands.
 
 ## Key terms
 
-| Term | Meaning |
-| --- | --- |
-| NEVRA | Name, epoch, version, release and architecture of an exact package build |
-| EVR | Epoch, version and release, used for version comparisons |
-| rpmdb | Local database of installed packages |
-| Base | libdnf5 object holding repository and installed package state |
-| Generation | Number that changes when the Base is rebuilt, used to reject old query results |
-| Installed snapshot | Cached record of installed packages |
-| GTask | GLib helper for background work with completion in the initiating main context |
+| Term               | Meaning                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
+| NEVRA              | Name, epoch, version, release and architecture of an exact package build       |
+| EVR                | Epoch, version and release, used for version comparisons                       |
+| rpmdb              | Local database of installed packages                                           |
+| Base               | libdnf5 object holding repository and installed package state                  |
+| Generation         | Number that changes when the Base is rebuilt, used to reject old query results |
+| Installed snapshot | Cached record of installed packages                                            |
+| GTask              | GLib helper for background work with completion in the initiating main context |
 
 ## Reading order
 

@@ -8,13 +8,7 @@ See [Development principles](development-principles.md) for our approach to corr
 
 ## Getting started
 
-On Fedora, run these commands from the repository root:
-
-```sh
-./utils/install_fedora_dependencies.sh
-make && ./dnfui
-make test
-```
+Follow the [README build steps](../README.md#development) to build the app and run `make test` on Fedora.
 
 Run the application as a regular desktop user.
 For real package changes, use safe test packages in a disposable Fedora environment.
@@ -29,18 +23,18 @@ The remaining documents are references, not required reading for every change.
 
 Choose the source file that owns the behavior you want to change.
 
-| Change | Start with |
-| --- | --- |
-| Search entry, options, or history | [Search view](../src/ui/package_query/package_query_view.cpp) |
-| Table columns, sorting, or filtering | [Package table](ui.md#package-table-view) |
-| Description, files, or dependency links | [Details view](../src/ui/details/package_details_view.cpp) |
-| Details loading or cancellation | [Details controller](ui.md#package-details-view-and-controller) |
-| Selection or package action buttons | [Package selection](ui.md#package-selection) |
-| When a button is enabled | [Action availability](ui.md#action-availability) |
-| Marking and unmarking packages | [Pending actions](ui.md#pending-transaction-controller) |
-| Preview, Apply, or offline updates | [Transaction flow](transactions.md) |
-| Repository refresh or editor | [Repositories](ui.md#repository-refresh-and-configuration) |
-| Package queries or version classification | [Backend internals](backend.md) |
+| Change                                    | Start with                                                      |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| Search entry, options, or search history  | [Search view](../src/ui/package_query/package_query_view.cpp)   |
+| Table columns, sorting, or filtering      | [Package table](ui.md#package-table-view)                       |
+| Description, files, or dependency links   | [Details view](../src/ui/details/package_details_view.cpp)      |
+| Details loading or cancellation           | [Details controller](ui.md#package-details-view-and-controller) |
+| Selection or package action buttons       | [Package selection](ui.md#package-selection)                    |
+| When a button is enabled                  | [Action availability](ui.md#action-availability)                |
+| Marking and unmarking packages            | [Pending actions](ui.md#pending-transaction-controller)         |
+| Preview, Apply, or offline updates        | [Transaction flow](transactions.md)                             |
+| Repository refresh or editor              | [Repositories](ui.md#repository-refresh-and-configuration)      |
+| Package queries or version classification | [Backend internals](backend.md)                                 |
 
 Keep local GTK behavior in the view and let controllers coordinate work between components.
 Pass only the state an operation needs.

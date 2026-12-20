@@ -24,17 +24,17 @@ Package queries and transaction execution belong in their controllers, not in wi
 
 [widgets.hpp](../src/ui/common/widgets.hpp) groups state by responsibility.
 
-| State | What it holds |
-| --- | --- |
-| `PackageQueryView` | Search controls, history and status widgets |
-| `PackageQueryState` | Active request, displayed query, saved selection and Base release state |
-| `PackageTableView` | Table widgets, interaction callbacks and status context |
-| `PackageResultsWidgets` | Results pane, selected NEVRA and details view |
-| `PackageDetailsView` | Details widgets, file filtering, counts and dependency links |
-| `PackageDetailsRequestState` | Request NEVRAs, loaded tab NEVRAs and cancellables |
-| `PendingTransactionWidgets` | Pending action controls |
-| `PendingTransactionState` | Marks, selection availability, preview, Apply and recovery |
-| `MainWindowState` | Window state and startup indicators |
+| State                        | What it holds                                                           |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `PackageQueryView`           | Search controls, history and status widgets                             |
+| `PackageQueryState`          | Active request, displayed query, saved selection and Base release state |
+| `PackageTableView`           | Table widgets, interaction callbacks and status context                 |
+| `PackageResultsWidgets`      | Results pane, selected NEVRA and details view                           |
+| `PackageDetailsView`         | Details widgets, file filtering, counts and dependency links            |
+| `PackageDetailsRequestState` | Request NEVRAs, loaded tab NEVRAs and cancellables                      |
+| `PendingTransactionWidgets`  | Pending action controls                                                 |
+| `PendingTransactionState`    | Marks, selection availability, preview, Apply and recovery              |
+| `MainWindowState`            | Window state and startup indicators                                     |
 
 `MainWindowUiState` holds these components together.
 Pass a component's own state when that is enough.
@@ -55,13 +55,13 @@ sidebar, owns history terms and rows, updates search hints, and reads search opt
 
 The query code lives in [src/ui/package_query](../src/ui/package_query).
 
-| File | Responsibility |
-| --- | --- |
-| `package_query_controller.cpp` | Search, list, history replay, Clear List and reload callbacks |
-| `package_query_controls.cpp` | Active request, Stop button, cancellation and refresh completion |
-| `package_query_tasks.cpp` | Worker startup, queries and result handling |
-| `package_query_upgrade_indicator.cpp` | Background daemon upgrade count checks |
-| `package_query_cache.cpp` | Cached search results |
+| File                                  | Responsibility                                                   |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `package_query_controller.cpp`        | Search, list, history replay, Clear List and reload callbacks    |
+| `package_query_controls.cpp`          | Active request, Stop button, cancellation and refresh completion |
+| `package_query_tasks.cpp`             | Worker startup, queries and result handling                      |
+| `package_query_upgrade_indicator.cpp` | Background daemon upgrade count checks                           |
+| `package_query_cache.cpp`             | Cached search results                                            |
 
 When the user presses Search, the controller reads the search options and checks the search cache.
 If a query is needed, the task code registers the request so the controls can show Stop, then starts the worker.
@@ -186,15 +186,15 @@ Column menu callbacks update the details badge after changing Status column visi
 
 Other files in [src/ui/package_table](../src/ui/package_table):
 
-| File | Responsibility |
-| --- | --- |
-| `package_table_columns.cpp` | Column definitions, stable IDs, visibility and old settings migration |
-| `package_table_model.cpp` | GTK row objects and display values |
-| `package_table_sort.cpp` | Cell text, RPM version sorting and numeric size sorting |
-| `package_table_status.cpp` | Status text and CSS classes |
-| `package_table_upgrade_rows.cpp` | Rows with daemon targets, generation and optional matching metadata |
-| `package_table_export.cpp` | Export displayed rows |
-| `package_table_export_csv.cpp` | CSV escaping and protection against spreadsheet formulas |
+| File                             | Responsibility                                                        |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `package_table_columns.cpp`      | Column definitions, stable IDs, visibility and old settings migration |
+| `package_table_model.cpp`        | GTK row objects and display values                                    |
+| `package_table_sort.cpp`         | Cell text, RPM version sorting and numeric size sorting               |
+| `package_table_status.cpp`       | Status text and CSS classes                                           |
+| `package_table_upgrade_rows.cpp` | Rows with daemon targets, generation and optional matching metadata   |
+| `package_table_export.cpp`       | Export displayed rows                                                 |
+| `package_table_export_csv.cpp`   | CSV escaping and protection against spreadsheet formulas              |
 
 Size describes the installed version on compact upgrade rows.
 Missing size metadata leaves the cell blank.
@@ -239,7 +239,8 @@ It cannot replay or undo transactions.
 [pending_transaction_controller.cpp](../src/ui/transaction/pending_transaction_controller.cpp) handles marking,
 unmarking, clearing, and bulk marking.
 Changes invalidate the prepared preview, update the pending count and refresh selected package actions.
-In the Pending view, remove unmarked rows from the table; in other views, refresh status badges.
+In the Pending view, remove unmarked rows from the table.
+In other views, refresh status badges.
 
 [pending_transaction_action_rows.cpp](../src/ui/transaction/pending_transaction_action_rows.cpp) resolves action targets
 and availability and modifies the pending action list.
