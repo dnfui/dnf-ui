@@ -5,12 +5,31 @@ static void
 on_color_scheme_changed(GSettings *settings, gchar *, gpointer)
 {
   gchar *scheme = g_settings_get_string(settings, "color-scheme");
-  // Named themes still use gtk-application-prefer-dark-theme to select their dark variant.
-  // NOTE: Keep using it despite its deprecation because changing gtk-interface-color-scheme can discard theme
-  // resources.
-  g_object_set(
-      gtk_settings_get_default(), "gtk-application-prefer-dark-theme", g_strcmp0(scheme, "prefer-dark") == 0, nullptr);
+  const gboolean prefer_dark = g_strcmp0(scheme, "prefer-dark") == 0;
   g_free(scheme);
+
+  GtkSettings *gtk_settings = gtk_settings_get_default();
+#if GTK_CHECK_VERSION(4, 20, 0)
+  // NOTE: Older GTK needs even an unchanged write to restore theme resources after a system notification.
+  // On GTK 4.24, a redundant write can instead discard the styles of a named theme.
+  if (gtk_check_version(4, 24, 0) == nullptr) {
+    gboolean current_prefer_dark = FALSE;
+    GtkInterfaceColorScheme color_scheme;
+    g_object_get(gtk_settings,
+                 "gtk-application-prefer-dark-theme",
+                 &current_prefer_dark,
+                 "gtk-interface-color-scheme",
+                 &color_scheme,
+                 nullptr);
+    const bool interface_is_dark = color_scheme == GTK_INTERFACE_COLOR_SCHEME_DARK;
+    if (current_prefer_dark == prefer_dark && interface_is_dark == prefer_dark) {
+      return;
+    }
+  }
+#endif
+
+  // Named themes still use this setting to select their dark variant.
+  g_object_set(gtk_settings, "gtk-application-prefer-dark-theme", prefer_dark, nullptr);
 }
 
 #if GTK_CHECK_VERSION(4, 20, 0)

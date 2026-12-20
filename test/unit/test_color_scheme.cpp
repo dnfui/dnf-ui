@@ -64,11 +64,9 @@ TEST_CASE("GNOME color scheme setup returns and follows appearance changes", "[c
     SKIP("A GTK display is required for color scheme tests.");
   }
 
-  GtkSettings *gtk_settings = gtk_settings_get_default();
-  g_object_set(gtk_settings, "gtk-theme-name", "Adwaita", "gtk-enable-animations", FALSE, nullptr);
-  GSettings *settings = g_settings_new("org.gnome.desktop.interface");
   const char *initial_scheme = "prefer-dark";
   bool system_notification_first = false;
+  bool mismatched_gtk_settings = false;
   SECTION("Start with a dark preference")
   {
     initial_scheme = "prefer-dark";
@@ -81,15 +79,49 @@ TEST_CASE("GNOME color scheme setup returns and follows appearance changes", "[c
   {
     system_notification_first = true;
   }
+#if GTK_CHECK_VERSION(4, 20, 0)
+  if (gtk_check_version(4, 24, 0) == nullptr) {
+    SECTION("The legacy dark flag matches GNOME but GTK is rendering light")
+    {
+      mismatched_gtk_settings = true;
+    }
+  }
+#endif
+  GtkSettings *gtk_settings = gtk_settings_get_default();
+  g_object_set(gtk_settings, "gtk-theme-name", "Adwaita", "gtk-enable-animations", FALSE, nullptr);
+  GSettings *settings = g_settings_new("org.gnome.desktop.interface");
   g_settings_set_string(settings, "color-scheme", initial_scheme);
+
+  g_object_set(gtk_settings, "gtk-application-prefer-dark-theme", mismatched_gtk_settings, nullptr);
+  if (mismatched_gtk_settings) {
+    set_system_color_scheme(gtk_settings, "prefer-light");
+  }
 
   unsigned notifications = 0;
   gulong handler = g_signal_connect(
       gtk_settings, "notify::gtk-interface-color-scheme", G_CALLBACK(count_color_scheme_notifications), &notifications);
+  unsigned preference_writes = 0;
+  gulong preference_handler = g_signal_connect(gtk_settings,
+                                               "notify::gtk-application-prefer-dark-theme",
+                                               G_CALLBACK(count_color_scheme_notifications),
+                                               &preference_writes);
   GtkApplication *app = gtk_application_new("io.github.dnfui.themetest", G_APPLICATION_NON_UNIQUE);
   setup_color_scheme(app);
+  if (gtk_check_version(4, 24, 0) == nullptr && g_strcmp0(initial_scheme, "prefer-light") == 0) {
+    CHECK(preference_writes == 0);
+  }
   GtkWidget *window = gtk_window_new();
   check_window_background(window, g_strcmp0(initial_scheme, "prefer-dark") == 0);
+
+#if GTK_CHECK_VERSION(4, 20, 0)
+  // Before GTK 4.24, a GTK notification can discard the stylesheet before GNOME changes its preference.
+  if (gtk_check_version(4, 20, 0) == nullptr && gtk_check_version(4, 24, 0) != nullptr) {
+    const unsigned writes_before_notification = preference_writes;
+    const char *other_scheme = g_strcmp0(initial_scheme, "prefer-dark") == 0 ? "prefer-light" : "prefer-dark";
+    set_system_color_scheme(gtk_settings, other_scheme);
+    CHECK(preference_writes == writes_before_notification + 1);
+  }
+#endif
 
   for (unsigned cycle = 0; cycle < 5; ++cycle) {
     for (const char *scheme : { "prefer-light", "prefer-dark", "default" }) {
@@ -108,5 +140,6 @@ TEST_CASE("GNOME color scheme setup returns and follows appearance changes", "[c
   gtk_window_destroy(GTK_WINDOW(window));
   g_object_unref(app);
   g_object_unref(settings);
+  g_signal_handler_disconnect(gtk_settings, preference_handler);
   g_signal_handler_disconnect(gtk_settings, handler);
 }
